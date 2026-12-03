@@ -127,7 +127,7 @@ function saveIncident() {
     number: $('#inc_number').value.trim(), type: $('#inc_type').value, city: $('#inc_city').value.trim(), county: $('#inc_county').value.trim(), state: $('#inc_state').value.trim().toUpperCase(),
     startedAt: new Date(isFinite(st) ? st : Date.now()).toISOString(), status: $('#inc_status').value === 'closed' ? 'closed' : 'active', phase: $('#inc_status').value === 'closed' ? (S.inc?.phase || 'recovery') : $('#inc_status').value, exercise: $('#inc_ex').checked };
   const saved = store.put('incidents', rec);
-  if (!isNew) for (const col of ['log', 'reports', 'messages', 'roster', 'assignments']) { const rs = store.list(col, r => r.incidentId === saved.id && !!r.exercise !== saved.exercise); if (rs.length) store.putMany(col, rs.map(r => ({ id: r.id, exercise: saved.exercise }))); }
+  if (!isNew) for (const col of ['log', 'reports', 'messages', 'roster', 'assignments', 'requests', 'org']) { const rs = store.list(col, r => r.incidentId === saved.id && !!r.exercise !== saved.exercise); if (rs.length) store.putMany(col, rs.map(r => ({ id: r.id, exercise: saved.exercise }))); }
   $('#incModal').classList.add('hidden');
   renderIncSel(); selectIncident(saved.id);
 }
@@ -616,7 +616,7 @@ function rangeOf(sel) {
 function ctxFor(sel) {
   const R = rangeOf(sel);
   const rec = meRecord();
-  return buildContext({ incident: S.inc, period: R.period, from: R.from, to: R.to, roster: mine('roster'), org: orgOf((R.period || currentPeriod())?.id), log: mine('log'), messages: mine('messages'), assignments: mine('assignments'), channels: mine('channels'), reports: mine('reports'),
+  return buildContext({ incident: S.inc, period: R.period, from: R.from, to: R.to, roster: mine('roster'), org: orgOf((R.period || currentPeriod())?.id), log: mine('log'), messages: mine('messages'), requests: mine('requests'), assignments: mine('assignments'), channels: mine('channels'), reports: mine('reports'),
     facilities: loadFacilities(), preparer: { name: me(), position: rec?.position || '', callSign: rec?.callSign || '' } });
 }
 function renderForms() {

@@ -10,6 +10,7 @@ It is built for the **EOC and its interface with incident command**, not to run 
 | `plume.html` | **PlumeScope**, the hazmat release modeller described below (also critical facilities, evacuation routes, public warning) |
 | `ops.html` | **Incident log**: running log, check-in, plan and radio channels, with ICS forms built from them |
 | `field.html` | **Field reports**: 911, responder radio, amateur radio and spotter reports on a map |
+| `resources.html` | **Resource requests**: request, approve, order, track to arrival and release outside resources; each prints as an ICS 213RR |
 | `wildland.html` | **Wildland Fire** (WFMS), shown inside the toolkit header |
 | `messages.html` | **Messages** to a person, a position, or a group (a section, command and general staff, a team such as Fire Suppression) in a chosen operational period; each message and reply is kept as an ICS 213 |
 | `activity.html` | **My activity**: one person's activity, posts and messages for any dates, with their ICS 214 and 213s |
@@ -58,6 +59,18 @@ Nobody fills in an ICS form. People work in a running log and the forms are buil
 - **Log.** A chat-style feed. `@name` sends a real message (see Messages); "Message (record)" files one sent on paper or by phone. Post an update, an action taken, a decision, a message (start with `@name` to address someone) or radio traffic (from/to call signs, channel). Star key events. Late entries take their own time. Entries are never erased: Strike crosses one out with a reason (the paper-log practice), and edits are shown as edited. Field reports appear in the feed as they arrive.
 - **Org.** The EOC organization for each operational period: policy group (in Texas the county judge or mayor is the emergency management director, Gov. Code §418.1015), EOC director, command staff, agency representatives and ESF desks, the Operations, Planning, Logistics and Finance/Administration sections, Intelligence/Investigations when activated, and the field incident commanders the EOC supports. Sections can hold groups and teams (Fire Suppression, Shelter Team) with a supervisor and members. **Plan OP n** sets up the next period ahead of time, copied from this one, so you can name who is coming on; starting the next period then brings the planned one forward. It carries forward to the next period for review and builds the ICS 207 chart and 203.
 - **Messaging by seat.** In Messages, pick the incident and operational period, then address people by name, position or group. Positions and groups follow that period's org chart when the message is read: whoever holds the seat gets it, including someone assigned to a planned period who has not come on yet, and the message is waiting in their inbox. The names it reached at send time are kept with the message.
+
+## Resource requests
+
+`resources.html` keeps the EOC's requests for outside resources, per incident, on a board: Requested, Approved, Ordered and en route, Arrived, and (under All) Released and cancelled. Urgent requests sort first and anything past its needed-by time is flagged.
+
+- **Request**: quantity, what, type or size, priority (Urgent, Routine, Low, as on the 213RR), needed by, details, what it is for, where to deliver or report, substitutes, who asked and for which agency, a point of contact and phone, and a cost estimate.
+- **Approve**: the section chief who needs it, or the EOC director.
+- **Order**: Logistics picks the source. It suggests local first, then mutual aid, then the region, then the state. A state request is a STAR (State of Texas Assistance Request) to TDEM, normally through the TDEM district coordinator; federal and EMAC resources come through the state. The order number field becomes the STAR, EMAC or mission number to match. **Unable to fill** records the source that could not, and puts the request back to Logistics with the next one to try.
+- **Arrived**: name each unit or person as they check in. They go on the incident roster at the delivery location as resources linked to the request, with the source as their origin, ready to assign from the Incident Log; the board shows what each is doing. Several arrivals can fill one request.
+- **Release**: checks the units out and closes the request, with a warning if any is still on an open assignment.
+
+Every step is written to the incident log and credited to "You are". Each request prints as an ICS 213RR, the board downloads as CSV, and requests are in the backup with everything else. The 213RR is also on the Incident Log's ICS forms tab.
 - **People.** Check in people (name, ICS position, agency, call sign, contact) and units or teams (type, leader, number of people, assignment), with where they came from: local, mutual aid, regional, state, federal, another state (EMAC) or a volunteer organization. "You are" says who is typing; it is a name, not a login.
 - **Assign.** Pick open needs from field reports, say what needs doing and where (division or group), and tick who goes: each unit shows whether it is available or already on an assignment. Move it along with one button: en route, on scene, complete. Each step is written to the log under your name, and completing it resolves the field-report need. The Field reports needs list shows the assignment status, or an Assign link.
 - **Plan.** Plain-language boxes per operational period: objectives, command emphasis, situation, weather, safety message, medical procedures, status numbers. Starting the next period carries the plan forward for review.
@@ -77,6 +90,7 @@ Nobody fills in an ICS form. People work in a running log and the forms are buil
 | 209 Incident Status Summary | field-report totals (people, damaged and destroyed structures), key events, status numbers |
 | 211 Check-In List | check-ins |
 | 213 General Message | each message in Messages and the next reply from someone else; recorded paper or phone messages |
+| 213RR Resource Request | one page per request on Resource Requests: order, delivery, requester and approval, then the logistics block (source, STAR or order number, supplier) as it is ordered, and what arrived |
 | 214 Activity Log | one per person: their posts and activities, messages sent, field reports entered, check-in and check-out. Day-to-day 214s come from My activity |
 | 309 Communications Log | radio entries |
 
@@ -189,7 +203,9 @@ settings.html         profile, preferences, agency settings, data and backup
 wildland.html         Wildland Fire inside the toolkit header
 wildland/             vendored WFMS copy (tools/sync-wfms.sh refreshes it)
 js/shell.js, css/shell.css  shared header: brand, tool switcher, Log activity, Messages, profile menu
-js/messaging.js       messages, unread counts, who you are on this device
+js/messaging.js       messages, unread counts, who you are on this device; addressing by position and group per period
+js/requests.js        resource requests: status flow, source ladder, arrival check-in, release, CSV
+js/resources.js       the Resource Requests page
 messages.html, js/messages.js  Messages
 activity.html, js/activity.js  My activity
 js/eoc.js             EOC organization, ESFs, resource origins

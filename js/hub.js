@@ -27,6 +27,8 @@ const MODULES = [
     text: 'Post updates, decisions, messages and radio traffic; check people in. ICS 201–214 and 309 build themselves from the log for any operational period.' },
   { id: 'assign', icon: '🚒', title: 'Assignments & resources', href: 'ops.html#assign', phases: ['respond'],
     text: 'Send units and teams to open needs, track en route, on scene and complete, and see who is available. Builds the ICS 204.', note: 'In Incident log' },
+  { id: 'requests', icon: '📦', title: 'Resource requests', href: 'resources.html', phases: ['respond', 'recover'],
+    text: 'Request, approve and order outside resources: local, mutual aid, regional, then a STAR to the state. Track them to arrival and release. Each prints as an ICS 213RR.' },
   { id: 'field', icon: '📻', title: 'Field reports', href: 'field.html', phases: ['respond', 'recover'],
     text: 'Log 911 calls, responder and amateur radio traffic and spotter reports. See damage areas, estimated tornado tracks and open needs on a map.' },
   { id: 'plume', icon: '☁', title: 'Hazmat plume', href: 'plume.html', phases: ['respond', 'prepare', 'protect'],

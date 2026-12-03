@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Resource Requests · EM Toolkit</title>
+<meta name="description" content="Request, approve, order, track and release outside resources for an incident. Every request prints as an ICS 213RR.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='5' y='8' width='22' height='18' rx='3' fill='%230d131c' stroke='%234cc9f0' stroke-width='2'/%3E%3Cpath d='M5 13h22M16 8v18' stroke='%23ff9f1c' stroke-width='2'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/field.css">
+<link rel="stylesheet" href="css/resources.css">
+</head>
+<body class="rrs">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="rwrap">
+  <div class="rbar">
+    <label>Incident<select id="inc"></select></label>
+    <label>You are<input id="me" list="dirNames" placeholder="Your name" autocomplete="off"></label>
+    <div class="seg" id="show"><button data-show="open" class="on">Open</button><button data-show="all">All</button></div>
+    <div class="rbtns"><button class="primary" id="bNew">+ New request</button><button class="ghost" id="bRR" title="Print the requests shown as ICS 213RR, one page each">ICS 213RR</button><button class="ghost" id="bCsv" title="Download the requests shown as a spreadsheet">CSV</button></div>
+  </div>
+  <div class="rsum" id="sum"></div>
+  <div class="board" id="board"></div>
+  <details class="rhow"><summary>How requests move, and where to send them in Texas</summary>
+    <ol>
+      <li><b>Requested.</b> Anyone in the EOC can ask: what, how many, where, by when, and what for. Say what would do instead.</li>
+      <li><b>Approved</b> by the section chief who needs it (or the EOC director).</li>
+      <li><b>Ordered.</b> Logistics finds a source and places the order. Fill from local resources first, then mutual aid, then the region, then the state.
+        A state request is a STAR (State of Texas Assistance Request) to TDEM, normally through your TDEM district coordinator; federal and other-state (EMAC) resources come through the state. If a source cannot fill it, mark it unable and it comes back with the next source to try.</li>
+      <li><b>En route</b>, then <b>Arrived</b>: name each unit or person as they check in. They go on the roster at the delivery location, linked to the request, ready to assign from the Incident Log.</li>
+      <li><b>Released</b> when no longer needed: the units are checked out.</li>
+    </ol>
+    <p>Every step is written to the incident log. Requests are kept on this device and in its backup, like the rest of the incident.</p>
+  </details>
+</main>
+<div class="modal hidden" id="rrModal" role="dialog" aria-modal="true" aria-labelledby="rrTitle">
+  <div class="modal-card rrcard"><h3 id="rrTitle"></h3><form id="rrForm"><div id="rrBody"></div>
+    <div class="row btns"><button class="primary" type="submit" id="rrOk">Save</button><button type="button" data-close>Cancel</button></div></form></div>
+</div>
+<datalist id="dirNames"></datalist>
+<div id="lists"></div>
+<div id="toast" class="toast hidden" role="status"></div>
+<script type="module" src="js/resources.js"></script>
+</body>
+</html>

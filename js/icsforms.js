@@ -7,6 +7,7 @@ import { haversine } from './geo.js';
 import { toUSNG } from './usng.js';
 import { typeOf, counts, tOf, DAMAGE, SOURCE } from './fieldlib.js';
 import { ORG, ORIGINS, seatOf, groupName } from './eoc.js';
+import { PRIORITY, ORDER_LABEL, RR_STATUS, sourceLabel, rrNo, qtyOf } from './requests.js';
 import { fmtPhone } from './phone.js';
 /** How to reach someone: phone first, then any other contact text. */
 const reach = (p) => (p ? [fmtPhone(p.phone), p.contact, p.callSign].filter(Boolean).join(' · ') : '');
@@ -39,6 +40,7 @@ export const FORMS = [
   { id: '209', title: 'Incident Status Summary', iap: false },
   { id: '211', title: 'Incident Check-In List', iap: false },
   { id: '213', title: 'General Message', iap: false },
+  { id: '213RR', title: 'Resource Request', iap: false },
   { id: '214', title: 'Activity Log', iap: false },
   { id: '309', title: 'Communications Log', iap: false },
 ];
@@ -90,7 +92,7 @@ export const atOf = (x) => Date.parse(x.at || x.createdAt) || 0;
  * Gather everything the forms need for one time window.
  * from/to are ms. Entries are in the window when from <= time < to.
  */
-export function buildContext({ incident, period, from, to, roster = [], org = [], log = [], messages = [], assignments = [], channels = [], reports = [], facilities = [], preparer = {}, now = Date.now() }) {
+export function buildContext({ incident, period, from, to, roster = [], org = [], log = [], messages = [], requests = [], assignments = [], channels = [], reports = [], facilities = [], preparer = {}, now = Date.now() }) {
   const inW = (t) => t >= from && t < to;
   const dms = messages.filter(m => !m.deletedAt && inW(atOf(m)));
   // Each digital message is also an entry for the sender's 214.
@@ -108,7 +110,9 @@ export function buildContext({ incident, period, from, to, roster = [], org = []
   const orgL = org.filter(o => !o.deletedAt && o.name);
   const ic = orgL.find(o => o.position === 'EOC Director') || onDuty.find(p => p.position === 'EOC Director') || onDuty.find(p => p.position === 'Incident Commander');
   const asg = assignments.filter(a => !a.deletedAt && (Date.parse(a.at || a.createdAt) || 0) < to && (!a.closedAt || Date.parse(a.closedAt) >= from)).sort((a, b) => (a.n || 0) - (b.n || 0));
-  return { org: orgL, msg213, assignments: asg, allRoster: roster.filter(p => !p.deletedAt), inc: incident, period, from, to, entries, reports: reps, allReports: allReps, roster: onDuty, channels: channels.filter(c => !c.deletedAt), center, hospitals,
+  // Requests made before the window closed and still open during it (or closed in it).
+  const rqs = requests.filter(r => !r.deletedAt && Date.parse(r.requestedAt || r.createdAt) < to && !(r.releasedAt && Date.parse(r.releasedAt) < from) && !(r.cancelledAt && Date.parse(r.cancelledAt) < from)).sort((a, b) => (a.n || 0) - (b.n || 0));
+  return { org: orgL, msg213, requests: rqs, assignments: asg, allRoster: roster.filter(p => !p.deletedAt), inc: incident, period, from, to, entries, reports: reps, allReports: allReps, roster: onDuty, channels: channels.filter(c => !c.deletedAt), center, hospitals,
     plan: period || {}, preparer, ic, now, exercise: !!incident.exercise };
 }
 
@@ -389,6 +393,44 @@ function f213(c, opts = {}) {
   const msgs = c.msg213.filter(x => !opts.id || x.id === opts.id || x.threadId === opts.id);
   return msgs.length ? msgs.map(x => f213one(c, x)).join('') : f213one(c, { to: '', from: c.preparer?.name, text: '' });
 }
+/** ICS 213RR, one page per request. The logistics and finance blocks fill in as the request moves. */
+function f213rrOne(c, r) {
+  const at = Date.parse(r.requestedAt || r.createdAt || c.now);
+  const ck = (on) => on ? '☒' : '☐';
+  const units = (r.units || []).map(id => c.allRoster.find(p => p.id === id)).filter(Boolean);
+  const notes = [r.mission && `Mission: ${r.mission}`, r.requestingAgency && `Requesting agency: ${r.requestingAgency}`, r.poc && `Point of contact: ${r.poc}${r.pocPhone ? ` ${fmtPhone(r.pocPhone)}` : ''}`,
+    r.source && `Source: ${sourceLabel(r.source)}`, (r.tried || []).length && `Could not fill from: ${r.tried.map(sourceLabel).join(', ')}`, r.orderNote,
+    units.length && `Arrived: ${units.map(u => `${u.name} (${dt(Date.parse(u.checkIn))}${u.checkOut ? `, released ${dt(Date.parse(u.checkOut))}` : ''})`).join('; ')}`,
+    `Status: ${RR_STATUS[r.status]?.label || r.status}`].filter(Boolean);
+  return page(`${c.exercise ? '<div class="exb">EXERCISE · EXERCISE · EXERCISE</div>' : ''}
+  <table class="ics"><tr><th class="title" colspan="3">RESOURCE REQUEST MESSAGE (ICS 213 RR)</th></tr>
+  <tr><td class="b"><span class="n">1.</span> Incident Name: <b>${e(c.inc.name)}</b></td><td class="b"><span class="n">2.</span> Date/Time: ${dt(at)}</td><td class="b"><span class="n">3.</span> Resource Request Number: <b>${e(rrNo(r))}</b></td></tr></table>
+  <div class="vlab">Requestor</div>
+  <table class="ics small"><tr><th colspan="6"><span class="n">4.</span> Order (Use additional forms when requesting different resource sources of supply.)</th></tr>
+  <tr><th style="width:7%">Qty.</th><th style="width:16%">Kind</th><th style="width:12%">Type</th><th>Detailed Item Description: (Vital characteristics, brand, specs, experience, size, etc.)</th><th style="width:16%">Arrival Date and Time<br>Requested / Estimated</th><th style="width:10%">Cost</th></tr>
+  <tr><td>${qtyOf(r)}</td><td>${e(r.kind || '')}</td><td>${e(r.type || '')}</td><td>${e(r.details || '')}</td><td>${r.neededBy ? dt(Date.parse(r.neededBy)) : ''}<br>${r.eta ? dt(Date.parse(r.eta)) : ''}</td><td>${e(r.cost || '')}</td></tr>
+  <tr><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td></tr></table>
+  <table class="ics"><tr><td class="b" colspan="2"><span class="n">5.</span> Requested Delivery/Reporting Location: ${e(r.deliverTo || '')}</td></tr>
+  <tr><td class="b" colspan="2"><span class="n">6.</span> Suitable Substitutes and/or Suggested Sources: ${e(r.substitutes || '')}</td></tr>
+  <tr><td class="b"><span class="n">7.</span> Requested by Name/Position: ${e([r.requestedBy, r.requestedPosition].filter(Boolean).join(' / '))}</td>
+    <td class="b"><span class="n">8.</span> Priority: ${Object.entries(PRIORITY).map(([k, v]) => `${ck(r.priority === k)} ${v}`).join(' &nbsp; ')}</td></tr>
+  <tr><td class="b" colspan="2"><span class="n">9.</span> Section Chief Approval: ${e([r.approvedBy, r.approvedPosition].filter(Boolean).join(' / '))}${r.approvedAt ? ` &nbsp; ${dt(Date.parse(r.approvedAt))}` : ''} &nbsp; Signature: ____________</td></tr></table>
+  <div class="vlab">Logistics</div>
+  <table class="ics"><tr><td class="b"><span class="n">10.</span> Incident Request Number: ${e(rrNo(r))}${r.orderNo ? ` &nbsp; ${e(ORDER_LABEL[r.source] || 'Logistics order number')}: <b>${e(r.orderNo)}</b>` : ''}</td>
+    <td class="b"><span class="n">11.</span> Supplier Phone/Fax/Email: ${e(r.supplierContact || '')}</td></tr>
+  <tr><td class="b" colspan="2"><span class="n">12.</span> Name of Supplier/POC: ${e(r.supplier || '')}</td></tr>
+  <tr><td class="b" colspan="2"><span class="n">13.</span> Notes:<div class="body">${notes.map(e).join('<br>')}</div></td></tr>
+  <tr><td class="b"><span class="n">14.</span> Approval Signature of Auth Logistics Rep: ${e(r.orderedBy || '')} ____________</td><td class="b"><span class="n">15.</span> Date/Time: ${r.orderedAt ? dt(Date.parse(r.orderedAt)) : ''}</td></tr>
+  <tr><td class="b" colspan="2"><span class="n">16.</span> Order placed by (check box): ☐ SPUL &nbsp; ☐ PROC &nbsp; ${ck(!!r.orderedBy)} Other: ${e(r.orderedBy ? 'EOC Logistics' : '')}</td></tr></table>
+  <div class="vlab">Finance</div>
+  <table class="ics"><tr><td class="b" colspan="2"><span class="n">17.</span> Reply/Comments from Finance:<div class="body" style="min-height:50px">${e(r.financeNote || '')}</div></td></tr>
+  <tr><td class="b"><span class="n">18.</span> Finance Section Signature: ____________</td><td class="b"><span class="n">19.</span> Date/Time:</td></tr></table>
+  <div class="foot"><b>ICS 213 RR</b>${c.exercise ? ' · EXERCISE' : ''} · Built from EM Toolkit Resource Requests</div>`);
+}
+function f213rr(c, opts = {}) {
+  const list = c.requests.filter(r => !opts.id || r.id === opts.id);
+  return list.length ? list.map(r => f213rrOne(c, r)).join('') : f213rrOne(c, { n: '', units: [] });
+}
 /** People who did something in the window: roster plus anyone named as "from" or "entered by". */
 export function activityPeople(c) {
   const map = new Map();
@@ -429,7 +471,7 @@ function f309(c) {
     ${prep('309', c, 6, 'Radio Operator')}`);
 }
 
-const RENDER = { 201: f201, 202: f202, 203: f203, 204: f204, 207: f207, 205: f205, '205A': f205a, 206: f206, 208: f208, 209: f209, 211: f211, 213: f213, 214: f214, 309: f309 };
+const RENDER = { 201: f201, 202: f202, 203: f203, 204: f204, 207: f207, 205: f205, '205A': f205a, 206: f206, 208: f208, 209: f209, 211: f211, 213: f213, '213RR': f213rr, 214: f214, 309: f309 };
 export function renderForm(id, c, opts) { return RENDER[id](c, opts || {}); }
 
 /** One line per form: what the record already holds for it. */
@@ -453,6 +495,7 @@ export function formStatus(c) {
     209: S(c.allReports.length || P.situation ? 'ok' : 'part', `${reportTotals(c.allReports).n} field reports to date, ${c.entries.filter(x => x.key || x.kind === 'decision').length} significant events`),
     211: S(c.roster.length ? 'ok' : 'empty', `${c.roster.length} checked in`),
     213: S(msgs ? 'ok' : 'empty', msgs ? `${msgs} message${msgs === 1 ? '' : 's'} with replies, one form each${dig ? ` (${dig} sent in Messages)` : ''}` : 'No messages in this period'),
+    '213RR': S(c.requests.length ? 'ok' : 'empty', c.requests.length ? `${c.requests.length} request${c.requests.length === 1 ? '' : 's'}, ${c.requests.filter(r => !['released', 'cancelled'].includes(r.status)).length} open (Resource Requests)` : 'No resource requests in this period'),
     214: S(ppl.length ? 'ok' : 'empty', ppl.length ? `${ppl.length} ${ppl.length === 1 ? 'person' : 'people'} (one log each)` : 'No activity in this period'),
     309: S(radio ? 'ok' : 'empty', radio ? `${radio} radio contacts` : 'No radio traffic logged'),
   };
@@ -474,6 +517,7 @@ export const PRINT_CSS = `
   ol{margin:2px 0 0 18px;padding:0} .cols{display:grid;grid-template-columns:1fr 1fr 1fr;gap:3px 12px}
   .org{display:grid;grid-template-columns:1fr 1fr;gap:8px} .orgsec{border:1px solid #999;padding:4px 6px}
   .note{font-size:8pt;color:#444;margin-top:3px} .foot{font-size:9pt;margin-top:4px}
+  .vlab{font-weight:700;font-size:9pt;text-transform:uppercase;letter-spacing:.05em;margin:6px 0 2px;border-bottom:1.5px solid #000}
   .exb{background:#ffd60a;text-align:center;font-weight:bold;padding:3px;letter-spacing:.1em;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .oc{display:flex;flex-direction:column;align-items:center;gap:10px;margin:8px 0 10px}
   .oc .lv{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;width:100%}
