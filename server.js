@@ -17,4 +17,4 @@ createServer(async (req, res) => {
     const body = await readFile(file);
     res.writeHead(200, { 'Content-Type': types[extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' }).end(body);
   } catch { res.writeHead(404).end('Not found'); }
-}).listen(port, () => console.log(`PlumeScope running at http://localhost:${port}`));
+}).listen(port, () => console.log(`EM Toolkit running at http://localhost:${port}`));

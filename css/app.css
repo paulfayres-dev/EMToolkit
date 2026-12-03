@@ -31,7 +31,7 @@ a:hover { text-decoration: underline; }
 /* ── top bar ── */
 .topbar { position: fixed; inset: 0 0 auto 0; height: 56px; display: flex; align-items: center; gap: 18px; padding: 0 14px;
   background: linear-gradient(180deg, rgba(8, 12, 18, .96), rgba(8, 12, 18, .82)); border-bottom: 1px solid var(--line); z-index: 20; backdrop-filter: blur(12px); }
-.brand { display: flex; align-items: center; gap: 10px; min-width: 250px; }
+.brand { color: inherit; text-decoration: none !important; display: flex; align-items: center; gap: 10px; min-width: 250px; }
 .logo { width: 34px; height: 34px; filter: drop-shadow(0 0 8px rgba(255, 80, 80, .35)); }
 .brand-name { font-weight: 700; letter-spacing: .06em; text-transform: uppercase; font-size: 15px; }
 .brand-sub { color: var(--muted); font-size: 11px; }

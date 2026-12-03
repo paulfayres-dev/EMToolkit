@@ -1,3 +1,46 @@
+# EM Toolkit (working name)
+
+One home for several emergency-management tools, organised by the five mission areas (Prevent, Protect, Prepare, Respond, Recover). It opens on Respond.
+
+| Page | What it is |
+|---|---|
+| `index.html` | Toolkit home: modules by phase, incidents, backup and restore |
+| `plume.html` | **PlumeScope**, the hazmat release modeller described below (also critical facilities, evacuation routes, public warning) |
+| `field.html` | **Field reports**: 911, responder radio, amateur radio and spotter reports on a map |
+| [WFMS](https://anchorpoint-fire.vercel.app) | Wildland Fire Management System, linked as a separate app for now |
+
+Deep links: `plume.html?open=facilities`, `plume.html?open=warning`, `field.html?incident=<id>`, `field.html?new=1`.
+
+### Data and accounts
+
+There is no login yet. Everything is saved in the browser (localStorage) on one device, and nothing is uploaded. **Download backup** on the home page saves every incident, report, facility and scenario in one JSON file; **Restore backup** merges it back, keeping whichever copy of each record was edited last.
+
+`js/store.js` is the shared data layer. Each record carries the fields a hosted, per-agency database will need, so the move to accounts (Supabase is the plan) does not mean re-entering anything:
+
+| Field | Now | Later |
+|---|---|---|
+| `id` | UUID made on this device | kept as the primary key |
+| `agencyId` | `null` | set to the owning agency on first upload |
+| `createdAt`, `updatedAt` | ISO time | conflict resolution (newer wins) |
+| `deletedAt` | soft delete (tombstone) | passes deletes on during sync |
+| `exercise` | true for training incidents and their reports | kept; exercise data must never read as real |
+| `sharing` | `{ mode: 'agency', agencies: [] }` | which other agencies may see the record |
+
+"Entered by" is a typed name or call sign. It is not an identity, and nothing in the app pretends to be a login, role or audit log.
+
+### Field reports
+
+- Quick entry: report type (NWS storm-report categories plus life-safety, utilities and access), location by address, coordinates (decimal or DMS), **USNG/MGRS**, map click, right-click or long-press, or device GPS. Magnitude for hail, gusts, flood depth and rain; FEMA PDA damage level for structures; injured, trapped and fatalities; source (911, fire/EMS, law enforcement, ARES/RACES, SKYWARN, damage team, public, social media) with unit or call sign; observed time with one-tap "minutes ago" buttons. Ctrl+Enter saves, and the source stays set for the next report (useful when logging a radio net).
+- Possible duplicates (same kind of report within about 1,000 ft and 30 minutes) are flagged while typing; nothing is merged automatically.
+- Map: icons by type, white ring when confirmed, red ring for life safety, older reports fade. Density heat map. **Damage areas** are outlines around clusters of three or more damage reports within about a mile. An **estimated track** is drawn through an elongated cluster (principal axis of the reports), with length, width and, when the report times show it, direction and forward speed. These are labelled as estimates: the NWS damage survey sets the official track.
+- Time slider with play and a window (last 30 min to 6 h) to watch reports come in.
+- Log with search and filters, a Needs list (open life-safety and hazard items, oldest first) and Trends (counts, people, structures by damage level, timeline chart by type, areas and tracks, counts by type and source).
+- Exercise incidents carry a banner and stamp EXERCISE on every report and export.
+- Exports: situation summary (print/PDF, with map), ICS-213 general message (editable before printing), LSR-style text for the NWS office, CSV (with USNG), GeoJSON (reports, areas, tracks), KML, PNG. Import: CAD or spreadsheet CSV (types guessed from call type, addresses looked up at one per second), GeoJSON points, or a toolkit backup.
+- Critical facilities saved in PlumeScope show as a layer.
+
+---
+
 # PlumeScope
 
 A browser-based hazardous-materials release modeller and response reference — built as a modern successor to the workflow of NOAA/EPA ALOHA, with live weather, terrain, buildings, and maritime/DOT references.
@@ -14,7 +57,7 @@ node server.js          # then open http://localhost:8080
 
 or `python3 -m http.server 8080`. To host it, copy the folder (minus `node_modules/`) to GitHub Pages, Netlify, an S3 bucket, or an intranet server. Everything runs in the browser; there is no backend.
 
-Run the physics test suite with `node test/model.test.mjs`.
+Run the physics test suite with `node test/model.test.mjs` and the field-report checks with `node test/field.test.mjs`.
 
 ## What it does
 
@@ -87,8 +130,16 @@ ALOHA's DEGADIS heavy-gas model is replaced by the Britter–McQuaid Workbook co
 ## Project layout
 
 ```
-index.html            UI shell
-css/app.css           styles
+index.html            toolkit home
+plume.html            PlumeScope UI shell
+field.html            Field reports UI shell
+css/app.css           shared styles (PlumeScope)
+css/hub.css, field.css  home and Field reports styles
+js/store.js           shared local data store (records shaped for agency accounts later)
+js/hub.js             toolkit home
+js/field.js           Field reports controller
+js/fieldlib.js        report types, duplicates, damage areas, tracks, LSR/CSV/GeoJSON/KML
+js/usng.js            US National Grid / MGRS conversion
 js/main.js            app controller
 js/mapview.js         basemap styles, terrain, result layers
 js/particles.js       animated release particles
@@ -105,6 +156,7 @@ js/evac.js            evacuation routing, area plan, shelter allocation
 js/warning.js         public warning messages, best-practice checks, CAP 1.2
 vendor/               MapLibre GL JS 5, vector-tile, pbf (bundled, no CDN needed)
 test/model.test.mjs   physics checks
+test/field.test.mjs   field-report analysis and USNG checks
 ```
 
 ## Roadmap ideas

@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Field Reports — EM Toolkit</title>
+<meta name="description" content="Log 911, responder radio, amateur radio and spotter reports against an incident and see damage patterns on a map.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='10' cy='12' r='4' fill='%23ff9f1c'/%3E%3Ccircle cx='20' cy='18' r='4' fill='%23ff3b5c'/%3E%3Ccircle cx='14' cy='24' r='3' fill='%234cc9f0'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/field.css">
+</head>
+<body class="field mob-entry">
+<header class="topbar">
+  <a class="brand" href="./" title="Back to the toolkit home">
+    <svg viewBox="0 0 40 40" class="logo" aria-hidden="true"><circle cx="12" cy="14" r="5" fill="#ff9f1c"/><circle cx="26" cy="20" r="6" fill="#ff3b5c" opacity=".9"/><circle cx="16" cy="29" r="4" fill="#4cc9f0"/><path d="M6 34 L34 8" stroke="#fff" stroke-width="1.2" stroke-dasharray="2 3" opacity=".55"/></svg>
+    <div><div class="brand-name">Field Reports</div><div class="brand-sub">911, radio and spotter reports on a map</div></div>
+  </a>
+  <div class="incbar">
+    <label class="sr" for="incSel">Incident</label>
+    <select id="incSel" title="Incident these reports belong to"></select>
+    <button class="ghost" id="btnEditInc" title="Incident name, county, exercise flag">Edit</button>
+    <button class="ghost" id="btnNewInc">+ Incident</button>
+  </div>
+  <div class="top-actions">
+    <div class="seg" role="group" aria-label="Basemap"><button data-style="dark" class="on">Dark</button><button data-style="light">Light</button><button data-style="satellite">Satellite</button></div>
+    <button class="ghost" id="btnImport" title="Import reports from a CAD export (CSV), GeoJSON or a toolkit file">Import</button>
+    <div class="menuwrap">
+      <button class="ghost" id="btnExport" aria-haspopup="true">Export ▾</button>
+      <div class="popover hidden" id="exportMenu" role="menu">
+        <button data-exp="sitrep">Situation summary (print / PDF)</button>
+        <button data-exp="ics213">ICS-213 general message</button>
+        <button data-exp="lsr">Storm reports for NWS (LSR-style text)</button>
+        <button data-exp="csv">Spreadsheet (CSV)</button>
+        <button data-exp="geojson">GIS: GeoJSON (reports, areas, tracks)</button>
+        <button data-exp="kml">Google Earth (KML)</button>
+        <button data-exp="png">Map picture (PNG)</button>
+        <button data-exp="backup">Full backup (all toolkit data)</button>
+      </div>
+    </div>
+  </div>
+</header>
+<div id="exBanner" class="exbanner hidden">EXERCISE · training data, not a real event</div>
+
+<main class="flayout">
+  <!-- ───── REPORT ENTRY ───── -->
+  <aside class="fpanel" id="entry">
+    <div class="ph"><h2 id="formTitle">New report</h2><button class="small hidden" id="btnCancelEdit">Cancel edit</button></div>
+    <form id="repForm" autocomplete="off">
+      <div class="fsec">
+        <div class="flabel">What was reported</div>
+        <div class="typegrid" id="typeGrid" role="radiogroup" aria-label="Report type"></div>
+      </div>
+
+      <div class="fsec">
+        <div class="flabel">Where <span class="hint">address, place, lat lon, or USNG</span></div>
+        <div class="searchline">
+          <input id="locQ" placeholder="e.g. 100 Main St Crandall TX · 32.60 -96.45 · 14S QB 387 103">
+          <button type="button" id="btnFind" class="small">Find</button>
+        </div>
+        <div class="btnline">
+          <button type="button" class="small" id="btnPick" title="Then click the map">📍 Pick on map</button>
+          <button type="button" class="small" id="btnGPS" title="Use this device's location">◎ My location</button>
+          <span class="hint">or right-click / long-press the map</span>
+        </div>
+        <div id="geoResults" class="georesults hidden"></div>
+        <div id="locOut" class="locout muted">No location yet.</div>
+        <label>Location description <input id="locText" placeholder="Cross streets, landmark, or address"></label>
+      </div>
+
+      <div class="fsec" id="magRow" hidden>
+        <div class="row two">
+          <label><span id="magLabel">Magnitude</span><input id="mag" type="number" step="any" min="0" inputmode="decimal"></label>
+          <label>Measured or estimated<select id="magKind"><option value="estimated">Estimated</option><option value="measured">Measured</option></select></label>
+        </div>
+      </div>
+      <div class="fsec" id="dmgRow">
+        <label>Damage level (FEMA PDA)<select id="damage"></select></label>
+        <div class="hint" id="dmgHint"></div>
+      </div>
+
+      <div class="fsec">
+        <div class="row three">
+          <label>Injured<input id="injured" type="number" min="0" step="1" inputmode="numeric"></label>
+          <label>Trapped<input id="trapped" type="number" min="0" step="1" inputmode="numeric"></label>
+          <label>Fatalities<input id="fatalities" type="number" min="0" step="1" inputmode="numeric"></label>
+        </div>
+      </div>
+
+      <div class="fsec">
+        <div class="row two">
+          <label>Source<select id="source"></select></label>
+          <label><span id="detailLabel">Detail</span><input id="sourceDetail"></label>
+        </div>
+        <div class="hint" id="srcHint"></div>
+      </div>
+
+      <div class="fsec">
+        <label>When it happened (observed)<input id="observedAt" type="datetime-local" step="60"></label>
+        <div class="btnline">
+          <button type="button" class="small" data-ago="0">Now</button>
+          <button type="button" class="small" data-ago="5">5 min ago</button>
+          <button type="button" class="small" data-ago="15">15 min ago</button>
+          <button type="button" class="small" data-ago="30">30 min ago</button>
+          <button type="button" class="small" data-ago="60">1 h ago</button>
+        </div>
+      </div>
+
+      <div class="fsec">
+        <label>What they said <textarea id="narrative" rows="3" placeholder="Plain words, as reported. e.g. Roof off a two-story home, family out and safe."></textarea></label>
+      </div>
+
+      <div class="fsec">
+        <div class="row two">
+          <label>Status<select id="status"></select></label>
+          <label>Entered by <input id="enteredBy" placeholder="Your name or call sign"></label>
+        </div>
+        <label class="chk"><input type="checkbox" id="needs"> Needs a response (rescue, hazard, road crew)</label>
+      </div>
+
+      <div id="dupBox" class="dupbox hidden"></div>
+      <div class="savebar">
+        <button type="submit" class="primary" id="btnSave">Save report</button>
+        <button type="button" class="small" id="btnClear">Clear</button>
+        <span class="hint">Ctrl+Enter saves. Source stays set for the next report.</span>
+      </div>
+      <p class="privacy">Avoid caller names and phone numbers unless responders need them. Reports are stored on this device only.</p>
+    </form>
+  </aside>
+
+  <!-- ───── MAP ───── -->
+  <section class="fmap" id="mapCol">
+    <div id="map"></div>
+    <div class="maplayers" id="layerBox">
+      <label><input type="checkbox" id="lyPoints" checked> Reports</label>
+      <label><input type="checkbox" id="lyHeat"> Density</label>
+      <label><input type="checkbox" id="lyAreas" checked> Damage areas</label>
+      <label><input type="checkbox" id="lyTracks" checked> Estimated tracks</label>
+      <label><input type="checkbox" id="lyFac"> Critical facilities</label>
+      <button class="small" id="btnFit" type="button">Fit reports</button>
+    </div>
+    <div class="pickhint hidden" id="pickHint">Click the map to set the report location · Esc to cancel</div>
+    <div class="timebar" id="timeBar">
+      <button class="small" id="btnPlay" title="Play the reports in time order">▶</button>
+      <input type="range" id="tSlider" min="0" max="1000" value="1000" aria-label="Show reports up to this time">
+      <div class="tlabel"><b id="tNow">All</b><span id="tCount"></span></div>
+      <label class="twin">Window<select id="tWin">
+        <option value="0">All up to time</option><option value="30">Last 30 min</option><option value="60">Last 1 h</option>
+        <option value="180">Last 3 h</option><option value="360">Last 6 h</option></select></label>
+    </div>
+  </section>
+
+  <!-- ───── LOG / TRENDS / NEEDS ───── -->
+  <aside class="fpanel" id="side">
+    <div class="tabs ftabs" role="tablist">
+      <button data-tab="log" class="on">Log <span class="badge" id="nLog">0</span></button>
+      <button data-tab="trends">Trends</button>
+      <button data-tab="needs">Needs <span class="badge red" id="nNeeds">0</span></button>
+    </div>
+    <div class="tabpane" id="tab-log">
+      <div class="filters">
+        <input id="fText" placeholder="Search text, unit, call sign, #number">
+        <div class="row three">
+          <select id="fGroup"><option value="">All types</option></select>
+          <select id="fSource"><option value="">All sources</option></select>
+          <select id="fStatus"><option value="">Any status</option></select>
+        </div>
+      </div>
+      <div id="logList" class="loglist"></div>
+    </div>
+    <div class="tabpane hidden" id="tab-trends"></div>
+    <div class="tabpane hidden" id="tab-needs"></div>
+  </aside>
+</main>
+
+<nav class="mobtabs" aria-label="Sections">
+  <button data-mob="entry" class="on">＋ Report</button><button data-mob="map">Map</button><button data-mob="log">Log</button><button data-mob="trends">Trends</button>
+</nav>
+
+<!-- Incident editor -->
+<div class="modal hidden" id="incModal" role="dialog" aria-modal="true" aria-labelledby="incTitle">
+  <div class="modal-card">
+    <h3 id="incTitle">Incident</h3>
+    <label>Name<input id="inc_name" placeholder="e.g. Kaufman County tornado, May 20"></label>
+    <div class="row two">
+      <label>Type<select id="inc_type"></select></label>
+      <label>Status<select id="inc_status"><option value="active">Active</option><option value="closed">Closed</option></select></label>
+    </div>
+    <div class="row three">
+      <label>County<input id="inc_county" placeholder="Kaufman"></label>
+      <label>State<input id="inc_state" maxlength="2" placeholder="TX"></label>
+      <label>NWS office<input id="inc_office" maxlength="4" placeholder="FWD"></label>
+    </div>
+    <label class="chk"><input type="checkbox" id="inc_ex"> Exercise or training (every report is marked EXERCISE)</label>
+    <label>Notes<textarea id="inc_notes" rows="2"></textarea></label>
+    <div class="row btns">
+      <button class="primary" id="inc_save">Save</button>
+      <button id="inc_cancel">Cancel</button>
+      <button id="inc_del" class="danger">Delete incident</button>
+    </div>
+  </div>
+</div>
+
+<!-- Import -->
+<div class="modal hidden" id="impModal" role="dialog" aria-modal="true" aria-labelledby="impTitle">
+  <div class="modal-card">
+    <h3 id="impTitle">Import reports</h3>
+    <p class="muted">CSV from CAD or a spreadsheet (columns such as Call Type, Address, Lat, Lon, Time, Notes), GeoJSON points, or a toolkit backup. Rows with an address but no coordinates are looked up one per second (up to 60).</p>
+    <input type="file" id="impFile" accept=".csv,.txt,.json,.geojson">
+    <div id="impOut" class="impout"></div>
+    <div class="row btns"><button id="imp_close">Close</button></div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="vendor/maplibre-gl.js"></script>
+<script type="module" src="js/field.js"></script>
+</body>
+</html>

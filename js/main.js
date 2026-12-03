@@ -1936,3 +1936,10 @@ updateTankInfo();
 layoutForWidth();
 if (!last) { $$('.card').forEach(c => c.classList.toggle('open', c.dataset.step === '1')); }
 window.PlumeScope = { S, run, mv }; // for debugging from the console
+// Deep links from the toolkit home: plume.html?open=facilities | warning | methods
+{
+  const open = new URL(location.href).searchParams.get('open');
+  if (open === 'facilities') openFacDrawer();
+  else if (open === 'warning') openWarning();
+  else if (open === 'methods') $('#btnMethods')?.click();
+}
