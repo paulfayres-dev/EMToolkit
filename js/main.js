@@ -4,6 +4,7 @@ import { pubchemLookup } from './chem/pubchem.js';
 import { runScenario, HAZARDS } from './model/engine.js';
 import { pasquillStability, solarAltitude, defaultMixingHeight, STABILITY_LABEL, ppmToMgm3 } from './model/atmosphere.js';
 import { tankGeometry } from './model/source.js';
+import { CONTAINERS, BREACHES, containerById, waterCapacity } from './containers.js';
 import { vaporPressure, gasDensity } from './model/thermo.js';
 import { fetchWeather, fetchNWS, geocode, reverseGeocode } from './weather.js';
 import { buildTerrain } from './terrain.js';
@@ -13,7 +14,7 @@ import { Particles } from './particles.js';
 import { drawSeries, drawWindSpark } from './chart.js';
 import { makeLocalFrame, compass } from './geo.js';
 import { initQty, getQ, setQ, setSystem, fmtDistance, fmtArea, fmtSpeed, fmtMass, fmtRate, fmtTemp, fmtPpm, fmtDuration } from './units.js';
-import { ERG_GUIDES, ergIsolation, chemicalLinks, REG_LIBRARY, HAZARD_CLASSES, EMS_FIRE, IMDG_SEGREGATION_TERMS } from './refs.js';
+import { ERG_WEB, ERG_GUIDES, ergIsolation, chemicalLinks, REG_LIBRARY, HAZARD_CLASSES, EMS_FIRE, IMDG_SEGREGATION_TERMS } from './refs.js';
 import { METHODS_HTML } from './methods.js';
 import { exportReport, exportGeoJSON, exportKML, exportPNG, download } from './export.js';
 
@@ -24,10 +25,11 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<'
 const COLORS = { red: '#ff3b5c', orange: '#ff9f1c', yellow: '#ffd60a' };
 
 const S = {
-  units: 'metric',
+  units: 'imperial',
   site: null,               // {lat, lon, label, elev}
   chem: null,
-  srcType: 'direct',
+  srcType: 'tank',
+  wxProvider: 'open-meteo', // 'open-meteo' | 'nws'
   wxRecords: null, wxIdx: 0, wxSource: null,
   levels: [],
   result: null, frame: null,
@@ -46,7 +48,46 @@ const particles = new Particles($('#particles'), map);
 let srcMarker = null, probeMarker = null;
 
 // card toggles
-$$('.card h2').forEach(h => h.addEventListener('click', () => h.parentElement.classList.toggle('open')));
+$$('.card h2').forEach(h => {
+  h.insertAdjacentHTML('beforeend', '<span class="chev" aria-hidden="true"></span>');
+  h.setAttribute('role', 'button'); h.tabIndex = 0;
+  const tog = () => { h.parentElement.classList.toggle('open'); h.setAttribute('aria-expanded', h.parentElement.classList.contains('open')); };
+  h.addEventListener('click', tog);
+  h.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tog(); } });
+});
+
+// ── side columns: setup | map | results; each side collapses to a rail ──
+const NARROW = 860;
+function setCols(cols) {
+  const b = document.body;
+  if (cols.left != null) b.classList.toggle('hide-left', !cols.left);
+  if (cols.right != null) b.classList.toggle('hide-right', !cols.right);
+  // On phones only one sheet is open at a time so the map keeps its share of the screen.
+  if (window.innerWidth <= NARROW) {
+    if (cols.left) b.classList.add('hide-right');
+    if (cols.right) b.classList.add('hide-left');
+  }
+  requestAnimationFrame(() => { map.resize(); particles.resize(); });
+}
+$$('[data-collapse]').forEach(btn => btn.addEventListener('click', () => setCols({ [btn.dataset.collapse]: false })));
+$$('[data-expand]').forEach(btn => btn.addEventListener('click', () => { btn.classList.remove('ping'); setCols({ [btn.dataset.expand]: true }); }));
+function showResultsColumn() {
+  const w = window.innerWidth;
+  if (w <= NARROW) setCols({ right: true });
+  else if (w < 1100 && !document.body.classList.contains('hide-left')) setCols({ left: false, right: true });
+  else setCols({ right: true });
+}
+let lastNarrow = null;
+function layoutForWidth() {
+  const narrow = window.innerWidth <= NARROW;
+  if (narrow === lastNarrow) return;
+  lastNarrow = narrow;
+  if (narrow) setCols({ left: true, right: false });
+  else setCols({ left: true, right: !!S.result || window.innerWidth >= 1100 });
+}
+window.addEventListener('resize', layoutForWidth);
+document.addEventListener('ps:glLost', () => toast('The browser reset the map graphics — restoring…', true));
+document.addEventListener('ps:glRestored', () => { if (S.result) mv.showResult(S.result, S.frame, S.levels); });
 
 // top bar
 $$('[data-units]').forEach(b => b.addEventListener('click', () => setUnits(b.dataset.units)));
@@ -63,6 +104,7 @@ function openDrawer(id) { ['refDrawer', 'methodsDrawer', 'scenDrawer'].forEach(d
 
 function setUnits(u) {
   S.units = u;
+  try { localStorage.setItem('plumescope:units', u); } catch { /* storage unavailable */ }
   $$('[data-units]').forEach(x => x.classList.toggle('on', x.dataset.units === u));
   setSystem(u);
   mv.units = u;
@@ -104,9 +146,9 @@ $('#timeMode').addEventListener('change', () => {
   const custom = $('#timeMode').value === 'custom';
   $('#whenWrap').classList.toggle('hidden', !custom);
   if (custom && !$('#when').value) { const d = new Date(); d.setMinutes(0, 0, 0); $('#when').value = toLocalInput(d); }
-  updateStability(); updateSummaries();
+  updateStability(); updateSummaries(); autoWeather();
 });
-$('#when').addEventListener('change', () => { updateStability(); updateSummaries(); });
+$('#when').addEventListener('change', () => { updateStability(); updateSummaries(); autoWeather(); });
 function toLocalInput(d) { const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; }
 function incidentTime() { return $('#timeMode').value === 'custom' && $('#when').value ? new Date($('#when').value) : new Date(); }
 
@@ -116,10 +158,10 @@ function setMode(m) {
   $('#btnProbe').classList.toggle('on', m === 'probe');
   map.getCanvas().style.cursor = m ? 'crosshair' : '';
   if (m === 'pick') toast('Click the map to place the release point.');
-  if (m === 'probe') toast(S.result?.kind === 'plume' ? 'Click the map to analyse exposure at a location.' : 'Run a toxic/flammable dispersion scenario first.');
+  if (m === 'probe') toast(S.result?.kind === 'plume' ? 'Threat at point: click a location (a school, a berth, a building) to see the outdoor and indoor concentration over time there, the arrival time and the dose.' : 'Threat at point needs a toxic or flammable dispersion result — run the model first.', false, 6500);
 }
 
-async function setSite(lat, lon, label) {
+async function setSite(lat, lon, label, { autoWx = true } = {}) {
   S.site = { lat, lon, label: label || '', elev: null };
   $('#lat').value = lat.toFixed(5); $('#lon').value = lon.toFixed(5);
   if (!srcMarker) {
@@ -133,6 +175,7 @@ async function setSite(lat, lon, label) {
   updateStability();
   updateSummaries();
   persist();
+  if (autoWx) autoWeather(0);
   if (!label) reverseGeocode(lat, lon).then(t => { if (S.site && S.site.lat === lat) { S.site.label = t; $('#siteLabel').textContent = t; updateSummaries(); } });
   else $('#siteLabel').textContent = label;
   try {
@@ -153,34 +196,65 @@ $('#stability').addEventListener('change', () => { updateStability(); updateSumm
 function onInputChanged(id) {
   if (id === 'q_mix') S.mixManual = true;
   if (id === 'q_u10') { updateStability(); updateHud(); }
+  if (['q_tD', 'q_tL'].includes(id)) markCustom();
+  if (id === 'q_tHole' && !applyingPreset) { const b = BREACHES.find(x => Math.abs((x.d ?? -1) - getQ('q_tHole')) < 1e-4); $('#t_breach').value = b ? b.key : 'custom'; }
   if (id?.startsWith('q_t')) updateTankInfo();
   updateSummaries();
 }
 
-$('#btnWx').addEventListener('click', async () => {
-  if (!S.site) return toast('Set the site location first.', true);
+let wxTimer = null, wxSeq = 0;
+function autoWeather(delay = 600) {
+  clearTimeout(wxTimer);
+  if (!S.site) return;
+  wxTimer = setTimeout(() => loadWeather(S.wxProvider, { auto: true }), delay);
+}
+async function loadWeather(provider, { auto = false } = {}) {
+  if (!S.site) return auto ? null : toast('Set the site location first.', true);
+  const seq = ++wxSeq;
+  const custom = $('#timeMode').value === 'custom';
+  if (provider === 'nws') {
+    status('Querying NWS…', true);
+    try {
+      const r = await fetchNWS(S.site.lat, S.site.lon, custom ? incidentTime() : null);
+      if (seq !== wxSeq) return;
+      S.wxProvider = 'nws'; S.wxRecords = null;
+      applyWx(r);
+      $('#wxSpark').classList.add('hidden'); $('#timeline').classList.add('hidden');
+      markWxButtons();
+      status('NWS observation loaded');
+    } catch (e) {
+      if (seq !== wxSeq) return;
+      status('Ready');
+      toast('NWS: ' + e.message + (auto ? ' — switching back to Open-Meteo.' : ''), true, 7000);
+      if (auto) { S.wxProvider = 'open-meteo'; return loadWeather('open-meteo', { auto }); }
+    }
+    return;
+  }
   status('Fetching weather…', true);
   try {
-    const when = incidentTime();
-    const w = await fetchWeather(S.site.lat, S.site.lon, when);
+    const w = await fetchWeather(S.site.lat, S.site.lon, incidentTime());
+    if (seq !== wxSeq) return;
+    S.wxProvider = 'open-meteo';
     S.wxRecords = w.records; S.wxSource = w.source;
     S.wxIdx = w.records.indexOf(w.nearest);
     applyWx(w.nearest);
     $('#wxSpark').classList.remove('hidden');
     drawSpark();
     setupTimeline();
+    markWxButtons();
     status('Weather loaded');
-  } catch (e) { status('Ready'); toast('Weather fetch failed: ' + e.message + '. Enter conditions manually.', true, 7000); }
-});
-$('#btnNWS').addEventListener('click', async () => {
-  if (!S.site) return toast('Set the site location first.', true);
-  status('Querying NWS…', true);
-  try {
-    const r = await fetchNWS(S.site.lat, S.site.lon, $('#timeMode').value === 'custom' ? incidentTime() : null);
-    applyWx(r);
-    status('NWS observation loaded');
-  } catch (e) { status('Ready'); toast('NWS: ' + e.message, true, 7000); }
-});
+  } catch (e) {
+    if (seq !== wxSeq) return;
+    status('Ready');
+    toast('Open-Meteo weather unavailable (' + e.message + '). Try “Use NWS station” or enter conditions manually.', true, 8000);
+  }
+}
+function markWxButtons() {
+  $('#btnWx').classList.toggle('primary-soft', S.wxProvider === 'open-meteo');
+  $('#btnNWS').classList.toggle('primary-soft', S.wxProvider === 'nws');
+}
+$('#btnWx').addEventListener('click', () => loadWeather('open-meteo'));
+$('#btnNWS').addEventListener('click', () => loadWeather('nws'));
 $('#wxSpark').addEventListener('click', (e) => {
   if (!S.wxRecords) return;
   const r = e.currentTarget.getBoundingClientRect();
@@ -295,7 +369,7 @@ function renderChemCard() {
       ${c.dot?.cls ? `<span class="badge orange">DOT ${esc(c.dot.cls)}${c.dot.sub ? ` (${esc(c.dot.sub)})` : ''}${c.dot.pg ? ' PG ' + c.dot.pg : ''}</span>` : ''}
       ${c.imdg?.cls ? `<span class="badge blue">IMDG ${esc(c.imdg.cls)}${c.imdg.sub ? ` (${esc(c.imdg.sub)})` : ''}</span>` : ''}
       ${c.imdg?.ems ? `<span class="badge blue">EmS ${esc(c.imdg.ems)}</span>` : ''}
-      ${c.erg ? `<span class="badge">ERG ${esc(c.erg)}</span>` : ''}
+      ${c.erg ? `<a class="badge" href="${ERG_WEB}" target="_blank" rel="noopener" title="Open the ERG (Transport Canada web version) — search UN${esc(c.un || '')}">ERG ${esc(c.erg)} ↗</a>` : ''}
       ${c.tih ? '<span class="badge red">TIH / PIH</span>' : ''}
       ${c.imdg?.mp ? '<span class="badge green">Marine pollutant</span>' : ''}
       ${c.verify ? '<span class="badge orange">verify data</span>' : ''}
@@ -325,28 +399,88 @@ $$('#srcTabs button').forEach(b => b.addEventListener('click', () => {
   refreshHazards(); updateSummaries();
 }));
 $('#d_mode').addEventListener('change', () => { const inst = $('#d_mode').value === 'instant'; $('#d_cont').classList.toggle('hidden', inst); $('#d_inst').classList.toggle('hidden', !inst); updateSummaries(); });
-$('#t_shape').addEventListener('change', () => { $('#t_lenWrap').classList.toggle('hidden', $('#t_shape').value === 'sphere'); updateTankInfo(); });
-['#t_fill', '#t_contents'].forEach(id => $(id).addEventListener('input', updateTankInfo));
+// Container presets
+{
+  const groups = [...new Set(CONTAINERS.map(c => c.group))];
+  $('#t_preset').innerHTML = groups.map(g => `<optgroup label="${esc(g)}">${CONTAINERS.filter(c => c.group === g).map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</optgroup>`).join('')
+    + '<optgroup label="Other"><option value="custom">Custom dimensions…</option></optgroup>';
+  $('#t_breach').innerHTML = BREACHES.map(b => `<option value="${b.key}">${esc(b.label)}</option>`).join('');
+}
+let applyingPreset = false;
+function applyPreset(id) {
+  const c = containerById(id);
+  $('#t_preset').value = c ? id : 'custom';
+  if (!c) { $('#t_more').open = true; updateTankInfo(); return; }
+  applyingPreset = true;
+  $('#t_shape').value = c.shape;
+  setQ('q_tD', c.d); setQ('q_tL', c.L);
+  $('#t_contents').value = c.contents === 'cryo' ? 'liquefied' : c.contents;
+  if (c.fill) $('#t_fill').value = c.fill;
+  if (c.pressure) setQ('q_tP', c.pressure);
+  $('#t_breach').value = c.breach || 'small';
+  $('#t_loc').value = c.loc || 'bottom';
+  setQ('q_tT', null);
+  applyingPreset = false;
+  syncBreach();
+  $('#t_lenWrap').classList.toggle('hidden', c.shape === 'sphere');
+  updateTankInfo(); refreshHazards(); updateSummaries();
+}
+function syncBreach() {
+  const b = BREACHES.find(x => x.key === $('#t_breach').value);
+  if (b?.d) setQ('q_tHole', b.d);
+  if (b?.key === 'custom') $('#t_more').open = true;
+  const t = { shape: $('#t_shape').value, diameter: getQ('q_tD') || 1, length: getQ('q_tL') || 1 };
+  const H = t.shape === 'vertical' ? t.length : t.diameter;
+  setQ('q_tHoleH', { bottom: 0, mid: H / 2, top: H * 0.97 }[$('#t_loc').value] ?? 0);
+}
+function markCustom() { if (!applyingPreset && $('#t_preset').value !== 'custom') { $('#t_preset').value = 'custom'; renderContainerCard(); } }
+$('#t_preset').addEventListener('change', () => applyPreset($('#t_preset').value));
+$('#t_breach').addEventListener('change', () => { syncBreach(); updateTankInfo(); });
+$('#t_loc').addEventListener('change', () => { syncBreach(); updateTankInfo(); });
+$('#t_shape').addEventListener('change', () => { markCustom(); $('#t_lenWrap').classList.toggle('hidden', $('#t_shape').value === 'sphere'); updateTankInfo(); });
+['#t_fill', '#t_contents'].forEach(id => $(id).addEventListener('input', () => { updateTankInfo(); refreshHazards(); }));
+$('#t_contents').addEventListener('change', () => { updateTankInfo(); refreshHazards(); });
+
+function renderContainerCard() {
+  const c = containerById($('#t_preset').value);
+  if (!c) { $('#t_card').innerHTML = '<span class="hint">Custom tank — enter the shape and dimensions under “Dimensions, hole &amp; ground”.</span>'; return; }
+  const v = waterCapacity(c);
+  const cap = S.units === 'imperial' ? `${Math.round(v * 264.172).toLocaleString()} US gal` : (v < 1 ? `${(v * 1000).toFixed(1)} L` : `${v.toFixed(v < 10 ? 2 : 1)} m³ (${Math.round(v * 1000).toLocaleString()} L)`);
+  const dims = c.shape === 'sphere' ? `Ø ${fmtLen(c.d)}` : `Ø ${fmtLen(c.d)} × ${fmtLen(c.L)}`;
+  $('#t_card').innerHTML = `<div class="cc-top">${c.erg ? `<span class="ergdot" title="ERG container-identification guide">${c.erg}</span>` : ''}
+    <span class="cc-meta">${esc(cap)} water capacity · ${dims} · ${c.contents === 'gas' ? 'compressed gas' : c.contents === 'liquefied' ? (c.cryo ? 'refrigerated liquefied gas' : 'liquefied gas under pressure') : 'liquid'}${c.pMax ? ` · ${esc(c.pMax)}` : ''}</span></div>
+    ${c.note ? `<div class="cc-note">${esc(c.note)}</div>` : ''}`;
+}
+function fmtLen(m) { return S.units === 'imperial' ? (m < 3 ? `${(m / 0.0254).toFixed(0)} in` : `${(m * 3.28084).toFixed(1)} ft`) : (m < 1 ? `${(m * 100).toFixed(0)} cm` : `${m.toFixed(m < 10 ? 2 : 1)} m`); }
 
 function tankParams() {
   const c = S.chem;
   const ta = getQ('q_temp') ?? 298.15;
-  const tK = getQ('q_tT') ?? ta;
+  const preset = containerById($('#t_preset').value);
+  let tK = getQ('q_tT');
+  if (tK == null) tK = preset?.cryo && c ? c.tb + 5 : ta; // refrigerated: stored a few K above the normal boiling point
   let contents = $('#t_contents').value;
   if (contents === 'auto' && c) contents = tK > c.tb ? 'liquefied' : 'liquid';
   return {
-    type: 'tank', shape: $('#t_shape').value, diameter: getQ('q_tD'), length: getQ('q_tL') ?? getQ('q_tD'),
+    type: 'tank', preset: preset?.id || 'custom', shape: $('#t_shape').value, diameter: getQ('q_tD'), length: getQ('q_tL') ?? getQ('q_tD'),
     fill: (+$('#t_fill').value || 80) / 100, contents, tempK: tK, holeDiameter: getQ('q_tHole'), holeHeight: getQ('q_tHoleH') ?? 0,
     pressure: contents === 'gas' ? getQ('q_tP') : undefined, maxPoolArea: getQ('q_tDike') ?? undefined, ground: $('#t_ground').value,
   };
 }
 function updateTankInfo() {
+  renderContainerCard();
+  const isGas = $('#t_contents').value === 'gas';
+  $('#t_pWrap').classList.toggle('hidden', !isGas);
+  $('#t_fill').closest('label').classList.toggle('hidden', isGas);
   if (S.srcType !== 'tank' || !S.chem) { $('#tankInfo').textContent = ''; return; }
   const t = tankParams();
   if (!t.diameter) return;
   const g = tankGeometry(t);
   const inv = t.contents === 'gas' ? gasDensity(S.chem.mw, t.tempK, t.pressure || 101325) * g.volume : g.volume * t.fill * S.chem.rhol;
-  $('#tankInfo').textContent = `Volume ${g.volume.toFixed(1)} m³ (${(g.volume * 264.172).toFixed(0)} US gal) · contents treated as ${t.contents} · inventory ≈ ${fmtMass(inv, S.units)}`;
+  const p = containerById(t.preset);
+  const cryo = p?.cryo && getQ('q_tT') == null ? ` · refrigerated at ≈ ${Math.round(t.tempK - 273.15)} °C` : '';
+  const vap = t.contents === 'liquefied' && t.holeHeight >= g.liquidHeight ? ' · hole above liquid → vapour release' : '';
+  $('#tankInfo').textContent = `Inventory ≈ ${fmtMass(inv, S.units)} ${S.chem.name} · treated as ${t.contents === 'gas' ? 'compressed gas' : t.contents}${cryo}${vap}`;
 }
 
 function sourceParams() {
@@ -484,6 +618,7 @@ async function run() {
     S.result = res;
     S.probe = null; probeMarker?.remove(); probeMarker = null;
     const ramp = isDisp ? levels : S.levels;
+    showResultsColumn();
     mv.showResult(res, S.frame, ramp);
     mv.fitResult(res, S.frame);
     particles.set(res, S.frame, ramp);
@@ -763,14 +898,14 @@ function slug() { return ($('#scenarioName').value || 'scenario').replace(/[^\w-
 // ───────────────────────── scenarios (save / load) ─────────────────────────
 function snapshot() {
   const q = {}; $$('.qty[data-kind]').forEach(el => q[el.id] = getQ(el.id));
-  const f = {}; ['#windDir', '#rh', '#cloud', '#stability', '#roughness', '#timeMode', '#when', '#d_mode', '#p_ground', '#t_shape', '#t_contents', '#t_fill', '#t_ground', '#x_tnt', '#hazard', '#locPreset', '#optDense', '#optTheta', '#optYield', '#optACH'].forEach(id => f[id] = $(id).value);
+  const f = {}; ['#windDir', '#rh', '#cloud', '#stability', '#roughness', '#timeMode', '#when', '#d_mode', '#p_ground', '#t_preset', '#t_breach', '#t_loc', '#t_shape', '#t_contents', '#t_fill', '#t_ground', '#x_tnt', '#hazard', '#locPreset', '#optDense', '#optTheta', '#optYield', '#optACH'].forEach(id => f[id] = $(id).value);
   const chk = { optTerrain: $('#optTerrain').checked, optSteer: $('#optSteer').checked };
   return { app: 'PlumeScope', v: 1, saved: new Date().toISOString(), name: $('#scenarioName').value, site: S.site, chem: S.chem, srcType: S.srcType, q, f, chk, levels: S.levels, units: S.units };
 }
 function restore(s) {
   if (!s || s.app !== 'PlumeScope') return;
   $('#scenarioName').value = s.name || 'Untitled scenario';
-  if (s.units) setUnits(s.units);
+  // Units are a viewer preference (US by default), not part of a scenario.
   for (const [id, v] of Object.entries(s.q || {})) setQ(id, v);
   for (const [id, v] of Object.entries(s.f || {})) if ($(id)) $(id).value = v;
   for (const [id, v] of Object.entries(s.chk || {})) if ($('#' + id)) $('#' + id).checked = v;
@@ -781,7 +916,7 @@ function restore(s) {
   if (s.levels?.length) setLevels(s.levels);
   const hz = s.f?.['#hazard']; if (hz && [...$('#hazard').options].some(o => o.value === hz)) { $('#hazard').value = hz; }
   if (s.levels?.length) setLevels(s.levels);
-  if (s.site) setSite(s.site.lat, s.site.lon, s.site.label);
+  if (s.site) setSite(s.site.lat, s.site.lon, s.site.label, { autoWx: false });
   updateStability(); updateHud(); updateSummaries();
 }
 const LS = 'plumescope:scenarios', LAST = 'plumescope:last';
@@ -808,15 +943,17 @@ function renderScenarios() {
   $$('[data-ex]').forEach(b => b.onclick = () => { loadExample(EXAMPLES[+b.dataset.ex]); $('#scenDrawer').classList.add('hidden'); });
 }
 const EXAMPLES = [
-  { name: 'Chlorine rail tank car — night', desc: 'Liquefied Cl₂, 90-ton car, 4-inch breach, light wind', chem: 'chlorine', src: 'tank', set: { q_tD: 3.0, q_tL: 15, q_tHole: 0.1, q_tHoleH: 0, q_u10: 2, q_temp: 288.15 }, f: { '#t_shape': 'horizontal', '#t_fill': 85, '#t_contents': 'liquefied', '#windDir': 180, '#cloud': 10, '#stability': 'auto' }, hazard: 'toxic', when: 'night' },
+  { name: 'Chlorine rail tank car — night', desc: 'Liquefied Cl₂, 90-ton car, 4-inch breach, light wind', chem: 'chlorine', src: 'tank', preset: 'rail-chlorine', set: { q_u10: 2, q_temp: 288.15 }, f: { '#t_breach': 'large', '#windDir': 180, '#cloud': 10, '#stability': 'auto' }, hazard: 'toxic', when: 'night' },
   { name: 'Anhydrous ammonia — terminal hose failure', desc: 'Direct release 5 kg/s for 10 min, D stability', chem: 'ammonia', src: 'direct', set: { q_dRate: 5, q_dDur: 600, q_u10: 4, q_temp: 300.15 }, f: { '#d_mode': 'continuous', '#windDir': 160, '#stability': 'D' }, hazard: 'toxic' },
   { name: 'Gasoline spill fire — tank truck', desc: '30 m² diked pool, 8 000 kg', chem: 'gasoline', src: 'puddle', set: { q_pArea: 300, q_pMass: 8000, q_u10: 3, q_temp: 303.15 }, f: { '#windDir': 200 }, hazard: 'poolfire' },
-  { name: 'LPG bullet tank — BLEVE', desc: '20 t propane fireball', chem: 'propane', src: 'tank', set: { q_tD: 2.5, q_tL: 12, q_tHole: 0.05, q_u10: 3 }, f: { '#t_shape': 'horizontal', '#t_fill': 80, '#t_contents': 'liquefied', '#windDir': 270 }, hazard: 'fireball' },
+  { name: 'MC-331 propane trailer — BLEVE', desc: '11,500 gal LPG cargo tank fireball', chem: 'propane', src: 'tank', preset: 'mc331', set: { q_u10: 3 }, f: { '#windDir': 270 }, hazard: 'fireball' },
+  { name: 'Anhydrous ammonia nurse tank — valve failure', desc: '1,000 gal NH₃, 1-inch liquid valve', chem: 'ammonia', src: 'tank', preset: 'nurse', set: { q_u10: 2.5 }, f: { '#windDir': 190 }, hazard: 'toxic' },
   { name: 'Ammonium nitrate — warehouse explosion', desc: '20 t AN, TNT factor 0.32', chem: 'an', src: 'explosive', set: { q_xMass: 20000 }, f: { '#x_tnt': 0.32 }, hazard: 'explosive' },
 ];
 function loadExample(x) {
   $('#scenarioName').value = x.name;
   $(`#srcTabs [data-src="${x.src}"]`).click();
+  if (x.preset) applyPreset(x.preset);
   for (const [k, v] of Object.entries(x.f || {})) { $(k).value = v; $(k).dispatchEvent(new Event('change')); }
   for (const [k, v] of Object.entries(x.set || {})) setQ(k, v);
   if (x.when === 'night') { $('#timeMode').value = 'custom'; const d = new Date(); d.setHours(2, 0, 0, 0); $('#when').value = toLocalInput(d); $('#whenWrap').classList.remove('hidden'); }
@@ -884,15 +1021,20 @@ function updateSummaries() {
   const u = getQ('q_u10');
   $('#sumWx').textContent = u != null ? `${fmtSpeed(u, S.units)} ${compass(+$('#windDir').value)} · ${currentClass().cls}` : '';
   $('#sumChem').textContent = S.chem ? S.chem.name : '';
-  const sp = { direct: 'Direct', puddle: 'Puddle', tank: 'Tank', explosive: 'Explosive' }[S.srcType];
+  const pc = containerById($('#t_preset').value);
+  const sp = { direct: 'Direct rate', puddle: 'Puddle', tank: pc ? pc.name.split(' — ')[0] : 'Custom tank', explosive: 'Explosive' }[S.srcType];
   $('#sumSrc').textContent = sp;
   $('#sumHaz').textContent = S.levels.length ? `${$('#hazard').selectedOptions[0]?.textContent || ''}` : '';
 }
 
 // ───────────────────────── boot ─────────────────────────
+{ let u = 'imperial'; try { u = localStorage.getItem('plumescope:units') || 'imperial'; } catch { } setUnits(u); }
 updateHud();
 const last = lsGet(LAST, null);
 if (last) { try { restore(last); } catch (e) { console.warn('restore failed', e); } }
 if (!S.chem) selectChem(CHEMICALS[0]);
+if (!last || last.f?.['#t_preset'] == null) { if (last && last.srcType === 'tank') $('#t_preset').value = 'custom'; else applyPreset('mc331'); }
+updateTankInfo();
+layoutForWidth();
 if (!last) { $$('.card').forEach(c => c.classList.toggle('open', c.dataset.step === '1')); }
 window.PlumeScope = { S, run, mv }; // for debugging from the console

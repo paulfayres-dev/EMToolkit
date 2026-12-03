@@ -20,7 +20,7 @@ Run the physics test suite with `node test/model.test.mjs`.
 
 **Site & time** — search an address or place, paste coordinates (decimal or DMS), use your device location, or drop/drag a pin. Model “now”, or any past date and time for incident reconstruction.
 
-**Atmosphere** — one click pulls the hourly weather for the site and time:
+**Atmosphere** — hourly weather for the site and time loads automatically (Open-Meteo), with the nearest NWS station available instead:
 - *Open-Meteo* best-match NWP forecast (live and next 48 h), the forecast archive (last ~3 months) or ERA5 reanalysis (older dates) — wind, temperature, humidity, cloud, boundary-layer height;
 - *NWS* nearest ASOS/AWOS station observation (US; ~7 days of history).
 
@@ -28,13 +28,13 @@ Stability class is computed (Pasquill–Turner) from wind, solar altitude and cl
 
 **Chemical** — a curated starter library (TIH gases, LPG/LNG, common solvents and fuels, AN), PubChem lookup for anything else, or a custom definition. Each card shows DOT and IMDG class, EmS, ERG guide, TIH flag, AEGLs, IDLH, RMP endpoint and conversion factors.
 
-**Source** — direct release (continuous or instantaneous), evaporating puddle (boiling or non-boiling, ground type, water), tank (horizontal/vertical/sphere; liquid, liquefied gas or gas; hole size and height, dike area), or a mass explosion (TNT equivalence).
+**Source** — pick a standard container: rail tank cars (DOT-105/111/112/113/117), highway cargo tanks (MC-331, MC-338, DOT-406/407/412, tube and vacuum trailers), IMDG portable tanks (T11/T50/T75), IBCs, drums, ton containers, industrial/medical/propane/acetylene cylinders, and fixed storage. Then choose the breach size and location (bottom liquid, mid-side or top vapour space). Exact dimensions remain editable. Also: direct release (continuous or instantaneous), evaporating puddle, or a mass explosion (TNT equivalence). Container dimensions are nominal; cylinder data follow the Nippon Sanso dimension charts.
 
 **Hazards** — toxic cloud, flammable area (flash fire), vapour-cloud explosion, pool fire, jet fire, BLEVE fireball, mass explosion. Levels of concern: AEGL, RMP endpoint, IDLH or custom; % LEL; kW/m²; psi.
 
 **Results** — glowing concentration field draped on the map; threat-zone contours with distance and area; wind-direction uncertainty envelope; animated release particles; 3-D terrain and terraced plume volume; source strength; burn-lethality probit distances; blast overpressure. **Threat at point** gives outdoor and indoor concentration-time curves, arrival time and dose at any location you click. A hover readout shows concentration or heat flux under the cursor.
 
-**Reference library** — per-chemical deep links (CAMEO, NIOSH NPG, PubChem, AEGL, ERG, eCFR, ECHA), ERG guide index, hazard classes, IMDG segregation terms and EmS fire schedules, and links into 49 CFR 171–177, IMDG/EmS/MFAG, IBC/IGC/IMSBC, 46 CFR, RMP, PSM, HAZWOPER, NFPA 921 and CSB.
+**Reference library** — per-chemical deep links (CAMEO, NIOSH NPG, PubChem, AEGL, ERG via Transport Canada's web ERG, eCFR, ECHA), ERG guide index, hazard classes, IMDG segregation terms and EmS fire schedules, and links into 49 CFR 171–177, IMDG/EmS/MFAG, IBC/IGC/IMSBC, 46 CFR, RMP, PSM, HAZWOPER, NFPA 921 and CSB.
 
 **ERG overlay** — draw the initial-isolation circle and downwind protective-action square from Table 1/3 values.
 

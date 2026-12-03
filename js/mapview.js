@@ -163,6 +163,10 @@ export class MapView {
     this.map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
     this.terrainOn = false;
     this.layersState = null;
+    // Keep the WebGL canvas matched to its column whenever the layout changes (panel collapse, window resize).
+    if ('ResizeObserver' in window) new ResizeObserver(() => this.map.resize()).observe(this.map.getContainer());
+    this.map.on('webglcontextlost', () => document.dispatchEvent(new CustomEvent('ps:glLost')));
+    this.map.on('webglcontextrestored', () => document.dispatchEvent(new CustomEvent('ps:glRestored')));
     this.map.on('style.load', () => { this._installResultLayers(); if (this.terrainOn) this._applyTerrain(); onStyle?.(); });
   }
 
@@ -364,8 +368,9 @@ export class MapView {
     const lls = pts.map(p => frame.toLngLat(p[0], p[1]));
     lls.push([frame.lon0, frame.lat0]);
     const b = lls.reduce((bb, p) => bb.extend(p), new maplibregl.LngLatBounds(lls[0], lls[0]));
-    const wide = window.innerWidth > 860;
-    this.map.fitBounds(b, { padding: wide ? { left: 440, right: 420, top: 90, bottom: 110 } : 40, duration: 1400, maxZoom: 17, pitch: this.map.getPitch(), bearing: this.map.getBearing() });
+    const c = this.map.getContainer();
+    const roomy = c.clientWidth > 560 && c.clientHeight > 420;
+    this.map.fitBounds(b, { padding: roomy ? { left: 130, right: 60, top: 100, bottom: 110 } : 36, duration: 1400, maxZoom: 17, pitch: this.map.getPitch(), bearing: this.map.getBearing() });
   }
 }
 

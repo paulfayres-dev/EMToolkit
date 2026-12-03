@@ -10,6 +10,7 @@ export class Particles {
     this.on = true; this.parts = []; this.result = null;
     this.resize = this.resize.bind(this);
     window.addEventListener('resize', this.resize);
+    if ('ResizeObserver' in window) new ResizeObserver(this.resize).observe(canvas.parentElement);
     this.resize();
     this.loop = this.loop.bind(this);
     this.last = performance.now();

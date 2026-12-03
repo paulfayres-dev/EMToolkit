@@ -19,7 +19,7 @@
   </div>
   <div class="scenario-name"><input id="scenarioName" value="Untitled scenario" spellcheck="false" aria-label="Scenario name"></div>
   <div class="top-actions">
-    <div class="seg" role="group" aria-label="Units"><button data-units="metric" class="on">Metric</button><button data-units="imperial">US</button></div>
+    <div class="seg" role="group" aria-label="Units"><button data-units="imperial" class="on">US</button><button data-units="metric">Metric</button></div>
     <div class="seg" role="group" aria-label="Basemap"><button data-style="dark" class="on">Dark</button><button data-style="light">Light</button><button data-style="satellite">Satellite</button></div>
     <button class="ghost" id="btn3d" title="Toggle 3-D terrain and tilt">3-D</button>
     <button class="ghost" id="btnScenarios">Scenarios</button>
@@ -30,7 +30,10 @@
 
 <main class="layout">
   <!-- ───────────── INPUT PANEL ───────────── -->
-  <aside class="panel left" id="inputPanel">
+  <aside class="panel left" id="leftCol">
+    <button class="rail" data-expand="left" title="Show scenario setup"><span class="rail-chev">›</span><span class="rail-lbl">Setup</span></button>
+    <div class="ph"><h2>Scenario setup</h2><div class="ph-actions"><button class="icon collapse" data-collapse="left" title="Collapse to the side">‹</button></div></div>
+    <div id="inputPanel">
     <section class="card open" data-step="1">
       <h2><span class="num">1</span> Site &amp; time <span class="summary" id="sumSite"></span></h2>
       <div class="body">
@@ -62,10 +65,10 @@
       <h2><span class="num">2</span> Atmosphere <span class="summary" id="sumWx"></span></h2>
       <div class="body">
         <div class="row btns">
-          <button id="btnWx" class="primary-soft">☁ Model weather (Open-Meteo)</button>
-          <button id="btnNWS" title="Nearest US National Weather Service station observation">NWS station</button>
+          <button id="btnWx" class="primary-soft" title="Hourly model weather for the site and time (fetched automatically when the site or time changes)">↻ Open-Meteo</button>
+          <button id="btnNWS" title="Use the nearest US National Weather Service station observation instead">Use NWS station</button>
         </div>
-        <div class="wxsrc hint" id="wxSource">Enter conditions or fetch them for the site and time.</div>
+        <div class="wxsrc hint" id="wxSource">Weather loads automatically from Open-Meteo once the site is set. You can switch to the nearest NWS station or type values in.</div>
         <canvas id="wxSpark" height="64" class="hidden"></canvas>
         <div class="row two">
           <label>Wind speed (10 m)<div class="qty" id="q_u10" data-kind="speed" data-si="3"></div></label>
@@ -110,9 +113,9 @@
       <h2><span class="num">4</span> Source <span class="summary" id="sumSrc"></span></h2>
       <div class="body">
         <div class="tabs" id="srcTabs">
-          <button data-src="direct" class="on">Direct</button><button data-src="puddle">Puddle</button><button data-src="tank">Tank</button><button data-src="explosive">Explosive</button>
+          <button data-src="tank" class="on">Container / tank</button><button data-src="puddle">Puddle</button><button data-src="direct">Direct rate</button><button data-src="explosive">Explosive</button>
         </div>
-        <div id="src_direct" class="srcpane">
+        <div id="src_direct" class="srcpane hidden">
           <div class="row two">
             <label>Release type<select id="d_mode"><option value="continuous">Continuous</option><option value="instant">Instantaneous</option></select></label>
             <label>Release height<div class="qty" id="q_dH" data-kind="length" data-si="0"></div></label>
@@ -135,26 +138,38 @@
             <label>Liquid temperature<div class="qty" id="q_pTemp" data-kind="temp" data-si="" data-placeholder="ambient"></div></label>
           </div>
         </div>
-        <div id="src_tank" class="srcpane hidden">
-          <div class="row three">
-            <label>Shape<select id="t_shape"><option value="horizontal">Horizontal cyl.</option><option value="vertical">Vertical cyl.</option><option value="sphere">Sphere</option></select></label>
-            <label>Diameter<div class="qty" id="q_tD" data-kind="length" data-si="2.5"></div></label>
-            <label id="t_lenWrap">Length<div class="qty" id="q_tL" data-kind="length" data-si="10"></div></label>
-          </div>
-          <div class="row three">
-            <label>Contents<select id="t_contents"><option value="auto">Auto by state</option><option value="liquid">Liquid</option><option value="liquefied">Liquefied gas</option><option value="gas">Gas only</option></select></label>
-            <label>Fill %<input id="t_fill" type="number" min="1" max="100" value="80"></label>
-            <label>Tank temp.<div class="qty" id="q_tT" data-kind="temp" data-si="" data-placeholder="ambient"></div></label>
-          </div>
-          <div class="row three">
-            <label>Hole diameter<div class="qty" id="q_tHole" data-kind="small" data-si="0.05"></div></label>
-            <label>Hole above bottom<div class="qty" id="q_tHoleH" data-kind="length" data-si="0"></div></label>
-            <label>Gas pressure<div class="qty" id="q_tP" data-kind="pressure" data-si="500000"></div></label>
-          </div>
+        <div id="src_tank" class="srcpane">
+          <label>Container
+            <select id="t_preset"></select>
+          </label>
+          <div id="t_card" class="contcard"></div>
           <div class="row two">
-            <label>Max pool area (dike)<div class="qty" id="q_tDike" data-kind="area" data-si="" data-placeholder="unconfined"></div></label>
-            <label>Ground type<select id="t_ground"><option value="default">Default soil</option><option value="concrete">Concrete</option><option value="water">Water surface</option></select></label>
+            <label>Breach<select id="t_breach"></select></label>
+            <label>Location<select id="t_loc"><option value="bottom">Bottom — liquid</option><option value="mid">Side — mid-height</option><option value="top">Top — vapour space</option></select></label>
           </div>
+          <div class="row three">
+            <label>Contents<select id="t_contents"><option value="auto">Auto by state</option><option value="liquid">Liquid</option><option value="liquefied">Liquefied gas</option><option value="gas">Compressed gas</option></select></label>
+            <label>Fill %<input id="t_fill" type="number" min="1" max="100" value="80"></label>
+            <label id="t_pWrap">Gas pressure<div class="qty" id="q_tP" data-kind="pressure" data-si="500000"></div></label>
+          </div>
+          <details class="advanced" id="t_more">
+            <summary>Dimensions, hole &amp; ground</summary>
+            <div class="row three">
+              <label>Shape<select id="t_shape"><option value="horizontal">Horizontal cyl.</option><option value="vertical">Vertical cyl.</option><option value="sphere">Sphere</option></select></label>
+              <label>Diameter<div class="qty" id="q_tD" data-kind="length" data-si="2.5"></div></label>
+              <label id="t_lenWrap">Length / height<div class="qty" id="q_tL" data-kind="length" data-si="10"></div></label>
+            </div>
+            <div class="row three">
+              <label>Hole diameter<div class="qty" id="q_tHole" data-kind="small" data-si="0.05"></div></label>
+              <label>Hole above bottom<div class="qty" id="q_tHoleH" data-kind="length" data-si="0"></div></label>
+              <label>Tank temp.<div class="qty" id="q_tT" data-kind="temp" data-si="" data-placeholder="ambient"></div></label>
+            </div>
+            <div class="row two">
+              <label>Max pool area (dike)<div class="qty" id="q_tDike" data-kind="area" data-si="" data-placeholder="unconfined"></div></label>
+              <label>Ground type<select id="t_ground"><option value="default">Default soil</option><option value="concrete">Concrete</option><option value="water">Water surface</option></select></label>
+            </div>
+            <p class="hint">Editing any dimension switches the container to “Custom”.</p>
+          </details>
           <p class="hint" id="tankInfo"></p>
         </div>
         <div id="src_explosive" class="srcpane hidden">
@@ -198,6 +213,7 @@
       <button id="btnRun" class="run">▶ Run model</button>
       <div class="status" id="status">Ready</div>
     </div>
+    </div>
   </aside>
 
   <!-- ───────────── MAP ───────────── -->
@@ -211,7 +227,7 @@
     <div class="hud legend hidden" id="legend"></div>
     <div class="hud probe hidden" id="cursorReadout"></div>
     <div class="maptools">
-      <button id="btnProbe" class="toggle" title="Click the map to analyse exposure at a point">⌖ Threat at point</button>
+      <button id="btnProbe" class="toggle" title="Click any location (a school, a ship, a building) to see the concentration over time there — outdoors and indoors — plus arrival time and dose">⌖ Threat at point</button>
       <button id="btnParticles" class="toggle on" title="Animated release particles">✦ Particles</button>
       <button id="btnVolume" class="toggle" title="3-D plume volume">▲ Volume</button>
       <button id="btnERG" class="toggle" title="Overlay ERG isolation and protective-action distances">ERG overlay</button>
@@ -225,7 +241,8 @@
 
   <!-- ───────────── RESULTS ───────────── -->
   <aside class="panel right" id="resultsPanel">
-    <div class="ph"><h2>Results</h2><div class="ph-actions"><button id="btnExport" class="small">Export ▾</button></div></div>
+    <button class="rail" data-expand="right" title="Show results"><span class="rail-chev">‹</span><span class="rail-lbl">Results</span></button>
+    <div class="ph"><h2>Results</h2><div class="ph-actions"><button id="btnExport" class="small">Export ▾</button><button class="icon collapse" data-collapse="right" title="Collapse to the side">›</button></div></div>
     <div id="results" class="resbody"><div class="empty-state">
       <svg viewBox="0 0 120 80" class="es-art"><defs><radialGradient id="esg"><stop offset="0" stop-color="#ff3b5c" stop-opacity=".9"/><stop offset=".4" stop-color="#ff9f1c" stop-opacity=".5"/><stop offset="1" stop-color="#ffd60a" stop-opacity="0"/></radialGradient></defs><ellipse cx="70" cy="40" rx="48" ry="18" fill="url(#esg)" transform="rotate(-14 70 40)"/><circle cx="24" cy="52" r="4" fill="#fff"/></svg>
       <p>Set the site, atmosphere, chemical and source, then run the model.</p>
@@ -253,6 +270,7 @@
     <label>Period<select id="ergPeriod"><option value="day">Day</option><option value="night">Night</option></select></label>
   </div>
   <p class="hint" id="ergHint"></p>
+  <p class="hint">Look up Table 1 distances in the <a href="https://wwwapps.tc.gc.ca/saf-sec-sur/3/erg-gmu-web/" target="_blank" rel="noopener">ERG web version (Transport Canada) ↗</a>.</p>
   <div class="row btns"><button id="ergApply" class="primary-soft">Draw</button><button id="ergClear">Clear</button><button data-close="ergModal">Close</button></div>
 </div></div>
 <div class="toast hidden" id="toast"></div>

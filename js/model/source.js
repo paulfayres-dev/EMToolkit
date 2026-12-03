@@ -184,7 +184,22 @@ export function tankSource(chem, t, wx) {
     inventory = liqVol * chem.rhol;
     const head = Math.max(geom.liquidHeight - holeH, 0);
     if (head <= 0) notes.push('Hole is above the liquid level — vapour-space release only (approximated as liquid at zero head).');
-    if (liquefied) {
+    if (liquefied && head <= 0) {
+      // Vapour-space release: saturated vapour vents through the hole (choked when pSat ≥ ~1.9 atm);
+      // boiling of the liquid keeps the pressure up. Rate held at the initial value (conservative).
+      const pSat = Math.max(vaporPressure(chem, tK), pAmb * 1.0001);
+      const g = chem.gamma || 1.3;
+      const crit = (2 / (g + 1)) ** (g / (g - 1));
+      const r = pAmb / pSat;
+      const m0 = r <= crit
+        ? Cd * holeA * pSat * Math.sqrt(g * (chem.mw / 1000) / (R_GAS * tK) * (2 / (g + 1)) ** ((g + 1) / (g - 1)))
+        : Cd * holeA * pSat * Math.sqrt(2 * (chem.mw / 1000) / (R_GAS * tK) * g / (g - 1) * (r ** (2 / g) - r ** ((g + 1) / g)));
+      rate = Math.max(m0, 1e-6);
+      airborneRate = rate;
+      duration = Math.min(MAX_DURATION, inventory / rate);
+      notes.length = 0;
+      notes.push(`Liquefied gas, hole above the liquid level: saturated vapour release at Psat ${(pSat / 1000).toFixed(0)} kPa, ${rate.toFixed(2)} kg/s (${r <= crit ? 'choked' : 'sub-sonic'}). Auto-refrigeration would lower this over time — held constant here (conservative).`);
+    } else if (liquefied) {
       const pSat = Math.max(vaporPressure(chem, tK), pAmb);
       const vg = R_GAS * tK / (pSat * chem.mw / 1000);
       const vfg = vg - 1 / chem.rhol;

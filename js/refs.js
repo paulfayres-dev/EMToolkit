@@ -1,5 +1,8 @@
 // Reference library: ERG guides, hazard classes, IMDG, CFR, and per-chemical deep links.
 
+// Transport Canada's web ERG (searchable by UN number, name or guide; includes Table 1).
+export const ERG_WEB = 'https://wwwapps.tc.gc.ca/saf-sec-sur/3/erg-gmu-web/';
+
 export const ERG_GUIDES = {
   111: 'Mixed Load / Unidentified Cargo', 112: 'Explosives* — Division 1.1, 1.2, 1.3, 1.5 or 1.6', 113: 'Flammable Solids — Toxic (Wet/Desensitized Explosive)',
   114: 'Explosives* — Division 1.4', 115: 'Gases — Flammable (Including Refrigerated Liquids)', 116: 'Gases — Flammable (Unstable)',
@@ -62,7 +65,8 @@ export const IMDG_SEGREGATION_TERMS = [
 
 export const REG_LIBRARY = [
   { group: 'Emergency response', items: [
-    ['ERG 2024 — PHMSA', 'https://www.phmsa.dot.gov/hazmat/erg/emergency-response-guidebook-erg', 'Orange guides, Table 1 isolation/protective-action distances, Table 2 water-reactive TIH, Table 3 large-spill distances for six common TIH gases.'],
+    ['ERG 2024 — Transport Canada web version', 'https://wwwapps.tc.gc.ca/saf-sec-sur/3/erg-gmu-web/', 'Search by UN number, name or guide: orange guides, Table 1 isolation/protective-action distances, Table 2 water-reactive TIH, Table 3 large-spill distances.'],
+    ['ERG 2024 — PHMSA (PDF & app)', 'https://www.phmsa.dot.gov/hazmat/erg/emergency-response-guidebook-erg', 'US edition download and mobile app.'],
     ['CAMEO Chemicals — NOAA', 'https://cameochemicals.noaa.gov/', 'Chemical datasheets, reactivity prediction, USCG CHRIS and ERG data, mixture reactivity worksheets.'],
     ['NIOSH Pocket Guide to Chemical Hazards', 'https://www.cdc.gov/niosh/npg/', 'IDLH, REL/PEL, physical properties, PPE and first aid.'],
     ['EPA AEGL values', 'https://www.epa.gov/aegl/access-acute-exposure-guideline-levels-aegls-values', 'Acute Exposure Guideline Levels (10 min – 8 h).'],
@@ -112,7 +116,7 @@ export function chemicalLinks(c) {
   if (c.npg) L.push([`NIOSH Pocket Guide (${c.npg})`, `https://www.cdc.gov/niosh/npg/npgd${c.npg}.html`]);
   else L.push(['NIOSH Pocket Guide — CAS index', 'https://www.cdc.gov/niosh/npg/npgdcas.html']);
   L.push(['EPA AEGL values', 'https://www.epa.gov/aegl/access-acute-exposure-guideline-levels-aegls-values']);
-  L.push(['ERG 2024 (PHMSA)', 'https://www.phmsa.dot.gov/hazmat/erg/emergency-response-guidebook-erg']);
+  L.push([c.un ? `ERG 2024 — search UN${c.un} (Transport Canada)` : 'ERG 2024 (Transport Canada)', 'https://wwwapps.tc.gc.ca/saf-sec-sur/3/erg-gmu-web/']);
   L.push(['49 CFR §172.101 table', 'https://www.ecfr.gov/current/title-49/subtitle-B/chapter-I/subchapter-C/part-172/subpart-B/section-172.101']);
   L.push(['ECHA substance search', `https://echa.europa.eu/search-for-chemicals?p_p_id=disssimplesearch_WAR_disssearchportlet&_disssimplesearch_WAR_disssearchportlet_searchOccurred=true&_disssimplesearch_WAR_disssearchportlet_sessionCriteriaId=&_disssimplesearch_WAR_disssearchportlet_keywords=${q}`]);
   return L;
