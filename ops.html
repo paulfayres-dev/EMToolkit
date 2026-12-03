@@ -9,6 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
 <link rel="stylesheet" href="css/field.css">
 <link rel="stylesheet" href="css/ops.css">
 </head>
@@ -74,11 +75,13 @@
   <aside class="fpanel" id="side">
     <div class="tabs otabs" role="tablist">
       <button data-tab="people" class="on">People</button>
+      <button data-tab="assign">Assign</button>
       <button data-tab="plan">Plan</button>
       <button data-tab="radio">Radio</button>
       <button data-tab="forms">ICS forms</button>
     </div>
     <div class="tabpane" id="tab-people"></div>
+    <div class="tabpane hidden" id="tab-assign"></div>
     <div class="tabpane hidden" id="tab-plan"></div>
     <div class="tabpane hidden" id="tab-radio"></div>
     <div class="tabpane hidden" id="tab-forms"></div>
@@ -86,7 +89,7 @@
 </main>
 
 <nav class="mobtabs" aria-label="Sections">
-  <button data-mob="feed" class="on">Log</button><button data-mob="people">People</button><button data-mob="plan">Plan</button><button data-mob="forms">Forms</button>
+  <button data-mob="feed" class="on">Log</button><button data-mob="people">People</button><button data-mob="assign">Assign</button><button data-mob="plan">Plan</button><button data-mob="forms">Forms</button>
 </nav>
 
 <div class="modal hidden" id="incModal" role="dialog" aria-modal="true" aria-labelledby="incTitle">

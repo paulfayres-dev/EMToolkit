@@ -1,0 +1,28 @@
+body.settings { overflow-y: auto; height: auto; min-height: 100%; }
+.sttitle { font-weight: 600; color: var(--muted); }
+.stwrap { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 28px; padding: 80px 28px 40px; max-width: 1100px; margin: 0 auto; }
+.stnav { position: sticky; top: 80px; align-self: start; display: flex; flex-direction: column; gap: 2px; }
+.stnav a { color: var(--text); padding: 8px 10px; border-radius: 8px; text-decoration: none !important; }
+.stnav a:hover { background: var(--card); }
+.stnav a.on { background: rgba(76, 201, 240, .12); box-shadow: 0 0 0 1px rgba(76, 201, 240, .4) inset; }
+.stgrp { color: var(--faint); font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; padding: 12px 10px 4px; }
+.stbody h1 { font-size: 22px; margin: 0 0 4px; }
+.stbody .lead { color: var(--muted); margin: 0 0 18px; max-width: 70ch; }
+.stcard { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-bottom: 14px; }
+.stcard h2 { font-size: 13px; margin: 0 0 4px; }
+.stcard .row { margin-top: 2px; }
+.scope { display: inline-block; font-size: 10.5px; border-radius: 6px; padding: 1px 7px; margin-left: 8px; vertical-align: 2px; border: 1px solid var(--line-hi); color: var(--muted); font-weight: 500; }
+.scope.agency { border-color: rgba(194, 155, 56, .6); color: #e3c375; }
+.saved { color: var(--green); font-size: 12px; margin-left: 8px; opacity: 0; transition: opacity .2s; }
+.saved.on { opacity: 1; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; font-size: 12.5px; }
+.kv dt { color: var(--muted); } .kv dd { margin: 0; font-family: var(--mono); }
+.filebtn { display: inline-flex; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 7px 11px; color: var(--text); font-size: 13px; cursor: pointer; margin: 0; }
+.filebtn input { display: none; }
+.roadmap li { margin-bottom: 8px; color: #c9d4e2; }
+.danger { border-color: rgba(255, 59, 92, .5) !important; color: #ff8fa3 !important; }
+@media (max-width: 800px) {
+  .stwrap { grid-template-columns: 1fr; padding: 72px 14px 30px; gap: 12px; }
+  .stnav { position: static; flex-direction: row; flex-wrap: wrap; }
+  .stgrp { display: none; }
+}

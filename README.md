@@ -1,20 +1,32 @@
-# EM Toolkit (working name)
+# EM Toolkit
 
 One home for several emergency-management tools, organised by the five mission areas (Prevent, Protect, Prepare, Respond, Recover). It opens on Respond.
 
 | Page | What it is |
 |---|---|
-| `index.html` | Toolkit home: modules by phase, incidents, backup and restore |
+| `index.html` | Toolkit home: modules by phase. Incidents show under Respond and Recover; exercises under Prepare |
 | `plume.html` | **PlumeScope**, the hazmat release modeller described below (also critical facilities, evacuation routes, public warning) |
 | `ops.html` | **Incident log**: running log, check-in, plan and radio channels, with ICS forms built from them |
 | `field.html` | **Field reports**: 911, responder radio, amateur radio and spotter reports on a map |
-| [WFMS](https://anchorpoint-fire.vercel.app) | Wildland Fire Management System, linked as a separate app for now |
+| `wildland.html` | **Wildland Fire** (WFMS), shown inside the toolkit header |
+| `settings.html` | Profile and preferences (you), agency settings, data and backup, accounts (planned) |
 
-Deep links: `plume.html?open=facilities`, `plume.html?open=warning`, `field.html?incident=<id>`, `field.html?new=1`.
+Every page shares one header (`js/shell.js`): the EM Toolkit brand (back to home), a switcher between tools, and the profile menu in the upper right (Profile, Preferences, Agency settings, Data and backup, Accounts and sharing).
+
+Deep links: `plume.html?open=facilities`, `plume.html?open=warning`, `field.html?incident=<id>`, `field.html?new=1`, `ops.html?incident=<id>`, `ops.html?new=1&exercise=1`, `ops.html#assign`, `ops.html?incident=<id>&assign=<reportId>`, `settings.html#agency`.
+
+### Settings
+
+- **You:** profile (name, usual ICS position, agency, call sign, phone, email) and preferences (units, whether the log starts with your name). Your name fills "You are" and the "Prepared by" lines. It is not a sign-in.
+- **Agency-wide:** agency name and public-warning sender details, the home city, county, state and NWS office that new incidents start with, and the operational period length and shift change. Saved on this device until accounts exist, then shared across the agency and set by an administrator.
+
+### Wildland Fire
+
+`wildland/` is an unmodified copy of the WFMS app (anchor-point repo; the commit is in `wildland/VERSION`). It runs at the same address as the toolkit, so its saved data sits in the same browser storage and is included in the toolkit backup. Refresh the copy with `tools/sync-wfms.sh` (expects `../anchor-point`). Data saved at the old Vercel address does not move by itself: export a backup there and import it in Wildland Fire here.
 
 ### Data and accounts
 
-There is no login yet. Everything is saved in the browser (localStorage) on one device, and nothing is uploaded. **Download backup** on the home page saves every incident, report, facility and scenario in one JSON file; **Restore backup** merges it back, keeping whichever copy of each record was edited last.
+There is no login yet. Everything is saved in the browser (localStorage) on one device, and nothing is uploaded. **Download backup** (Settings, Data and backup) saves every incident, report, log entry, check-in, assignment, facility, scenario and Wildland Fire record in one JSON file; **Restore backup** merges it back, keeping whichever copy of each record was edited last.
 
 `js/store.js` is the shared data layer. Each record carries the fields a hosted, per-agency database will need, so the move to accounts (Supabase is the plan) does not mean re-entering anything:
 
@@ -35,6 +47,7 @@ Nobody fills in an ICS form. People work in a running log and the forms are buil
 
 - **Log.** A chat-style feed. Post an update, an action taken, a decision, a message (start with `@name` to address someone) or radio traffic (from/to call signs, channel). Star key events. Late entries take their own time. Entries are never erased: Strike crosses one out with a reason (the paper-log practice), and edits are shown as edited. Field reports appear in the feed as they arrive.
 - **People.** Check in people (name, ICS position, agency, call sign, contact) and units or teams (type, leader, number of people, assignment). "You are" says who is typing; it is a name, not a login.
+- **Assign.** Pick open needs from field reports, say what needs doing and where (division or group), and tick who goes: each unit shows whether it is available or already on an assignment. Move it along with one button: en route, on scene, complete. Each step is written to the log under your name, and completing it resolves the field-report need. The Field reports needs list shows the assignment status, or an Assign link.
 - **Plan.** Plain-language boxes per operational period: objectives, command emphasis, situation, weather, safety message, medical procedures, status numbers. Starting the next period carries the plan forward for review.
 - **Radio.** Channel list with national interoperability presets (verify against your state plan).
 - **ICS forms.** Pick an operational period, the whole incident or a custom time range, and open any form ready to print or save as PDF. Each form shows whether the record already holds enough for it.
@@ -44,6 +57,7 @@ Nobody fills in an ICS form. People work in a running log and the forms are buil
 | 201 Incident Briefing | report sketch, situation, objectives, actions and decisions, roster, units |
 | 202 Incident Objectives | Plan tab |
 | 203 Organization Assignment List | check-in positions |
+| 204 Assignment List | Assign tab: one page per division or group with its supervisor, units, work, special instructions and channel |
 | 205 / 205A | Radio tab; roster contacts and call signs |
 | 206 Medical Plan | nearby hospitals from the facilities library, ambulance units, medical procedures |
 | 208 Safety Message | Plan tab |
@@ -158,6 +172,11 @@ ALOHA's DEGADIS heavy-gas model is replaced by the Britter–McQuaid Workbook co
 
 ```
 index.html            toolkit home
+settings.html         profile, preferences, agency settings, data and backup
+wildland.html         Wildland Fire inside the toolkit header
+wildland/             vendored WFMS copy (tools/sync-wfms.sh refreshes it)
+js/shell.js, css/shell.css  shared header: brand, tool switcher, profile menu
+js/settings.js, js/agency.js  settings pages; agency defaults and operational period rhythm
 plume.html            PlumeScope UI shell
 field.html            Field reports UI shell
 css/app.css           shared styles (PlumeScope)

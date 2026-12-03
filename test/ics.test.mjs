@@ -27,7 +27,12 @@ const reports = [
 ];
 const facilities = [{ cat: 'hospital', name: 'Near Hospital', lat: 32.65, lon: -96.45, addr: '1 Main' }, { cat: 'hospital', name: 'Far Hospital', lat: 35, lon: -96 }, { cat: 'school', name: 'School', lat: 32.6, lon: -96.45 }];
 const chans = [{ id: 'c1', name: 'VTAC11', rx: '151.1375', function: 'Tactical' }];
-const c = buildContext({ incident: inc, period: p1, from: Date.parse(p1.start), to: Date.parse(p1.end), roster, log, channels: chans, reports, facilities, preparer: { name: 'Sam Ortiz', position: 'Radio Operator', callSign: 'KD5ABC' } });
+const assignments = [
+  { id: 'a1', n: 1, work: 'Search collapsed home', location: '12 Oak St', division: 'Div A', needs: ['f1'], resources: ['r3'], supervisor: 'Pat Lee', channel: 'VTAC11', instructions: 'Watch for gas', status: 'onscene', at: iso(1.5), statusAt: iso(2) },
+  { id: 'a2', n: 2, work: 'Old job', status: 'complete', at: iso(0.2), closedAt: iso(0.3) },
+  { id: 'a3', n: 3, work: 'Next period job', status: 'assigned', at: iso(14) },
+];
+const c = buildContext({ incident: inc, period: p1, from: Date.parse(p1.start), to: Date.parse(p1.end), roster, log, assignments, channels: chans, reports, facilities, preparer: { name: 'Sam Ortiz', position: 'Radio Operator', callSign: 'KD5ABC' } });
 
 ok(c.entries.length === 4, `period has 4 live entries (got ${c.entries.length}); later and deleted ones excluded`);
 ok(c.roster.length === 3, 'roster excludes someone who checked in after the period');
@@ -55,11 +60,15 @@ ok(h213.includes('Start a resource net') && h213.includes('Net open on VTAC11'),
 const h309 = renderForm('309', c);
 ok(h309.includes('Medic 2 on scene') && h309.includes('VTAC11') && !h309.includes('Start a resource net'), '309 has radio traffic only');
 ok(renderForm('201', c).includes('<svg'), '201 includes report sketch');
+const h204 = renderForm('204', c);
+ok(h204.includes('ASSIGNMENT LIST (ICS 204)') && h204.includes('Div A') && h204.includes('Search collapsed home') && h204.includes('Medic 2') && h204.includes('#1') && h204.includes('Watch for gas') && h204.includes('151.1375'), '204 has division, work, resource, report, instructions, channel');
+ok(c.assignments.length === 2 && !h204.includes('Next period job'), '204 cuts assignments to the period');
 const st = formStatus(c);
+ok(st['204'].state === 'ok', '204 status');
 ok(st['202'].state === 'ok' && st['309'].state === 'ok' && st['214'].text.startsWith('2 people'), 'status lines');
 const pk = packet(['202', '203', '205', '205A', '206', '208'], c);
 ok((pk.match(/class="page"/g) || []).length === 6 && pk.startsWith('<!doctype html>'), 'IAP packet has six pages');
-for (const id of ['201', '202', '203', '205', '205A', '206', '208', '209', '211', '213', '214', '309']) {
+for (const id of ['201', '202', '203', '204', '205', '205A', '206', '208', '209', '211', '213', '214', '309']) {
   const empty = buildContext({ incident: { name: 'Empty', startedAt: iso(0) }, period: {}, from: T0, to: T0 + 3600000 });
   let okk = true; try { renderForm(id, empty); } catch (e) { okk = false; console.log(e); }
   ok(okk, `ICS ${id} renders with an empty record`);

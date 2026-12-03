@@ -1,6 +1,7 @@
 // Field Reports: log 911, responder radio, amateur radio and spotter reports
 // against an incident, map them, and look for damage patterns.
 /* global maplibregl */
+import { mountShell } from './shell.js';
 import * as store from './store.js';
 import { esc } from './store.js';
 import { buildStyle } from './mapview.js';
@@ -609,9 +610,12 @@ function renderNeeds() {
   $('#nNeeds').textContent = L.length || ''; $('#nNeeds').classList.toggle('zero', !L.length);
   $('#tab-needs').innerHTML = L.length ? `<p class="hint">Oldest life-safety items first. Mark resolved when a unit has handled it.</p>` + L.map(r => {
     const age = Math.round((Date.now() - tOf(r)) / 60000);
+    const asg = store.list('assignments', x => (x.needs || []).includes(r.id) && !['complete', 'cancelled'].includes(x.status))[0];
+    const ASL = { assigned: 'Assigned', enroute: 'En route', onscene: 'On scene' };
     return `<div class="nrow ${typeOf(r.type).life || r.trapped ? 'life' : ''}"><b>#${r.seq} ${typeLabel(r)}</b> <span class="muted">· ${fmtT(tOf(r))} (${age < 120 ? `${age} min` : `${Math.round(age / 60)} h`} ago)</span>
       <div>${esc([r.location, people(r), r.narrative].filter(Boolean).join(' · '))}</div>
-      <div class="nb"><button class="small" data-show="${r.id}">Show</button><button class="small" data-resolve="${r.id}">Resolved</button><button class="small" data-edit="${r.id}">Edit</button></div></div>`;
+      ${asg ? `<div class="asgline">A${asg.n} · ${ASL[asg.status] || asg.status}</div>` : ''}
+      <div class="nb"><button class="small" data-show="${r.id}">Show</button>${asg ? '' : `<a class="small btnlink" href="ops.html?incident=${encodeURIComponent(r.incidentId)}&assign=${encodeURIComponent(r.id)}">Assign</a>`}<button class="small" data-resolve="${r.id}">Resolved</button><button class="small" data-edit="${r.id}">Edit</button></div></div>`;
   }).join('') : '<div class="emptyhint">Nothing waiting. Reports ticked "Needs a response" show here until resolved.</div>';
 }
 
@@ -833,6 +837,7 @@ function wire() {
   // Another tab (or the hub) changed the data: reload.
   store.on('reports', () => { S.reports = S.incId ? store.list('reports', r => r.incidentId === S.incId) : []; renderAll(); });
   store.on('incidents', () => { renderIncSel(); });
+  store.on('assignments', () => renderNeeds());
   window.addEventListener('storage', (e) => { if (e.key === 'plumescope:facilities') refreshFacilities(); });
   setInterval(() => { if (S.tSel == null) { renderTimeLabel(); renderNeeds(); } }, 60000);
 }
@@ -847,3 +852,4 @@ wire();
   else { renderIncSel(); renderAll(); openIncModal(true); }
   if (new URL(location.href).searchParams.get('new') === '1') openIncModal(true);
 }
+mountShell({ module: 'field' });

@@ -52,3 +52,8 @@ a.mcard:hover { border-color: var(--line-hi); background: var(--card-hi); transf
   .phases { margin-left: 0; width: 100%; }
   .phases button { flex: 1; padding: 8px 4px; font-size: 12.5px; }
 }
+
+.hubmain.noside { grid-template-columns: 1fr; }
+.hubmain.noside .hside { display: none; }
+.hubhead { padding: 12px 24px; }
+.hubhead .phases { margin-left: auto; }

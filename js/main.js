@@ -1,4 +1,5 @@
 // PlumeScope — application controller.
+import { mountShell } from './shell.js';
 import { CHEMICALS, findChemical, customChemical } from './chem/db.js';
 import { pubchemLookup } from './chem/pubchem.js';
 import { runScenario, HAZARDS } from './model/engine.js';
@@ -1943,3 +1944,4 @@ window.PlumeScope = { S, run, mv }; // for debugging from the console
   else if (open === 'warning') openWarning();
   else if (open === 'methods') $('#btnMethods')?.click();
 }
+mountShell({ module: 'plume' });

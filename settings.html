@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings — EM Toolkit</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' rx='7' fill='%230d131c' stroke='%234cc9f0' stroke-width='2'/%3E%3Cpath d='M9 21 L16 9 L23 21 Z' fill='none' stroke='%23ff9f1c' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/settings.css">
+</head>
+<body class="settings">
+<header class="topbar"><a class="brand" href="./"></a><div class="sttitle">Settings</div></header>
+<main class="stwrap">
+  <nav class="stnav" aria-label="Settings sections">
+    <div class="stgrp">You</div>
+    <a href="#profile" data-sec="profile">Profile</a>
+    <a href="#preferences" data-sec="preferences">Preferences</a>
+    <div class="stgrp">Agency</div>
+    <a href="#agency" data-sec="agency">Agency settings</a>
+    <a href="#data" data-sec="data">Data and backup</a>
+    <div class="stgrp">Administration</div>
+    <a href="#accounts" data-sec="accounts">Accounts and sharing</a>
+  </nav>
+  <section class="stbody" id="stBody"></section>
+</main>
+<div id="toast" class="toast hidden" role="status"></div>
+<script type="module" src="js/settings.js"></script>
+</body>
+</html>

@@ -21,6 +21,7 @@ export const FORMS = [
   { id: '201', title: 'Incident Briefing', iap: false },
   { id: '202', title: 'Incident Objectives', iap: true },
   { id: '203', title: 'Organization Assignment List', iap: true },
+  { id: '204', title: 'Assignment List', iap: true },
   { id: '205', title: 'Incident Radio Communications Plan', iap: true },
   { id: '205A', title: 'Communications List', iap: true },
   { id: '206', title: 'Medical Plan', iap: true },
@@ -54,7 +55,7 @@ export const atOf = (x) => Date.parse(x.at || x.createdAt) || 0;
  * Gather everything the forms need for one time window.
  * from/to are ms. Entries are in the window when from <= time < to.
  */
-export function buildContext({ incident, period, from, to, roster = [], log = [], channels = [], reports = [], facilities = [], preparer = {}, now = Date.now() }) {
+export function buildContext({ incident, period, from, to, roster = [], log = [], assignments = [], channels = [], reports = [], facilities = [], preparer = {}, now = Date.now() }) {
   const inW = (t) => t >= from && t < to;
   const entries = log.filter(x => !x.deletedAt && inW(atOf(x))).sort((a, b) => atOf(a) - atOf(b));
   const reps = reports.filter(r => !r.deletedAt && inW(tOf(r))).sort((a, b) => tOf(a) - tOf(b));
@@ -66,7 +67,8 @@ export function buildContext({ incident, period, from, to, roster = [], log = []
   const hospitals = center ? facilities.filter(f => f.cat === 'hospital' && isFinite(f.lat))
     .map(f => ({ f, d: haversine(center.lat, center.lon, f.lat, f.lon) })).filter(h => h.d < 80000).sort((a, b) => a.d - b.d).slice(0, 6) : [];
   const ic = onDuty.find(p => p.position === 'Incident Commander');
-  return { inc: incident, period, from, to, entries, reports: reps, allReports: allReps, roster: onDuty, channels: channels.filter(c => !c.deletedAt), center, hospitals,
+  const asg = assignments.filter(a => !a.deletedAt && (Date.parse(a.at || a.createdAt) || 0) < to && (!a.closedAt || Date.parse(a.closedAt) >= from)).sort((a, b) => (a.n || 0) - (b.n || 0));
+  return { assignments: asg, allRoster: roster.filter(p => !p.deletedAt), inc: incident, period, from, to, entries, reports: reps, allReports: allReps, roster: onDuty, channels: channels.filter(c => !c.deletedAt), center, hospitals,
     plan: period || {}, preparer, ic, now, exercise: !!incident.exercise };
 }
 
@@ -166,7 +168,7 @@ function f201(c) {
   return p1 + p2 + p3 + p4;
 }
 function f202(c) {
-  const P = c.plan, has = (id) => !!({ 203: c.roster.length, 205: c.channels.length, '205A': c.roster.length, 206: c.hospitals.length || P.medical || c.roster.some(p => p.kind === 'resource' && /ambul|ems|medic/i.test(`${p.type} ${p.name}`)), 208: P.safetyMessage }[id]);
+  const P = c.plan, has = (id) => !!({ 203: c.roster.length, 204: c.assignments.length, 205: c.channels.length, '205A': c.roster.length, 206: c.hospitals.length || P.medical || c.roster.some(p => p.kind === 'resource' && /ambul|ems|medic/i.test(`${p.type} ${p.name}`)), 208: P.safetyMessage }[id]);
   const box = (on) => (on ? '☒' : '☐');
   return page(`${head('202', 'Incident Objectives', c)}
     ${blk(3, 'Objective(s):', (P.objectives || []).length ? `<ol>${P.objectives.map(o => `<li>${e(o)}</li>`).join('')}</ol>` : '')}
@@ -191,6 +193,48 @@ function f203(c) {
   <tr>${sec(5, 'Planning Section:', [['Chief', 'Planning Section Chief'], ['Deputy', 'Deputy Planning Section Chief'], ['Resources Unit', 'Resources Unit Leader'], ['Situation Unit', 'Situation Unit Leader'], ['Documentation Unit', 'Documentation Unit Leader'], ['Demobilization Unit', 'Demobilization Unit Leader']]).replace('</table></td>', `${tech.map(p => `<tr><td>Technical Specialist</td><td>${e(p.name)}</td></tr>`).join('')}</table></td>`)}
     ${sec(6, 'Logistics Section:', [['Chief', 'Logistics Section Chief'], ['Deputy', 'Deputy Logistics Section Chief'], ['Support Branch Director', 'Support Branch Director'], ['Supply Unit', 'Supply Unit Leader'], ['Facilities Unit', 'Facilities Unit Leader'], ['Ground Support Unit', 'Ground Support Unit Leader'], ['Service Branch Director', 'Service Branch Director'], ['Communications Unit', 'Communications Unit Leader'], ['Medical Unit', 'Medical Unit Leader'], ['Food Unit', 'Food Unit Leader']])}</tr></table>
   ${prep('203', c, 9, 'Resources Unit Leader')}`);
+}
+
+const ASG_STATUS = { assigned: 'Assigned', enroute: 'En route', onscene: 'On scene', complete: 'Complete', cancelled: 'Cancelled' };
+/** ICS 204: one page per division/group, from the assignments active in the window. */
+function f204(c) {
+  const live = c.assignments.filter(a => a.status !== 'cancelled');
+  const groups = new Map();
+  for (const a of live) { const k = a.division || ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(a); }
+  if (!groups.size) groups.set('', []);
+  const who = (pos) => c.roster.find(p => p.position === pos);
+  const byId = new Map(c.allRoster.map(p => [p.id, p]));
+  return [...groups.entries()].map(([div, list]) => {
+    const osc = who('Operations Section Chief'), bd = who('Branch Director');
+    const sup = list.map(a => a.supervisor).find(Boolean) || c.roster.find(p => p.position === 'Division/Group Supervisor' && same(p.assignment, div))?.name || '';
+    const supRec = c.allRoster.find(p => same(p.name, sup));
+    const resRows = [];
+    for (const a of list) for (const id of a.resources || []) {
+      const r = byId.get(id); if (!r) continue;
+      resRows.push([e(r.name), e(r.kind === 'resource' ? r.leader : r.name), e(r.kind === 'resource' ? (r.personnel || '') : 1), e([r.contact, r.callSign].filter(Boolean).join(' · ')),
+        e(`A${a.n}${a.location ? ` · ${a.location}` : ''} · ${ASG_STATUS[a.status] || a.status}${r.type ? ` · ${r.type}` : ''}`)]);
+    }
+    const work = list.map(a => {
+      const needs = (a.needs || []).map(id => c.allReports.find(r => r.id === id)).filter(Boolean);
+      return `<li><b>A${a.n}.</b> ${e(a.work)}${a.location ? ` <i>Location:</i> ${e(a.location)}.` : ''}${needs.length ? ` <i>Field report${needs.length > 1 ? 's' : ''}:</i> ${needs.map(r => `#${r.seq} ${e(typeOf(r.type).label)}`).join(', ')}.` : ''} <i>Status:</i> ${ASG_STATUS[a.status] || a.status}${a.statusAt ? ` ${tOnly(Date.parse(a.statusAt))}` : ''}.</li>`;
+    }).join('');
+    const instr = list.filter(a => a.instructions).map(a => `A${a.n}: ${e(a.instructions)}`).join('<br>');
+    const chans = [...new Set(list.map(a => a.channel).filter(Boolean))];
+    const comms = [
+      ...chans.map(ch => { const k = c.channels.find(x => same(x.name, ch)); return [`Radio: ${e(ch)}${k?.function ? ` (${e(k.function)})` : ''}`, e(k ? [k.rx && `RX ${k.rx}`, k.tx && k.tx !== k.rx ? `TX ${k.tx}` : '', k.rxTone && `tone ${k.rxTone}`].filter(Boolean).join(' ') : '')]; }),
+      ...[osc && ['Operations Section Chief', osc], supRec && ['Division/Group Supervisor', supRec]].filter(Boolean).map(([l, p]) => [`${l}: ${e(p.name)}`, e([p.contact, p.callSign].filter(Boolean).join(' · '))]),
+    ];
+    return page(`${head('204', 'Assignment List', c, `<td class="b"><span class="n">3.</span><br>Branch: ${e(bd?.assignment || '')}<br>Division/Group: <b>${e(div)}</b><br>Staging Area: </td>`)}
+      <table class="ics"><tr><td class="b"><span class="n">4.</span> Operations Personnel: <table class="grid"><tr><th></th><th>Name</th><th>Contact Number(s)</th></tr>
+        <tr><td>Operations Section Chief</td><td>${e(osc?.name || '')}</td><td>${e(osc ? [osc.contact, osc.callSign].filter(Boolean).join(' · ') : '')}</td></tr>
+        <tr><td>Branch Director</td><td>${e(bd?.name || '')}</td><td>${e(bd ? [bd.contact, bd.callSign].filter(Boolean).join(' · ') : '')}</td></tr>
+        <tr><td>Division/Group Supervisor</td><td>${e(sup)}</td><td>${e(supRec ? [supRec.contact, supRec.callSign].filter(Boolean).join(' · ') : '')}</td></tr></table></td></tr></table>
+      ${blk(5, 'Resources Assigned:', rows(['Resource Identifier', 'Leader', '# of Persons', 'Contact (e.g., phone, pager, radio frequency, etc.)', 'Reporting Location, Special Equipment and Supplies, Remarks, Notes, Information'], resRows, 4))}
+      ${blk(6, 'Work Assignments:', work ? `<ol style="list-style:none;margin-left:0">${work}</ol>` : '')}
+      ${blk(7, 'Special Instructions:', instr)}
+      ${blk(8, 'Communications (radio and/or phone contact numbers needed for this assignment):', rows(['Name/Function', 'Primary Contact: indicate cell, pager, or radio (frequency/system/channel)'], comms, 2))}
+      ${prep('204', c, 9, 'Operations Section Chief', 'Planning Section Chief')}`);
+  }).join('');
 }
 function f205(c) {
   return page(`${head('205', 'Incident Radio Communications Plan', c, `<td class="b"><span class="n">3.</span> Date/Time Prepared:<br>${dt(c.now)}</td>`).replace('<span class="n">2.</span>', '<span class="n">3.</span>').replace('<span class="n">3.</span> Date/Time Prepared', '<span class="n">2.</span> Date/Time Prepared')}
@@ -312,7 +356,7 @@ function f309(c) {
     ${prep('309', c, 6, 'Radio Operator')}`);
 }
 
-const RENDER = { 201: f201, 202: f202, 203: f203, 205: f205, '205A': f205a, 206: f206, 208: f208, 209: f209, 211: f211, 213: f213, 214: f214, 309: f309 };
+const RENDER = { 201: f201, 202: f202, 203: f203, 204: f204, 205: f205, '205A': f205a, 206: f206, 208: f208, 209: f209, 211: f211, 213: f213, 214: f214, 309: f309 };
 export function renderForm(id, c, opts) { return RENDER[id](c, opts || {}); }
 
 /** One line per form: what the record already holds for it. */
@@ -326,6 +370,7 @@ export function formStatus(c) {
   return {
     201: S(c.allReports.length || c.entries.length ? 'ok' : 'empty', `${c.entries.filter(x => ['action', 'decision'].includes(x.kind) || x.key).length} actions/decisions, ${c.roster.length} on the roster, ${res} resources, report sketch`),
     202: S(nObj ? (P.emphasis || P.weather ? 'ok' : 'part') : 'empty', nObj ? `${nObj} objective${nObj === 1 ? '' : 's'}${P.emphasis ? '' : '; no command emphasis yet'}` : 'No objectives yet (Plan tab)'),
+    204: S(c.assignments.length ? 'ok' : 'empty', c.assignments.length ? `${c.assignments.length} assignment${c.assignments.length === 1 ? '' : 's'} in ${new Set(c.assignments.map(a => a.division || '')).size} division/group page${new Set(c.assignments.map(a => a.division || '')).size === 1 ? '' : 's'}` : 'No assignments in this period (Assign tab)'),
     203: S(c.roster.length ? 'ok' : 'empty', c.roster.length ? `${c.roster.filter(p => p.kind !== 'resource').length} people in positions` : 'Nobody checked in yet'),
     205: S(c.channels.length ? 'ok' : 'empty', c.channels.length ? `${c.channels.length} channels` : 'No channels yet (Radio tab)'),
     '205A': S(c.roster.some(p => p.contact || p.callSign) ? 'ok' : c.roster.length ? 'part' : 'empty', `${c.roster.filter(p => p.contact || p.callSign).length} of ${c.roster.length} with contact details`),

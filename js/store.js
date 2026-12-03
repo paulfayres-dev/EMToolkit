@@ -21,6 +21,9 @@ const SETTINGS = `${PREFIX}settings`;
 /** Other localStorage keys on this origin that belong in a full backup. */
 const EXTRA_KEYS = ['plumescope:facilities', 'plumescope:agency', 'plumescope:scenarios', 'plumescope:units'];
 
+// Wildland Fire (WFMS) keeps its own keys; they ride along in the backup.
+const extraKey = (k) => EXTRA_KEYS.includes(k) || /^(wfms|anchorpoint)\./.test(k || '');
+
 export const STORAGE_NOTE = 'Saved in this browser on this device only. Nothing is uploaded or shared. Use Backup to keep a copy or move it to another device.';
 
 export function uuid() {
@@ -124,6 +127,7 @@ export function settings() {
 export function saveSettings(patch) {
   const s = { ...settings(), ...patch };
   try { localStorage.setItem(SETTINGS, JSON.stringify(s)); } catch { /* storage unavailable */ }
+  emit('settings');
   return s;
 }
 
@@ -143,7 +147,7 @@ export function backup() {
   const data = {};
   for (const c of collections()) data[c] = readRaw(c);
   const extra = {};
-  for (const k of EXTRA_KEYS) { const v = localStorage.getItem(k); if (v != null) extra[k] = v; }
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (extraKey(k)) extra[k] = localStorage.getItem(k); }
   return { app: 'em-toolkit', kind: 'backup', version: VERSION, exportedAt: new Date().toISOString(), collections: data, settings: settings(), extra };
 }
 
@@ -170,7 +174,7 @@ export function restore(obj, { mode = 'merge' } = {}) {
     counts[col] = n;
   }
   if (obj.extra) for (const [k, v] of Object.entries(obj.extra)) {
-    if (!EXTRA_KEYS.includes(k)) continue;
+    if (!extraKey(k)) continue;
     if (mode === 'replace' || localStorage.getItem(k) == null) localStorage.setItem(k, v);
   }
   return counts;
@@ -181,7 +185,7 @@ export function usage() {
   let n = 0;
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i);
-    if (k.startsWith(PREFIX) || k.startsWith('plumescope:')) n += (k.length + (localStorage.getItem(k) || '').length) * 2;
+    if (k.startsWith(PREFIX) || k.startsWith('plumescope:') || extraKey(k)) n += (k.length + (localStorage.getItem(k) || '').length) * 2;
   }
   return n;
 }

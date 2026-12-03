@@ -1,8 +1,11 @@
 // Incident Log: a running log of updates, actions, decisions, messages and
 // radio traffic, plus check-in, the period plan and radio channels. ICS forms
 // are produced from this record (see icsforms.js); nobody fills a form in.
+import { mountShell } from './shell.js';
 import * as store from './store.js';
 import { esc } from './store.js';
+import { agency, firstPeriodEnd } from './agency.js';
+import { profile } from './shell.js';
 import { loadFacilities } from './facilities.js';
 import { INCIDENT_TYPES, typeOf, tOf, SOURCE } from './fieldlib.js';
 import { FORMS, POSITIONS, buildContext, formStatus, packet, activityPeople, autoSituation, atOf, KINDS } from './icsforms.js';
@@ -10,7 +13,7 @@ import { FORMS, POSITIONS, buildContext, formStatus, packet, activityPeople, aut
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const H = 3600000;
-const S = { incId: null, inc: null, kind: 'update', editId: null, replyTo: null, planPid: null, range: 'cur', personKind: 'person', editPerson: null };
+const S = { editAsg: null, asgPre: null, incId: null, inc: null, kind: 'update', editId: null, replyTo: null, planPid: null, range: 'cur', personKind: 'person', editPerson: null };
 
 // ── helpers ──────────────────────────────────────────────────────────────
 function toast(msg, err = false) {
@@ -38,14 +41,14 @@ function periods() { return mine('periods').sort((a, b) => a.n - b.n); }
 function ensurePeriods() {
   if (!S.incId || periods().length) return;
   const start = Date.parse(S.inc.startedAt || S.inc.createdAt) || Date.now();
-  store.put('periods', { incidentId: S.incId, n: 1, start: new Date(start).toISOString(), end: new Date(start + 12 * H).toISOString(), objectives: [] });
+  store.put('periods', { incidentId: S.incId, n: 1, start: new Date(start).toISOString(), end: new Date(firstPeriodEnd(start)).toISOString(), objectives: [] });
 }
 const pStart = (p) => Date.parse(p.start), pEnd = (p) => Date.parse(p.end);
 function periodAt(t) { return periods().find(p => t >= pStart(p) && t < pEnd(p)) || null; }
 function currentPeriod() { const ps = periods(); return periodAt(Date.now()) || ps[ps.length - 1] || null; }
 function startNextPeriod() {
   const ps = periods(), last = ps[ps.length - 1];
-  const len = last ? pEnd(last) - pStart(last) : 12 * H;
+  const len = Math.max(1, +agency().opHours || 12) * H;
   const start = last ? Math.min(pEnd(last), Math.max(pStart(last) + 1000, Date.now())) : Date.now();
   if (last && start < pEnd(last)) store.put('periods', { id: last.id, end: new Date(start).toISOString() });
   // Carry the plan forward: it is usually revised, not rewritten.
@@ -72,7 +75,8 @@ function renderIncSel() {
   $('#incSel').value = S.incId || '';
 }
 function openIncModal(isNew) {
-  const i = isNew ? { name: '', type: 'Severe weather', status: 'active', startedAt: new Date().toISOString() } : S.inc;
+  const ag = agency();
+  const i = isNew ? { name: '', type: 'Severe weather', status: 'active', startedAt: new Date().toISOString(), city: ag.city, county: ag.county, state: ag.state, exercise: S.newExercise } : S.inc;
   $('#incTitle').textContent = isNew ? 'New incident' : 'Incident';
   $('#inc_type').innerHTML = INCIDENT_TYPES.map(t => `<option>${t}</option>`).join('');
   $('#inc_name').value = i.name || ''; $('#inc_number').value = i.number || ''; $('#inc_type').value = i.type || 'Other';
@@ -281,6 +285,7 @@ function renderPeople() {
       <div class="pn">${esc(p.name)}${p.kind === 'resource' ? ` <span class="pill">${esc(p.type || 'unit')}</span>` : ''}${same(p.name, me()) ? ' <span class="pill confirmed">you</span>' : ''}</div>
       <div class="pb">${p.checkOut ? '' : `${p.kind !== 'resource' && !same(p.name, me()) ? `<button class="small" data-pme="${p.id}">That's me</button>` : ''}<button class="small" data-pout="${p.id}">Check out</button>`}<button class="small" data-pedit="${p.id}">Edit</button></div>
       <div class="pm">${esc([p.position || p.assignment, p.agency, p.callSign, p.contact, p.kind === 'resource' && p.leader ? `leader ${p.leader}` : '', p.personnel ? `${p.personnel} people` : ''].filter(Boolean).join(' · '))}</div>
+      ${!p.checkOut ? (() => { const a = activeFor(p.id); return `<div class="pm">${a ? `<span class="busy">On A${a.n} · ${ST[a.status].label.toLowerCase()}</span>: ${esc(a.work.slice(0, 60))}` : '<span class="free">Available</span>'}</div>`; })() : ''}
       <div class="pm">In ${hm(Date.parse(p.checkIn))} ${p.checkInLocation ? `at ${esc(p.checkInLocation)}` : ''}${p.checkOut ? ` · out ${hm(Date.parse(p.checkOut))}` : ''}</div></div>`).join('') : '<p class="muted">Nobody checked in yet.</p>'}
   </div>`;
   $('#meList').innerHTML = ppl.map(p => `<option value="${esc(p.name)}">${esc(p.position || p.type || '')}</option>`).join('');
@@ -300,6 +305,121 @@ function savePerson() {
   toast(`${esc(name)} ${S.editPerson ? 'updated' : 'checked in'}.`);
   S.editPerson = null;
   renderPeople(); renderFeed(true); renderForms(); renderComposerHint();
+}
+
+
+// ── assignments (resource tracking, ICS 204) ─────────────────────────────
+const STATUS_FLOW = [
+  { id: 'assigned', label: 'Assigned', next: 'enroute', btn: 'En route' },
+  { id: 'enroute', label: 'En route', next: 'onscene', btn: 'On scene' },
+  { id: 'onscene', label: 'On scene', next: 'complete', btn: 'Complete' },
+  { id: 'complete', label: 'Complete' },
+  { id: 'cancelled', label: 'Cancelled' },
+];
+const ST = Object.fromEntries(STATUS_FLOW.map(s => [s.id, s]));
+const isOpen = (a) => !['complete', 'cancelled'].includes(a.status);
+function assignments() { return mine('assignments').sort((a, b) => (a.n || 0) - (b.n || 0)); }
+function openNeeds() {
+  return mine('reports').filter(r => r.needsResponse && !r.resolved && r.status !== 'false' && r.status !== 'duplicate')
+    .sort((a, b) => ((typeOf(b.type).life || b.trapped ? 1 : 0) - (typeOf(a.type).life || a.trapped ? 1 : 0)) || tOf(a) - tOf(b));
+}
+/** Current open assignment for a roster entry, if any. */
+function activeFor(rid) { return assignments().find(a => isOpen(a) && (a.resources || []).includes(rid)); }
+function needLabel(r) { return `#${r.seq} ${typeOf(r.type).label}${r.location ? ` · ${r.location}` : ''}`; }
+function nextAsgNo() {
+  const inc = store.get('incidents', S.incId);
+  const n = Math.max(inc?.nextAsg || 1, assignments().reduce((m, a) => Math.max(m, a.n || 0), 0) + 1);
+  S.inc = store.put('incidents', { id: S.incId, nextAsg: n + 1 });
+  return n;
+}
+function logAuto(text, extra = {}) {
+  const rec = meRecord();
+  store.put('log', { incidentId: S.incId, kind: 'action', text, at: new Date().toISOString(), from: me(), fromPosition: rec?.position || '', auto: true, exercise: !!S.inc?.exercise, ...extra });
+}
+const resNames = (a) => (a.resources || []).map(id => store.get('roster', id)?.name).filter(Boolean).join(', ');
+
+function renderAssign() {
+  if (!S.incId) { $('#tab-assign').innerHTML = '<div class="emptyhint">Start an incident first.</div>'; return; }
+  const ed = S.editAsg ? store.get('assignments', S.editAsg) : null;
+  const pre = S.asgPre || {};
+  const all = assignments(), open = all.filter(isOpen), done = all.filter(a => !isOpen(a));
+  const needs = openNeeds();
+  const taken = new Set(open.filter(a => a.id !== ed?.id).flatMap(a => a.needs || []));
+  const selNeeds = new Set(ed?.needs || pre.needs || []);
+  const selRes = new Set(ed?.resources || []);
+  const people = mine('roster').filter(p => !p.checkOut).sort((a, b) => (a.kind !== 'resource') - (b.kind !== 'resource') || a.name.localeCompare(b.name));
+  const divs = [...new Set(all.map(a => a.division).filter(Boolean))];
+  const v = (k) => esc(ed?.[k] ?? pre[k] ?? '');
+  $('#tab-assign').innerHTML = `
+  <div class="sec"><h3>${ed ? `Edit assignment A${ed.n}` : 'New assignment'} <span class="gets">→ ICS 204, 214, 201</span></h3>
+    <label>What needs doing<textarea id="a_work" rows="2" placeholder="e.g. Primary search of 400 Lake St, two reported trapped">${v('work')}</textarea></label>
+    ${needs.length ? `<div class="flabel" style="margin-top:8px">Open needs from field reports</div><div class="picklist">${needs.map(r => {
+      const busy = taken.has(r.id) && !selNeeds.has(r.id);
+      return `<label class="pick ${typeOf(r.type).life || r.trapped ? 'life' : ''}"><input type="checkbox" data-need="${r.id}"${selNeeds.has(r.id) ? ' checked' : ''}${busy ? ' disabled' : ''}> ${typeOf(r.type).icon} ${esc(needLabel(r))}<span class="pm">${busy ? 'already assigned' : `${Math.round((Date.now() - tOf(r)) / 60000)} min ago`}</span></label>`;
+    }).join('')}</div>` : ''}
+    <div class="row two"><label>Where<input id="a_loc" value="${v('location')}" placeholder="Address or area"></label>
+      <label>Division / group<input id="a_div" list="divList" value="${v('division')}" placeholder="e.g. Division A, Search Group"><datalist id="divList">${divs.map(d => `<option>${esc(d)}</option>`).join('')}</datalist></label></div>
+    <div class="flabel" style="margin-top:8px">Who</div>
+    ${people.length ? `<div class="picklist">${people.map(p => {
+      const on = activeFor(p.id);
+      const busy = on && on.id !== ed?.id;
+      return `<label class="pick"><input type="checkbox" data-res="${p.id}"${selRes.has(p.id) ? ' checked' : ''}> ${p.kind === 'resource' ? '🚒' : '👤'} ${esc(p.name)}<span class="pm ${busy ? 'busy' : 'free'}">${busy ? `on A${on.n} (${ST[on.status].label.toLowerCase()})` : 'available'}${p.kind === 'resource' && p.type ? ` · ${esc(p.type)}` : p.position ? ` · ${esc(p.position)}` : ''}</span></label>`;
+    }).join('')}</div>` : '<p class="hint">Check in units and people on the People tab, then assign them here.</p>'}
+    <div class="row two"><label>Supervisor<input id="a_sup" list="meList" value="${v('supervisor')}" placeholder="optional"></label>
+      <label>Radio channel<input id="a_chan" list="chanList" value="${v('channel')}" placeholder="optional"></label></div>
+    <label>Special instructions<textarea id="a_instr" rows="2" placeholder="Hazards, equipment, who to report to">${v('instructions')}</textarea></label>
+    <div class="row btns"><button class="primary" id="a_save">${ed ? 'Save changes' : 'Assign'}</button>${ed || S.asgPre ? '<button id="a_cancel">Cancel</button>' : ''}</div>
+  </div>
+  <div class="sec"><h3>Active (${open.length})</h3>${open.length ? open.map(asgCard).join('') : '<p class="muted">No active assignments.</p>'}</div>
+  ${done.length ? `<details class="sec"><summary><b>Complete or cancelled (${done.length})</b></summary>${done.map(asgCard).join('')}</details>` : ''}`;
+}
+function asgCard(a) {
+  const s = ST[a.status] || ST.assigned;
+  const needs = (a.needs || []).map(id => store.get('reports', id)).filter(Boolean);
+  const since = Math.round((Date.now() - Date.parse(a.statusAt || a.createdAt)) / 60000);
+  return `<div class="asg st-${a.status}">
+    <div class="ah"><b>A${a.n}</b>${a.division ? `<span class="pill">${esc(a.division)}</span>` : ''}<span class="ast">${s.label}</span><span class="pm">${since < 120 ? `${since} min` : `${Math.round(since / 60)} h`}</span></div>
+    <div class="aw">${esc(a.work)}</div>
+    <div class="pm">${esc([resNames(a) || 'No one assigned yet', a.location, a.channel && `on ${a.channel}`].filter(Boolean).join(' · '))}</div>
+    ${needs.length ? `<div class="pm">For ${needs.map(r => esc(needLabel(r))).join('; ')}</div>` : ''}
+    <div class="nb">${s.next ? `<button class="small primary-soft" data-astep="${a.id}">${s.btn}</button>` : ''}${isOpen(a) ? `<button class="small" data-aedit="${a.id}">Edit</button><button class="small" data-acancel="${a.id}">Cancel</button>` : ''}</div>
+  </div>`;
+}
+function saveAssignment() {
+  const work = $('#a_work').value.trim();
+  if (!work) { toast('Say what needs doing.', true); $('#a_work').focus(); return; }
+  if (!me()) { toast('Type your name in "You are" first, so the assignment is credited to you.', true); $('#me').focus(); return; }
+  const resources = $$('[data-res]').filter(c => c.checked).map(c => c.dataset.res);
+  const needs = $$('[data-need]').filter(c => c.checked).map(c => c.dataset.need);
+  const rec = { incidentId: S.incId, work, location: $('#a_loc').value.trim(), division: $('#a_div').value.trim(), supervisor: $('#a_sup').value.trim(),
+    channel: $('#a_chan').value.trim(), instructions: $('#a_instr').value.trim(), resources, needs, exercise: !!S.inc?.exercise };
+  if (S.editAsg) {
+    const old = store.get('assignments', S.editAsg);
+    const added = resources.filter(r => !(old.resources || []).includes(r)).map(id => store.get('roster', id)?.name);
+    const a = store.put('assignments', { id: S.editAsg, ...rec });
+    logAuto(`Assignment A${a.n} updated${added.length ? `: added ${added.join(', ')}` : ''}. ${work}`, { assignmentId: a.id });
+  } else {
+    const now = new Date().toISOString();
+    const a = store.put('assignments', { ...rec, n: nextAsgNo(), status: 'assigned', at: now, statusAt: now, assignedBy: me(), history: [{ status: 'assigned', at: now, by: me() }] });
+    logAuto(`Assigned ${resNames(a) || '(no resource yet)'} to A${a.n}: ${work}${a.location ? ` at ${a.location}` : ''}${(() => { const refs = needs.map(id => `#${store.get('reports', id)?.seq}`).filter(r => !new RegExp(`${r}\\b`).test(work)); return refs.length ? ` (field report ${refs.join(', ')})` : ''; })()}.`, { assignmentId: a.id });
+    toast(`Assignment A${a.n} created.`);
+  }
+  S.editAsg = null; S.asgPre = null;
+  renderAssign(); renderPeople(); renderFeed(true); renderForms();
+}
+function stepAssignment(id, to) {
+  const a = store.get('assignments', id); if (!a) return;
+  const status = to || ST[a.status]?.next; if (!status) return;
+  const now = new Date().toISOString();
+  const patch = { status, statusAt: now, history: [...(a.history || []), { status, at: now, by: me() }] };
+  if (!isOpen({ status })) patch.closedAt = now;
+  store.put('assignments', { id, ...patch });
+  logAuto(`A${a.n} ${resNames(a) ? `(${resNames(a)}) ` : ''}${ST[status].label.toLowerCase()}: ${a.work}`, { assignmentId: id });
+  if (status === 'complete' && (a.needs || []).length) {
+    store.putMany('reports', a.needs.map(rid => ({ id: rid, resolved: true, resolvedAt: now, resolvedBy: `A${a.n}` })));
+    toast(`A${a.n} complete. ${a.needs.length} field report need${a.needs.length === 1 ? '' : 's'} marked resolved.`);
+  }
+  renderAssign(); renderPeople(); renderFeed(true); renderForms();
 }
 
 // ── plan for the period ──────────────────────────────────────────────────
@@ -385,7 +505,7 @@ function rangeOf(sel) {
 function ctxFor(sel) {
   const R = rangeOf(sel);
   const rec = meRecord();
-  return buildContext({ incident: S.inc, period: R.period, from: R.from, to: R.to, roster: mine('roster'), log: mine('log'), channels: mine('channels'), reports: mine('reports'),
+  return buildContext({ incident: S.inc, period: R.period, from: R.from, to: R.to, roster: mine('roster'), log: mine('log'), assignments: mine('assignments'), channels: mine('channels'), reports: mine('reports'),
     facilities: loadFacilities(), preparer: { name: me(), position: rec?.position || '', callSign: rec?.callSign || '' } });
 }
 function renderForms() {
@@ -418,11 +538,12 @@ function openForms(ids, opts = {}) {
 // ── layout ───────────────────────────────────────────────────────────────
 function setTab(t) {
   $$('.otabs [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-  for (const p of ['people', 'plan', 'radio', 'forms']) $(`#tab-${p}`).classList.toggle('hidden', p !== t);
+  for (const p of ['people', 'assign', 'plan', 'radio', 'forms']) $(`#tab-${p}`).classList.toggle('hidden', p !== t);
   if (t === 'forms') renderForms();
+  if (t === 'assign') renderAssign();
 }
 function setMob(m) {
-  document.body.classList.remove('mob-feed', 'mob-people', 'mob-plan', 'mob-forms');
+  document.body.classList.remove('mob-feed', 'mob-people', 'mob-assign', 'mob-plan', 'mob-forms');
   document.body.classList.add(`mob-${m}`);
   $$('.mobtabs [data-mob]').forEach(b => b.classList.toggle('on', b.dataset.mob === m));
   if (m !== 'feed') setTab(m);
@@ -434,7 +555,7 @@ function renderOpChip() {
   $('#opChip').textContent = over ? `OP ${cur.n} ended · start next?` : `OP ${cur.n} · until ${hm(pEnd(cur))}`;
   $('#opChip').style.borderColor = over ? 'rgba(255,59,92,.7)' : '';
 }
-function renderAll(scroll) { renderIncSel(); renderOpChip(); renderFeed(scroll); renderPeople(); renderPlan(); renderRadio(); renderForms(); renderComposerHint(); }
+function renderAll(scroll) { renderIncSel(); renderOpChip(); renderFeed(scroll); renderPeople(); renderAssign(); renderPlan(); renderRadio(); renderForms(); renderComposerHint(); }
 
 // ── wire up ──────────────────────────────────────────────────────────────
 function wire() {
@@ -482,7 +603,12 @@ function wire() {
     else if (t.id === 'chAdd') { store.put('channels', { incidentId: S.incId, order: mine('channels').length }); renderRadio(); }
     else if (d.chdel) { store.remove('channels', d.chdel); renderRadio(); renderForms(); }
     else if (d.form) { const who = t.closest('.frm').querySelector('[data-who]'); openForms([d.form], who?.value ? { [d.form]: d.form === '214' ? { person: who.value } : { id: who.value } } : {}); }
-    else if (d.pack) openForms(d.pack === 'iap' ? ['202', '203', '205', '205A', '206', '208'] : FORMS.map(f => f.id));
+    else if (d.pack) openForms(d.pack === 'iap' ? ['202', '203', '204', '205', '205A', '206', '208'] : FORMS.map(f => f.id));
+    else if (t.id === 'a_save') saveAssignment();
+    else if (t.id === 'a_cancel') { S.editAsg = null; S.asgPre = null; renderAssign(); }
+    else if (d.astep) stepAssignment(d.astep);
+    else if (d.aedit) { S.editAsg = d.aedit; renderAssign(); $('#tab-assign').scrollTop = 0; }
+    else if (d.acancel) { if (confirm('Cancel this assignment? It stays in the record as cancelled.')) stepAssignment(d.acancel, 'cancelled'); }
   });
   side.addEventListener('keydown', (e) => { if (e.target.id === 'newObj' && e.key === 'Enter') { e.preventDefault(); addObjective(); } });
   side.addEventListener('input', (e) => {
@@ -492,6 +618,11 @@ function wire() {
   });
   side.addEventListener('change', (e) => {
     const t = e.target;
+    if (t.dataset.need && t.checked) {
+      const r = store.get('reports', t.dataset.need);
+      if (r && !$('#a_work').value.trim()) $('#a_work').value = `${typeOf(r.type).label}${r.narrative ? `: ${r.narrative}` : ''} (field report #${r.seq})`;
+      if (r && !$('#a_loc').value.trim()) $('#a_loc').value = r.location || '';
+    }
     if (t.id === 'planP') { S.planPid = t.value; renderPlan(); }
     else if (t.dataset.pf === 'sspRequired') { store.put('periods', { id: S.planPid, sspRequired: t.checked }); renderPlan(); renderForms(); }
     else if (t.id === 'p_position' && t.value === 'Other') { /* free choice kept */ }
@@ -499,7 +630,7 @@ function wire() {
     else if (t.id === 'rangeSel') { S.range = t.value; renderForms(); }
     else if (t.id === 'rFrom' || t.id === 'rTo') renderForms();
   });
-  store.on('reports', () => { renderFeed(); renderForms(); });
+  store.on('reports', () => { renderFeed(); renderForms(); renderAssign(); });
   store.on('incidents', renderIncSel);
   setInterval(renderOpChip, 60000);
 }
@@ -517,7 +648,7 @@ function addObjective() {
 }
 
 // ── boot ─────────────────────────────────────────────────────────────────
-$('#me').value = store.settings().operator || '';
+{ const st = store.settings(); $('#me').value = st.operator || (st.meFromProfile !== false ? profile().name : '') || ''; }
 wire();
 setKind('update');
 {
@@ -525,5 +656,10 @@ setKind('update');
   const all = incidents();
   const pick = all.find(i => i.id === want) || all.find(i => i.id === store.settings().lastIncident) || all.find(i => i.status !== 'closed') || all[0];
   if (pick) selectIncident(pick.id); else { renderAll(); openIncModal(true); }
-  if (new URL(location.href).searchParams.get('new') === '1') openIncModal(true);
+  const q = new URL(location.href).searchParams;
+  if (q.get('new') === '1') { S.newExercise = q.get('exercise') === '1'; openIncModal(true); S.newExercise = false; }
+  if (location.hash === '#assign') { setTab('assign'); setMob('assign'); }
+  const need = q.get('assign');
+  if (need && S.incId) { const r = store.get('reports', need); if (r) { S.asgPre = { needs: [r.id], work: `${typeOf(r.type).label}${r.narrative ? `: ${r.narrative}` : ''} (field report #${r.seq})`, location: r.location || '' }; setTab('assign'); setMob('assign'); renderAssign(); } }
 }
+mountShell({ module: 'ops' });

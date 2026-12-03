@@ -4,19 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EM Toolkit</title>
-<meta name="description" content="Emergency management toolkit: hazmat plume modelling, field reports, critical facilities, evacuation routes and public warnings.">
+<meta name="description" content="Emergency management toolkit: incident log with ICS forms, field reports, hazmat plume modelling, wildland fire, critical facilities, evacuation routes and public warnings.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' rx='7' fill='%230d131c' stroke='%234cc9f0' stroke-width='2'/%3E%3Cpath d='M9 21 L16 9 L23 21 Z' fill='none' stroke='%23ff9f1c' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
 <link rel="stylesheet" href="css/hub.css">
 </head>
 <body class="hub">
 <header class="hubhead">
-  <div class="hbrand">
-    <svg viewBox="0 0 40 40" class="hlogo" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="9" fill="#0d131c" stroke="#4cc9f0" stroke-width="2"/><path d="M11 27 L20 11 L29 27 Z" fill="none" stroke="#ff9f1c" stroke-width="3" stroke-linejoin="round"/><circle cx="20" cy="22" r="2" fill="#ff3b5c"/></svg>
-    <div><div class="hname">EM Toolkit <span class="wip" title="Working name">working name</span></div><div class="hsub">Emergency management tools in one place</div></div>
-  </div>
+  <div class="hbrand"></div>
   <nav class="phases" role="tablist" aria-label="Emergency management phase">
     <button data-phase="prevent">Prevent</button>
     <button data-phase="protect">Protect</button>
@@ -26,38 +24,13 @@
   </nav>
 </header>
 
-<main class="hubmain">
+<main class="hubmain" id="hubMain">
   <section class="hcol">
     <h2 id="phaseTitle">Respond</h2>
     <p class="phasehint" id="phaseHint"></p>
     <div class="cards" id="cards"></div>
   </section>
-
-  <aside class="hside">
-    <div class="hbox">
-      <div class="hboxhead"><h3>Incidents</h3><a class="small btnlink" href="ops.html?new=1">+ New incident</a></div>
-      <div id="incList"></div>
-    </div>
-    <div class="hbox">
-      <h3>Data on this device</h3>
-      <p class="muted" id="storeNote"></p>
-      <div class="usage" id="usage"></div>
-      <div class="row btns">
-        <button id="btnBackup">Download backup</button>
-        <label class="filebtn">Restore backup<input type="file" id="restoreFile" accept=".json"></label>
-      </div>
-      <p class="hint">Restoring merges: for each record the most recently edited copy is kept, so an old backup never overwrites newer work.</p>
-    </div>
-    <div class="hbox roadmap">
-      <h3>Coming next</h3>
-      <ul>
-        <li><b>Agency accounts and sign-in.</b> Each agency's data kept separate on a hosted database.</li>
-        <li><b>Sharing between agencies.</b> An agency chooses which incidents, reports and facilities other agencies can see.</li>
-        <li><b>Live updates.</b> Reports entered at the EOC appear on every connected screen.</li>
-      </ul>
-      <p class="hint">Until then there is no login and nothing leaves this browser. Records already carry the fields the move needs (agency, sharing, exercise flag), so nothing typed now will need to be re-entered.</p>
-    </div>
-  </aside>
+  <aside class="hside" id="hSide"></aside>
 </main>
 <footer class="hubfoot">Planning and training aid. Model results and field-report analysis support, and do not replace, the judgement of incident command and official sources.</footer>
 <div id="toast" class="toast hidden" role="status"></div>
