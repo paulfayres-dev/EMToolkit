@@ -13,6 +13,7 @@ It is built for the **EOC and its interface with incident command**, not to run 
 | `wildland.html` | **Wildland Fire** (WFMS), shown inside the toolkit header |
 | `messages.html` | **Messages** between people by name or ICS position; each message and reply is kept as an ICS 213 |
 | `activity.html` | **My activity**: one person's activity, posts and messages for any dates, with their ICS 214 and 213s |
+| `reunification.html` | **Family reunification** (planned): the workflow design for reunification centers, for review before it is built |
 | `settings.html` | Profile and preferences (you), agency settings, data and backup, accounts (planned) |
 
 Every page shares one header (`js/shell.js`): the EM Toolkit brand (back to home), a switcher between tools, **✎ Log activity** (a call, email, meeting or site visit, day to day or on an incident, from any page), **✉ Messages** with an unread count, and the profile menu in the upper right (Profile, Preferences, Agency settings, Data and backup, Accounts and sharing).

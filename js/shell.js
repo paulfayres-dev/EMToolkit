@@ -34,7 +34,7 @@ function hrefFor(m) {
 export function mountShell({ module, header = document.querySelector('header'), brandSel = '.brand', after } = {}) {
   if (!header) return;
   document.body.classList.add('shelled');
-  const cur = MODULES.find(m => m.id === module) || (module === 'settings' ? { label: 'Settings', icon: '⚙' } : null);
+  const cur = MODULES.find(m => m.id === module) || ({ settings: { label: 'Settings', icon: '⚙' }, reunify: { label: 'Family Reunification', icon: '🤝' } })[module] || null;
   const brand = document.createElement('div');
   brand.className = 'shbrandwrap';
   brand.innerHTML = `<a class="shbrand" href="./" title="${APP_NAME} home">${LOGO}<span class="shname">${APP_NAME}</span></a>

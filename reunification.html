@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Family Reunification · EM Toolkit</title>
+<meta name="description" content="Planned: family reunification centers and their workflow, from opening a center to a verified release.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='11' cy='11' r='5' fill='none' stroke='%234cc9f0' stroke-width='2'/%3E%3Ccircle cx='21' cy='11' r='5' fill='none' stroke='%23ff9f1c' stroke-width='2'/%3E%3Cpath d='M4 27c1-5 4-8 7-8s5 2 5 2 2-2 5-2 6 3 7 8' fill='none' stroke='%23e6edf3' stroke-width='2'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/settings.css">
+<link rel="stylesheet" href="css/reunify.css">
+</head>
+<body class="settings">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="rwrap">
+  <h1>Family reunification <span class="scope">Planned</span></h1>
+  <p class="lead">Not built yet. This page is the design: how a reunification center would run in the toolkit, from opening the center to a verified release. Mark it up and it gets built to fit.</p>
+
+  <div class="stcard"><h2>What it is for</h2>
+    <p>Bringing people back together after they are separated: students evacuated from a school, residents moved out of a neighborhood, patients sent to several hospitals, travelers stranded at a shelter. A <b>family reunification center</b> receives the people who were separated and the families looking for them, matches them, checks that the person picking someone up is allowed to, and records every release.</p>
+    <p class="hint">A <b>family assistance center</b> after fatalities is related but different (victim identification, notifications, behavioral health, the medical examiner). It is noted here so the two are not confused, and could be a later module.</p></div>
+
+  <h2 class="rh">The workflow</h2>
+  <ol class="flow">
+    <li><b>Open a center.</b> Pick the site from the facilities library (a school, church or civic center with room and parking, away from the scene), set the lead agency, and staff it: center manager, intake, records, verification and release, security, behavioral health or chaplains, a PIO contact. Opening is logged on the incident and the center appears on the map and in the Org tab.</li>
+    <li><b>Tell people where to go.</b> One-click public message with the center's address and what to bring (photo ID, any custody papers), drafted with the public warning tool. Where to go and where not to go (not the scene).</li>
+    <li><b>Arrivals: people who were separated.</b> Each person gets a number and a wristband or card: name, date of birth or age, where they came from (school, bus, shelter, hospital), condition, and an <b>unaccompanied minor</b> flag. Lists can be imported (a school roster, a bus manifest, a hospital list) so most intake is a tap.</li>
+    <li><b>Inquiries: families looking for someone.</b> Who they are looking for, their relationship, their phone (country code and digits), and a description. Families can also be met at the door with a short form on a tablet.</li>
+    <li><b>Matching.</b> The system suggests matches by name, date of birth, school and description, and shows who is still unmatched on both sides. Matches from hospitals and shelters show where the person is now.</li>
+    <li><b>Verify and release.</b> Before anyone leaves with a minor or a dependent adult: photo ID checked, name on the emergency card or custody list (or approval by the center manager), any custody or protective-order flag cleared, and a second staff member confirms. The release records who, to whom, when and by which staff. Nobody is marked released without these steps.</li>
+    <li><b>The ones who are left.</b> People not picked up are tracked until they are: transferred to a shelter or hospital, handed to law enforcement, or referred for unaccompanied minors (Texas Department of Family and Protective Services; the national unaccompanied minors registry). Each move is logged.</li>
+    <li><b>Close the center.</b> Counts reconciled (arrived, released, transferred, still open), staff checked out, records kept for the incident. Center staff activity lands on their ICS 214s.</li>
+  </ol>
+
+  <div class="stcard"><h2>Privacy</h2>
+    <p>Names of children and families are among the most sensitive records in the toolkit. As with STEER registrants: they stay on the device until accounts exist, logs and ICS forms show reunification numbers and counts rather than names, and only center staff screens show names. Exports of names are deliberate, marked and logged.</p></div>
+
+  <div class="stcard"><h2>Where it connects</h2>
+    <ul class="roadmap">
+      <li><b>Incident Log:</b> center opened and closed, counts each period, transfers, as log entries (numbers, not names).</li>
+      <li><b>Org tab:</b> reunification center staff under the Human Services branch (ESF 6, mass care).</li>
+      <li><b>Facilities and Field reports maps:</b> the center's location, and the hospitals and shelters people were sent to.</li>
+      <li><b>Public warning:</b> where families should go and what to bring.</li>
+      <li><b>Situation summary and ICS 209:</b> how many separated, reunited and still unaccompanied.</li>
+      <li><b>Prepare:</b> a reunification plan per school or site, drilled in exercises with the EXERCISE stamp.</li>
+    </ul></div>
+
+  <div class="stcard"><h2>Open questions for you</h2>
+    <ul class="roadmap">
+      <li>Will schools run their own reunification (for example the Standard Reunification Method) with the county supporting, or will the county run the center?</li>
+      <li>Do families check themselves in on a tablet at the door, or does staff enter everything?</li>
+      <li>Should hospitals and shelters in the toolkit be able to post who they have, so matches cross sites?</li>
+      <li>Wristbands or cards: what do your schools and Red Cross chapter already use?</li>
+    </ul></div>
+</main>
+<script type="module">import { mountShell } from './js/shell.js'; mountShell({ module: 'reunify' });</script>
+</body>
+</html>

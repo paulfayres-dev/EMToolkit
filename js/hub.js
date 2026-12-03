@@ -45,6 +45,8 @@ const MODULES = [
     text: 'Build and save release scenarios for exercises and planning.', note: 'In Hazmat plume' },
   { id: 'pda', icon: '🏚', title: 'Damage assessment', href: 'field.html', phases: ['recover'],
     text: 'Structures by FEMA damage level from damage-assessment teams; totals roll into the situation summary and ICS 209.', note: 'In Field reports' },
+  { id: 'reunify', icon: '🤝', title: 'Family reunification', href: 'reunification.html', planned: true, phases: ['prepare', 'respond', 'recover'],
+    text: 'Reunification centers: open a center, take in people who were separated and families looking for them, match, verify ID and authorization, and record every release.' },
   { id: 'shelterops', icon: '🏠', title: 'Shelter operations', href: null, phases: ['respond', 'recover'], text: 'Live shelter population, capacity, pets and access-and-functional-needs counts.' },
   { id: 'hira', icon: '📋', title: 'Hazard analysis (HIRA)', href: null, phases: ['prevent', 'protect', 'prepare'], text: 'Hazard and risk assessment worksheet feeding exercise scenarios.' },
 ];
@@ -82,10 +84,10 @@ function setPhase(p) {
   $$('[data-phase]').forEach(b => { const on = b.dataset.phase === p; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
   $('#phaseTitle').textContent = p[0].toUpperCase() + p.slice(1);
   $('#phaseHint').textContent = PHASES[p];
-  const ms = MODULES.filter(m => m.phases.includes(p)).sort((a, b) => (!a.href) - (!b.href));
+  const ms = MODULES.filter(m => m.phases.includes(p)).sort((a, b) => (!a.href || !!a.planned) - (!b.href || !!b.planned));
   $('#cards').innerHTML = ms.map(m => {
     const inner = `<div class="mi">${m.icon}</div><h3>${m.title}</h3><p>${m.text}</p>
-      <div class="mfoot">${m.note ? `<span class="tag">${m.note}</span>` : ''}${!m.href ? '<span class="tag plan">Planned</span>' : '<span class="go">Open →</span>'}</div>`;
+      <div class="mfoot">${m.note ? `<span class="tag">${m.note}</span>` : ''}${!m.href || m.planned ? '<span class="tag plan">Planned</span>' : ''}${m.href ? `<span class="go">${m.planned ? 'See the plan' : 'Open'} →</span>` : ''}</div>`;
     return m.href ? `<a class="mcard" href="${m.href}">${inner}</a>` : `<div class="mcard planned" aria-disabled="true">${inner}</div>`;
   }).join('');
   renderSide(p);
