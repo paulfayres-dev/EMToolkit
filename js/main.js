@@ -1,0 +1,898 @@
+// PlumeScope — application controller.
+import { CHEMICALS, findChemical, customChemical } from './chem/db.js';
+import { pubchemLookup } from './chem/pubchem.js';
+import { runScenario, HAZARDS } from './model/engine.js';
+import { pasquillStability, solarAltitude, defaultMixingHeight, STABILITY_LABEL, ppmToMgm3 } from './model/atmosphere.js';
+import { tankGeometry } from './model/source.js';
+import { vaporPressure, gasDensity } from './model/thermo.js';
+import { fetchWeather, fetchNWS, geocode, reverseGeocode } from './weather.js';
+import { buildTerrain } from './terrain.js';
+import { buildRoughness, uniformRoughness, ROUGHNESS_PRESETS } from './roughness.js';
+import { MapView } from './mapview.js';
+import { Particles } from './particles.js';
+import { drawSeries, drawWindSpark } from './chart.js';
+import { makeLocalFrame, compass } from './geo.js';
+import { initQty, getQ, setQ, setSystem, fmtDistance, fmtArea, fmtSpeed, fmtMass, fmtRate, fmtTemp, fmtPpm, fmtDuration } from './units.js';
+import { ERG_GUIDES, ergIsolation, chemicalLinks, REG_LIBRARY, HAZARD_CLASSES, EMS_FIRE, IMDG_SEGREGATION_TERMS } from './refs.js';
+import { METHODS_HTML } from './methods.js';
+import { exportReport, exportGeoJSON, exportKML, exportPNG, download } from './export.js';
+
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const COLORS = { red: '#ff3b5c', orange: '#ff9f1c', yellow: '#ffd60a' };
+
+const S = {
+  units: 'metric',
+  site: null,               // {lat, lon, label, elev}
+  chem: null,
+  srcType: 'direct',
+  wxRecords: null, wxIdx: 0, wxSource: null,
+  levels: [],
+  result: null, frame: null,
+  env: { key: null, terrain: null, roughness: null },
+  probe: null,
+  mode: null,               // 'pick' | 'probe'
+};
+
+// ───────────────────────── init ─────────────────────────
+initQty(document, 'metric', onInputChanged);
+for (const [k, v] of Object.entries(ROUGHNESS_PRESETS)) $('#roughness').insertAdjacentHTML('beforeend', `<option value="${k}">${v.label}</option>`);
+
+const mv = new MapView('map', { center: [-96.5, 37.5], zoom: 3.6, theme: 'dark', onStyle: () => {} });
+const map = mv.map;
+const particles = new Particles($('#particles'), map);
+let srcMarker = null, probeMarker = null;
+
+// card toggles
+$$('.card h2').forEach(h => h.addEventListener('click', () => h.parentElement.classList.toggle('open')));
+
+// top bar
+$$('[data-units]').forEach(b => b.addEventListener('click', () => setUnits(b.dataset.units)));
+$$('[data-style]').forEach(b => b.addEventListener('click', () => {
+  $$('[data-style]').forEach(x => x.classList.toggle('on', x === b));
+  mv.setTheme(b.dataset.style);
+}));
+$('#btn3d').addEventListener('click', (e) => { const on = !mv.terrainOn; mv.toggle3D(on); e.currentTarget.classList.toggle('toggle', true); e.currentTarget.classList.toggle('on', on); });
+$('#btnMethods').addEventListener('click', () => { $('#methodsBody').innerHTML = METHODS_HTML; openDrawer('methodsDrawer'); });
+$('#btnReference').addEventListener('click', () => { renderReference(); openDrawer('refDrawer'); });
+$('#btnScenarios').addEventListener('click', () => { renderScenarios(); openDrawer('scenDrawer'); });
+$$('[data-close]').forEach(b => b.addEventListener('click', () => $('#' + b.dataset.close).classList.add('hidden')));
+function openDrawer(id) { ['refDrawer', 'methodsDrawer', 'scenDrawer'].forEach(d => $('#' + d).classList.toggle('hidden', d !== id)); }
+
+function setUnits(u) {
+  S.units = u;
+  $$('[data-units]').forEach(x => x.classList.toggle('on', x.dataset.units === u));
+  setSystem(u);
+  mv.units = u;
+  mv.setScaleUnits(u);
+  updateSummaries();
+  if (S.result) { renderResults(); mv.showResult(S.result, S.frame, S.levels); }
+  updateHud();
+}
+
+function toast(msg, err = false, ms = 4200) {
+  const t = $('#toast'); t.textContent = msg; t.classList.toggle('err', err); t.classList.remove('hidden');
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add('hidden'), ms);
+}
+function status(msg, busy = false) { const s = $('#status'); s.textContent = msg; s.classList.toggle('busy', busy); }
+
+// ───────────────────────── 1. site ─────────────────────────
+$('#btnSearch').addEventListener('click', doSearch);
+$('#placeSearch').addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
+async function doSearch() {
+  const q = $('#placeSearch').value.trim(); if (!q) return;
+  status('Searching…', true);
+  try {
+    const res = await geocode(q);
+    if (res.length === 1 && /^-?\d/.test(q)) { setSite(res[0].lat, res[0].lon, res[0].label); $('#placeResults').innerHTML = ''; }
+    else $('#placeResults').innerHTML = res.map((r, i) => `<div class="item" data-i="${i}">${esc(r.label)}</div>`).join('') || '<div class="hint">No matches.</div>';
+    $$('#placeResults .item').forEach(el => el.addEventListener('click', () => { const r = res[+el.dataset.i]; setSite(r.lat, r.lon, r.label); $('#placeResults').innerHTML = ''; }));
+    status('Ready');
+  } catch (e) { status('Ready'); toast('Geocoding failed: ' + e.message, true); }
+}
+$('#btnLocate').addEventListener('click', () => {
+  if (!navigator.geolocation) return toast('Geolocation is not available in this browser.', true);
+  status('Locating…', true);
+  navigator.geolocation.getCurrentPosition(p => { setSite(p.coords.latitude, p.coords.longitude); status('Ready'); },
+    e => { status('Ready'); toast('Location unavailable: ' + e.message, true); }, { enableHighAccuracy: true, timeout: 12000 });
+});
+$('#btnPickSource').addEventListener('click', () => setMode(S.mode === 'pick' ? null : 'pick'));
+['#lat', '#lon'].forEach(id => $(id).addEventListener('change', () => { const la = +$('#lat').value, lo = +$('#lon').value; if (isFinite(la) && isFinite(lo) && $('#lat').value && $('#lon').value) setSite(la, lo); }));
+$('#timeMode').addEventListener('change', () => {
+  const custom = $('#timeMode').value === 'custom';
+  $('#whenWrap').classList.toggle('hidden', !custom);
+  if (custom && !$('#when').value) { const d = new Date(); d.setMinutes(0, 0, 0); $('#when').value = toLocalInput(d); }
+  updateStability(); updateSummaries();
+});
+$('#when').addEventListener('change', () => { updateStability(); updateSummaries(); });
+function toLocalInput(d) { const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; }
+function incidentTime() { return $('#timeMode').value === 'custom' && $('#when').value ? new Date($('#when').value) : new Date(); }
+
+function setMode(m) {
+  S.mode = m;
+  $('#btnPickSource').classList.toggle('on', m === 'pick');
+  $('#btnProbe').classList.toggle('on', m === 'probe');
+  map.getCanvas().style.cursor = m ? 'crosshair' : '';
+  if (m === 'pick') toast('Click the map to place the release point.');
+  if (m === 'probe') toast(S.result?.kind === 'plume' ? 'Click the map to analyse exposure at a location.' : 'Run a toxic/flammable dispersion scenario first.');
+}
+
+async function setSite(lat, lon, label) {
+  S.site = { lat, lon, label: label || '', elev: null };
+  $('#lat').value = lat.toFixed(5); $('#lon').value = lon.toFixed(5);
+  if (!srcMarker) {
+    const el = document.createElement('div'); el.className = 'src-marker';
+    srcMarker = new maplibregl.Marker({ element: el, draggable: true }).setLngLat([lon, lat]).addTo(map);
+    srcMarker.on('dragend', () => { const p = srcMarker.getLngLat(); setSite(p.lat, p.lng); });
+  } else srcMarker.setLngLat([lon, lat]);
+  if (map.getZoom() < 12) map.flyTo({ center: [lon, lat], zoom: 14.5, duration: 1600 });
+  S.env.key = null; // invalidate terrain/buildings cache
+  markDone(1);
+  updateStability();
+  updateSummaries();
+  persist();
+  if (!label) reverseGeocode(lat, lon).then(t => { if (S.site && S.site.lat === lat) { S.site.label = t; $('#siteLabel').textContent = t; updateSummaries(); } });
+  else $('#siteLabel').textContent = label;
+  try {
+    const t = await buildTerrain(lat, lon, 150);
+    if (S.site && S.site.lat === lat) { S.site.elev = t.srcElev; $('#elev').value = S.units === 'imperial' ? `${Math.round(t.srcElev * 3.28084)} ft` : `${Math.round(t.srcElev)} m`; }
+  } catch { $('#elev').value = 'n/a'; }
+}
+
+map.on('click', (e) => {
+  if (S.mode === 'pick') { setSite(e.lngLat.lat, e.lngLat.lng); setMode(null); return; }
+  if (S.mode === 'probe') { doProbe(e.lngLat); }
+});
+
+// ───────────────────────── 2. weather ─────────────────────────
+$('#windDir').addEventListener('input', () => { updateHud(); updateSummaries(); });
+['#rh', '#cloud'].forEach(id => $(id).addEventListener('input', () => { updateStability(); updateSummaries(); }));
+$('#stability').addEventListener('change', () => { updateStability(); updateSummaries(); });
+function onInputChanged(id) {
+  if (id === 'q_mix') S.mixManual = true;
+  if (id === 'q_u10') { updateStability(); updateHud(); }
+  if (id?.startsWith('q_t')) updateTankInfo();
+  updateSummaries();
+}
+
+$('#btnWx').addEventListener('click', async () => {
+  if (!S.site) return toast('Set the site location first.', true);
+  status('Fetching weather…', true);
+  try {
+    const when = incidentTime();
+    const w = await fetchWeather(S.site.lat, S.site.lon, when);
+    S.wxRecords = w.records; S.wxSource = w.source;
+    S.wxIdx = w.records.indexOf(w.nearest);
+    applyWx(w.nearest);
+    $('#wxSpark').classList.remove('hidden');
+    drawSpark();
+    setupTimeline();
+    status('Weather loaded');
+  } catch (e) { status('Ready'); toast('Weather fetch failed: ' + e.message + '. Enter conditions manually.', true, 7000); }
+});
+$('#btnNWS').addEventListener('click', async () => {
+  if (!S.site) return toast('Set the site location first.', true);
+  status('Querying NWS…', true);
+  try {
+    const r = await fetchNWS(S.site.lat, S.site.lon, $('#timeMode').value === 'custom' ? incidentTime() : null);
+    applyWx(r);
+    status('NWS observation loaded');
+  } catch (e) { status('Ready'); toast('NWS: ' + e.message, true, 7000); }
+});
+$('#wxSpark').addEventListener('click', (e) => {
+  if (!S.wxRecords) return;
+  const r = e.currentTarget.getBoundingClientRect();
+  const i = Math.round((e.clientX - r.left - 6) / (r.width - 12) * (S.wxRecords.length - 1));
+  S.wxIdx = Math.max(0, Math.min(S.wxRecords.length - 1, i));
+  applyWx(S.wxRecords[S.wxIdx]); drawSpark(); $('#tlRange').value = S.wxIdx;
+});
+function drawSpark() { drawWindSpark($('#wxSpark'), S.wxRecords, S.wxIdx, (v) => fmtSpeed(v, S.units)); }
+
+function applyWx(r) {
+  setQ('q_u10', r.u10);
+  $('#windDir').value = Math.round(r.dirFrom);
+  setQ('q_temp', r.tempC + 273.15);
+  $('#rh').value = Math.round(r.rh ?? 50);
+  $('#cloud').value = Math.round(r.cloud ?? 0);
+  setQ('q_mix', r.mixHeight);
+  S.mixManual = false;
+  S.wxRecord = r;
+  const t = r.time.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+  $('#wxSource').innerHTML = `<b>${esc(r.source)}</b> · ${t}${r.gust ? ` · gusts ${fmtSpeed(r.gust, S.units)}` : ''}${r.blh ? ` · boundary layer ${Math.round(r.blh)} m` : ''}${r.station ? ` · ${(Math.hypot(r.station.coords[0] - S.site.lon, (r.station.coords[1] - S.site.lat)) * 111).toFixed(0)} km away` : ''}`;
+  updateStability(r.time);
+  updateHud(); updateSummaries(); markDone(2);
+}
+
+function currentClass(timeOverride) {
+  const manual = $('#stability').value;
+  const u = getQ('q_u10') ?? 3;
+  const when = timeOverride || S.wxRecord?.time || incidentTime();
+  const alt = S.site ? solarAltitude(when, S.site.lat, S.site.lon) : 30;
+  const auto = pasquillStability(u, alt, +$('#cloud').value || 0);
+  return { cls: manual === 'auto' ? auto.cls : manual, basis: manual === 'auto' ? auto.basis : 'Manual override', alt, isDay: alt > 0 };
+}
+function updateStability(t) {
+  const c = currentClass(t);
+  $('#stabBasis').textContent = `${STABILITY_LABEL[c.cls]} — ${c.basis}`;
+  // keep the class-default mixing height unless the user typed one or the weather model supplied one
+  if (!S.wxRecord?.blh && !S.mixManual) setQ('q_mix', defaultMixingHeight(c.cls, c.isDay));
+}
+
+// ───────────────────────── 3. chemical ─────────────────────────
+$('#chemSearch').addEventListener('input', () => {
+  const q = $('#chemSearch').value;
+  const res = q ? findChemical(q) : [];
+  $('#chemResults').innerHTML = res.map(c => `<div class="item" data-id="${c.id}">${esc(c.name)}<span class="meta">UN${c.un} · ${c.cas}</span></div>`).join('')
+    || (q ? `<div class="hint">Not in the starter library — try <b>PubChem</b>, or define a custom chemical.</div>` : '');
+  $$('#chemResults .item').forEach(el => el.addEventListener('click', () => { selectChem(CHEMICALS.find(c => c.id === el.dataset.id)); $('#chemResults').innerHTML = ''; $('#chemSearch').value = ''; }));
+});
+$('#chemSearch').addEventListener('focus', () => {
+  if ($('#chemSearch').value) return;
+  $('#chemResults').innerHTML = CHEMICALS.map(c => `<div class="item" data-id="${c.id}">${esc(c.name)}<span class="meta">UN${c.un}</span></div>`).join('');
+  $$('#chemResults .item').forEach(el => el.addEventListener('mousedown', () => { selectChem(CHEMICALS.find(c => c.id === el.dataset.id)); $('#chemResults').innerHTML = ''; }));
+});
+$('#chemSearch').addEventListener('blur', () => setTimeout(() => { if (!$('#chemSearch').value) $('#chemResults').innerHTML = ''; }, 200));
+$('#btnPubchem').addEventListener('click', async () => {
+  const q = $('#chemSearch').value.trim();
+  if (!q) return toast('Type a chemical name or CAS number first.', true);
+  status('Querying PubChem…', true);
+  try {
+    const p = await pubchemLookup(q);
+    showCustomForm(p);
+    status('PubChem result loaded — review before use');
+  } catch (e) { status('Ready'); toast('PubChem lookup failed: ' + e.message, true); }
+});
+$('#lnkCustom').addEventListener('click', (e) => { e.preventDefault(); showCustomForm({}); });
+
+function showCustomForm(p) {
+  const f = $('#customForm');
+  const field = (k, label, v, ph = '') => `<label>${label}<input data-k="${k}" value="${esc(v ?? '')}" placeholder="${ph}"></label>`;
+  f.innerHTML = `
+    ${p.cid ? `<div class="note info">PubChem CID <a href="${p.url}" target="_blank" rel="noopener">${p.cid}</a> · ${esc(p.formula)}. Parsed values are pre-filled where unambiguous — <b>verify every value</b>, and enter the missing ones (thermophysical data from Yaws/Perry's/NIST; AEGLs from EPA).</div>
+      ${rawBlock('Boiling point', p.raw.boilingPoint)}${rawBlock('Flammable limits', p.raw.flammableLimits)}${rawBlock('AEGLs', p.raw.aegl)}${rawBlock('Density', p.raw.density)}${rawBlock('DOT guidance', p.raw.dot)}` : '<div class="note info">Enter the properties of the material. Leave fields blank where not applicable.</div>'}
+    <div class="row two">${field('name', 'Name', p.name)}${field('cas', 'CAS', p.cas)}</div>
+    <div class="row three">${field('un', 'UN/NA', p.un)}${field('erg', 'ERG guide', p.erg)}${field('mw', 'Mol. wt (g/mol)', p.mw)}</div>
+    <div class="row three">${field('tb', 'Boiling pt (°C)', p.tb)}${field('hvap', 'ΔHvap (kJ/kg)', '', 'Trouton')}${field('rhol', 'Liquid ρ (kg/m³)', '', '1000')}</div>
+    <div class="row three">${field('cpl', 'Liquid Cp (J/kg·K)', '', '2000')}${field('hc', 'ΔHc (MJ/kg)', '')}${field('gamma', 'γ = Cp/Cv', '', '1.2')}</div>
+    <div class="row three">${field('lel', 'LEL (vol %)', p.lel)}${field('uel', 'UEL (vol %)', p.uel)}${field('idlh', 'IDLH (ppm)', '')}</div>
+    <div class="row three">${field('aegl1', 'AEGL-1 60 min', '')}${field('aegl2', 'AEGL-2 60 min', '')}${field('aegl3', 'AEGL-3 60 min', '')}</div>
+    <div class="row btns"><button id="customUse" class="primary-soft">Use this chemical</button><button id="customCancel">Cancel</button></div>`;
+  f.classList.remove('hidden');
+  $('#customCancel').onclick = () => f.classList.add('hidden');
+  $('#customUse').onclick = () => {
+    const v = {}; f.querySelectorAll('[data-k]').forEach(i => v[i.dataset.k] = i.value.trim());
+    if (!v.mw || !v.tb) return toast('Molecular weight and boiling point are required.', true);
+    const c = customChemical(v);
+    if (p.cid) c.pubchem = p.url;
+    selectChem(c); f.classList.add('hidden');
+  };
+}
+function rawBlock(t, arr) { return arr?.length ? `<details class="advanced"><summary>${t} — PubChem text (${arr.length})</summary><ul class="notes">${arr.map(s => `<li>${esc(s)}</li>`).join('')}</ul></details>` : ''; }
+
+function selectChem(c) {
+  S.chem = c;
+  renderChemCard();
+  refreshHazards();
+  updateTankInfo();
+  markDone(3); updateSummaries(); persist();
+}
+function aeglText(c) { return c.aegl.map((v, i) => `AEGL-${i + 1} ${v == null ? 'NR' : v}`).join(' · '); }
+function renderChemCard() {
+  const c = S.chem; const el = $('#chemCard');
+  if (!c) { el.className = 'chemcard empty'; return; }
+  el.className = 'chemcard';
+  const g = ERG_GUIDES[parseInt(c.erg, 10)];
+  const ta = (getQ('q_temp') ?? 298.15);
+  const state = c.state === 'solid' ? 'solid' : (ta >= c.tb ? 'gas' : 'liquid');
+  const relD = c.mw / 28.96;
+  const vp = c.state !== 'solid' && ta < c.tb ? vaporPressure(c, ta) : null;
+  el.innerHTML = `
+    <div class="title">${esc(c.name)}</div>
+    <div class="ids">${c.un ? 'UN' + esc(c.un) + ' · ' : ''}CAS ${esc(c.cas || '—')}${c.unAlt ? ' · also ' + esc(c.unAlt) : ''}</div>
+    <div class="badges">
+      ${c.dot?.cls ? `<span class="badge orange">DOT ${esc(c.dot.cls)}${c.dot.sub ? ` (${esc(c.dot.sub)})` : ''}${c.dot.pg ? ' PG ' + c.dot.pg : ''}</span>` : ''}
+      ${c.imdg?.cls ? `<span class="badge blue">IMDG ${esc(c.imdg.cls)}${c.imdg.sub ? ` (${esc(c.imdg.sub)})` : ''}</span>` : ''}
+      ${c.imdg?.ems ? `<span class="badge blue">EmS ${esc(c.imdg.ems)}</span>` : ''}
+      ${c.erg ? `<span class="badge">ERG ${esc(c.erg)}</span>` : ''}
+      ${c.tih ? '<span class="badge red">TIH / PIH</span>' : ''}
+      ${c.imdg?.mp ? '<span class="badge green">Marine pollutant</span>' : ''}
+      ${c.verify ? '<span class="badge orange">verify data</span>' : ''}
+    </div>
+    ${g ? `<div class="hint">ERG ${esc(c.erg)}: ${esc(g)}</div>` : ''}
+    <dl class="kv">
+      <dt>State at ambient</dt><dd>${state}${relD > 1.05 ? ` · vapour ${relD.toFixed(2)}× air` : relD < 0.95 ? ` · vapour ${relD.toFixed(2)}× air (buoyant)` : ''}</dd>
+      <dt>Boiling point</dt><dd>${fmtTemp(c.tb, S.units)}</dd>
+      ${vp ? `<dt>Vapour pressure</dt><dd>${(vp / 1000).toFixed(2)} kPa @ ${fmtTemp(ta, S.units)}</dd>` : ''}
+      <dt>Mol. weight</dt><dd>${c.mw} g/mol</dd>
+      ${c.lel ? `<dt>Flammable range</dt><dd>${c.lel}–${c.uel ?? '?'} %</dd>` : ''}
+      <dt>AEGL (60 min, ppm)</dt><dd>${aeglText(c)}</dd>
+      ${c.idlh ? `<dt>IDLH</dt><dd>${c.idlh} ppm</dd>` : ''}
+      ${c.rmp ? `<dt>RMP toxic endpoint</dt><dd>${c.rmp} mg/L</dd>` : ''}
+      <dt>1 ppm =</dt><dd>${ppmToMgm3(1, c.mw).toFixed(3)} mg/m³ (25 °C)</dd>
+    </dl>
+    ${c.note ? `<div class="note">${esc(c.note)}</div>` : ''}
+    <div class="row btns"><button id="btnChemRef" class="small">Datasheets &amp; regulations →</button></div>`;
+  $('#btnChemRef').onclick = () => { renderReference(); openDrawer('refDrawer'); };
+}
+
+// ───────────────────────── 4. source ─────────────────────────
+$$('#srcTabs button').forEach(b => b.addEventListener('click', () => {
+  S.srcType = b.dataset.src;
+  $$('#srcTabs button').forEach(x => x.classList.toggle('on', x === b));
+  $$('.srcpane').forEach(p => p.classList.toggle('hidden', p.id !== 'src_' + S.srcType));
+  refreshHazards(); updateSummaries();
+}));
+$('#d_mode').addEventListener('change', () => { const inst = $('#d_mode').value === 'instant'; $('#d_cont').classList.toggle('hidden', inst); $('#d_inst').classList.toggle('hidden', !inst); updateSummaries(); });
+$('#t_shape').addEventListener('change', () => { $('#t_lenWrap').classList.toggle('hidden', $('#t_shape').value === 'sphere'); updateTankInfo(); });
+['#t_fill', '#t_contents'].forEach(id => $(id).addEventListener('input', updateTankInfo));
+
+function tankParams() {
+  const c = S.chem;
+  const ta = getQ('q_temp') ?? 298.15;
+  const tK = getQ('q_tT') ?? ta;
+  let contents = $('#t_contents').value;
+  if (contents === 'auto' && c) contents = tK > c.tb ? 'liquefied' : 'liquid';
+  return {
+    type: 'tank', shape: $('#t_shape').value, diameter: getQ('q_tD'), length: getQ('q_tL') ?? getQ('q_tD'),
+    fill: (+$('#t_fill').value || 80) / 100, contents, tempK: tK, holeDiameter: getQ('q_tHole'), holeHeight: getQ('q_tHoleH') ?? 0,
+    pressure: contents === 'gas' ? getQ('q_tP') : undefined, maxPoolArea: getQ('q_tDike') ?? undefined, ground: $('#t_ground').value,
+  };
+}
+function updateTankInfo() {
+  if (S.srcType !== 'tank' || !S.chem) { $('#tankInfo').textContent = ''; return; }
+  const t = tankParams();
+  if (!t.diameter) return;
+  const g = tankGeometry(t);
+  const inv = t.contents === 'gas' ? gasDensity(S.chem.mw, t.tempK, t.pressure || 101325) * g.volume : g.volume * t.fill * S.chem.rhol;
+  $('#tankInfo').textContent = `Volume ${g.volume.toFixed(1)} m³ (${(g.volume * 264.172).toFixed(0)} US gal) · contents treated as ${t.contents} · inventory ≈ ${fmtMass(inv, S.units)}`;
+}
+
+function sourceParams() {
+  const ta = getQ('q_temp') ?? 298.15;
+  switch (S.srcType) {
+    case 'direct': {
+      const inst = $('#d_mode').value === 'instant';
+      return inst ? { type: 'direct', instantaneous: true, mass: getQ('q_dMass'), height: getQ('q_dH') ?? 0 }
+        : { type: 'direct', instantaneous: false, rate: getQ('q_dRate'), duration: getQ('q_dDur'), height: getQ('q_dH') ?? 0 };
+    }
+    case 'puddle': return { type: 'puddle', area: getQ('q_pArea'), mass: getQ('q_pMass') ?? undefined, ground: $('#p_ground').value, liquidTempK: getQ('q_pTemp') ?? ta };
+    case 'tank': return tankParams();
+    case 'explosive': return { type: 'explosive', mass: getQ('q_xMass') };
+  }
+}
+
+// ───────────────────────── 5. hazard & LOCs ─────────────────────────
+function availableHazards() {
+  const c = S.chem; if (!c) return [];
+  if (S.srcType === 'explosive') return ['explosive'];
+  const h = ['toxic'];
+  if (c.lel) h.push('flammable', 'vce');
+  if (c.hc) {
+    if (S.srcType === 'puddle') h.push('poolfire');
+    if (S.srcType === 'tank') { h.push('jetfire', 'fireball'); const t = tankParams(); if (t.contents === 'liquid') h.push('poolfire'); }
+  }
+  return h;
+}
+function refreshHazards() {
+  const cur = $('#hazard').value;
+  const list = availableHazards();
+  const names = { ...HAZARDS, explosive: 'Explosion (mass detonation)' };
+  $('#hazard').innerHTML = list.map(h => `<option value="${h}">${names[h]}</option>`).join('');
+  if (list.includes(cur)) $('#hazard').value = cur;
+  else if (S.chem && !S.chem.aegl.some(v => v != null) && !S.chem.idlh && S.chem.lel && list.includes('flammable')) $('#hazard').value = 'flammable';
+  refreshPresets();
+}
+$('#hazard').addEventListener('change', refreshPresets);
+$('#locPreset').addEventListener('change', () => setLevels(presetLevels($('#hazard').value, $('#locPreset').value)));
+
+function presetList(h) {
+  if (h === 'toxic') return [['aegl', 'AEGL (60 min)'], ['rmp', 'EPA RMP toxic endpoint'], ['idlh', 'NIOSH IDLH'], ['custom', 'Custom']];
+  if (h === 'flammable' || h === 'vce') return h === 'vce' ? [['blast', 'Overpressure 8 / 3.5 / 1 psi'], ['rmp1psi', 'RMP endpoint 1 psi']] : [['lel', 'LEL / 60 % / 10 % LEL'], ['lel2', '60 % / 10 % LEL (ALOHA)']];
+  if (['poolfire', 'jetfire', 'fireball'].includes(h)) return [['thermal', '10 / 5 / 2 kW/m² (60 s)'], ['thermal-low', '12.5 / 4 / 1.6 kW/m²']];
+  if (h === 'explosive') return [['blast', 'Overpressure 8 / 3.5 / 1 psi']];
+  return [];
+}
+function refreshPresets() {
+  const h = $('#hazard').value;
+  $('#locPreset').innerHTML = presetList(h).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+  let preset = presetList(h)[0]?.[0];
+  if (h === 'toxic' && S.chem && !S.chem.aegl.some(v => v != null)) preset = S.chem.idlh ? 'idlh' : 'custom';
+  if (preset) $('#locPreset').value = preset;
+  setLevels(presetLevels(h, preset));
+  $('#vceOpts').classList.toggle('hidden', false);
+  updateSummaries();
+}
+function presetLevels(h, p) {
+  const c = S.chem; if (!c) return [];
+  const unit = { toxic: 'ppm', flammable: 'ppm', vce: 'psi', explosive: 'psi', poolfire: 'kW/m²', jetfire: 'kW/m²', fireball: 'kW/m²' }[h];
+  const L = (name, value, color) => ({ name, value, color, unit });
+  if (h === 'toxic') {
+    if (p === 'aegl') return [L('AEGL-3', c.aegl[2], COLORS.red), L('AEGL-2', c.aegl[1], COLORS.orange), L('AEGL-1', c.aegl[0], COLORS.yellow)].filter(l => l.value != null);
+    if (p === 'rmp' && c.rmp) return [L('RMP endpoint', +(c.rmp * 1000 * 24.45 / c.mw).toPrecision(3), COLORS.orange)];
+    if (p === 'idlh' && c.idlh) return [L('IDLH', c.idlh, COLORS.red)];
+    return [L('Level 3', c.aegl[2] ?? 100, COLORS.red), L('Level 2', c.aegl[1] ?? 10, COLORS.orange), L('Level 1', c.aegl[0] ?? 1, COLORS.yellow)];
+  }
+  if (h === 'flammable') {
+    const a = p === 'lel2' ? [] : [L('LEL', c.lel * 1e4, COLORS.red)];
+    return [...a, L('60 % LEL', c.lel * 0.6e4, p === 'lel2' ? COLORS.red : COLORS.orange), L('10 % LEL', c.lel * 0.1e4, COLORS.yellow)];
+  }
+  if (h === 'vce' || h === 'explosive') return p === 'rmp1psi' ? [L('1 psi', 1, COLORS.orange)] : [L('8 psi', 8, COLORS.red), L('3.5 psi', 3.5, COLORS.orange), L('1 psi', 1, COLORS.yellow)];
+  return p === 'thermal-low' ? [L('12.5 kW/m²', 12.5, COLORS.red), L('4 kW/m²', 4, COLORS.orange), L('1.6 kW/m²', 1.6, COLORS.yellow)]
+    : [L('10 kW/m²', 10, COLORS.red), L('5 kW/m²', 5, COLORS.orange), L('2 kW/m²', 2, COLORS.yellow)];
+}
+function setLevels(levels) {
+  S.levels = levels;
+  const t = $('#locTable');
+  t.innerHTML = levels.map((l, i) => `<tr><td><span class="sw" style="background:${l.color};color:${l.color}"></span></td>
+    <td class="nm"><input data-i="${i}" data-f="name" value="${esc(l.name)}"></td><td style="width:90px"><input data-i="${i}" data-f="value" type="number" step="any" value="${l.value}"></td><td class="unit">${l.unit}</td>
+    <td><button class="icon" data-del="${i}" title="Remove">✕</button></td></tr>`).join('')
+    + (levels.length < 3 ? `<tr><td></td><td colspan="4"><button class="small" id="addLoc">+ Add level</button></td></tr>` : '');
+  t.querySelectorAll('input').forEach(inp => inp.addEventListener('input', () => {
+    const l = S.levels[+inp.dataset.i]; l[inp.dataset.f] = inp.dataset.f === 'value' ? +inp.value : inp.value; updateSummaries();
+  }));
+  t.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => { S.levels.splice(+b.dataset.del, 1); setLevels(S.levels); }));
+  $('#addLoc')?.addEventListener('click', () => {
+    const used = S.levels.map(l => l.color);
+    const color = [COLORS.red, COLORS.orange, COLORS.yellow].find(c => !used.includes(c)) || COLORS.yellow;
+    S.levels.push({ name: 'Custom', value: 1, color, unit: S.levels[0]?.unit || 'ppm' }); setLevels(S.levels);
+  });
+  updateSummaries();
+}
+
+$('#btnRMP').addEventListener('click', () => {
+  setQ('q_u10', 1.5); $('#stability').value = 'F'; setQ('q_temp', 298.15); $('#rh').value = 50; setQ('q_mix', 100); S.mixManual = true;
+  if (S.srcType === 'direct') {
+    const m = $('#d_mode').value === 'instant' ? getQ('q_dMass') : (getQ('q_dRate') || 0) * (getQ('q_dDur') || 600);
+    $('#d_mode').value = 'continuous'; $('#d_mode').dispatchEvent(new Event('change'));
+    setQ('q_dRate', m / 600); setQ('q_dDur', 600); setQ('q_dH', 0);
+  }
+  if ($('#hazard').value === 'toxic' && S.chem?.rmp) { $('#locPreset').value = 'rmp'; setLevels(presetLevels('toxic', 'rmp')); }
+  if ($('#hazard').value === 'vce') { $('#optYield').value = 10; $('#locPreset').value = 'rmp1psi'; setLevels(presetLevels('vce', 'rmp1psi')); }
+  updateStability(); updateHud(); updateSummaries();
+  toast('RMP worst-case: 1.5 m/s, class F, 25 °C, 10-minute release, ground level. Choose rural/urban roughness to match 40 CFR 68.22.', false, 7000);
+});
+
+// ───────────────────────── run ─────────────────────────
+$('#btnRun').addEventListener('click', run);
+async function run() {
+  try {
+    if (!S.site) throw new Error('Set the release location (step 1).');
+    if (!S.chem) throw new Error('Choose a chemical (step 3).');
+    if (!S.levels.length) throw new Error('Define at least one level of concern.');
+    const hazard = $('#hazard').value;
+    const src = sourceParams();
+    validateSource(src);
+    const met = metInputs();
+    $('#btnRun').disabled = true;
+    status('Computing…', true);
+    S.frame = makeLocalFrame(S.site.lat, S.site.lon);
+    const opts = modelOptions(hazard);
+    const isDisp = ['toxic', 'flammable', 'vce'].includes(hazard);
+    const levels = dispersionLevels(hazard);
+    let env = {};
+    if (isDisp) {
+      // quick pass to size the domain, then fetch terrain & roughness for that radius
+      const quick = runScenario({ chem: S.chem, met, source: src, hazard: 'toxic', levels, options: { ...opts, useTerrain: false } });
+      const R = Math.min(Math.max(...quick.zones.map(z => z.reach || z.distance), 300) * 1.2 + 300, (opts.maxDistance ?? 25000) + 500);
+      env = await getEnv(R, opts);
+    }
+    await new Promise(r => setTimeout(r, 10));
+    const res = runScenario({ chem: S.chem, met, source: src, hazard, levels, env, options: { ...opts, blastLevels: S.levels } });
+    res.input = { site: { ...S.site }, src, hazard, levelsUser: S.levels.map(l => ({ ...l })), time: S.wxRecord?.time || incidentTime(), wxSource: S.wxRecord?.source || 'manual entry', envInfo: envInfo(env), units: S.units };
+    S.result = res;
+    S.probe = null; probeMarker?.remove(); probeMarker = null;
+    const ramp = isDisp ? levels : S.levels;
+    mv.showResult(res, S.frame, ramp);
+    mv.fitResult(res, S.frame);
+    particles.set(res, S.frame, ramp);
+    renderResults();
+    $('#results').scrollTop = 0;
+    renderLegend(ramp, hazard);
+    status(`Done in ${Math.round(res.elapsedMs)} ms`);
+    markDone(4); markDone(5);
+    persist();
+  } catch (e) {
+    console.error(e);
+    status('Ready');
+    toast(e.message, true, 7000);
+  } finally { $('#btnRun').disabled = false; }
+}
+function validateSource(s) {
+  const bad = (m) => { throw new Error(m); };
+  if (s.type === 'direct') { if (s.instantaneous ? !(s.mass > 0) : !(s.rate > 0 && s.duration > 0)) bad('Enter a positive release rate and duration (or mass).'); }
+  if (s.type === 'puddle' && !(s.area > 0)) bad('Enter the pool area.');
+  if (s.type === 'tank' && !(s.diameter > 0 && s.holeDiameter > 0)) bad('Enter the tank diameter and hole size.');
+  if (s.type === 'explosive' && !(s.mass > 0)) bad('Enter the explosive mass.');
+}
+function metInputs() {
+  const c = currentClass();
+  const tK = getQ('q_temp') ?? 298.15;
+  const u10 = getQ('q_u10');
+  if (!(u10 >= 0)) throw new Error('Enter the wind speed (step 2).');
+  return { u10, windFromDeg: +$('#windDir').value || 0, tempK: tK, tempC: tK - 273.15, rh: +$('#rh').value || 50, cloud: +$('#cloud').value || 0,
+    cls: c.cls, isDay: c.isDay, mixHeight: getQ('q_mix') ?? defaultMixingHeight(c.cls, c.isDay), z0: ROUGHNESS_PRESETS[$('#roughness').value].z0 ?? 0.1 };
+}
+function modelOptions(hazard) {
+  return {
+    denseMode: $('#optDense').value, receptorHeight: getQ('q_zr') ?? 0, maxDistance: getQ('q_maxD') ?? 25000,
+    thetaDeg: $('#optTheta').value ? +$('#optTheta').value : undefined, yieldFrac: (+$('#optYield').value || 3) / 100,
+    useTerrain: $('#optTerrain').checked, steer: $('#optSteer').checked, useRoughness: true,
+    tntFactor: +$('#x_tnt').value || 1,
+  };
+}
+function dispersionLevels(hazard) {
+  if (hazard === 'vce') return presetLevels('flammable', 'lel');
+  return S.levels;
+}
+async function getEnv(R, opts) {
+  const preset = $('#roughness').value;
+  const key = `${S.site.lat.toFixed(5)},${S.site.lon.toFixed(5)},${preset}`;
+  const needR = Math.ceil(R / 1000) * 1000;
+  if (S.env.key === key && S.env.R >= needR) return { terrain: opts.useTerrain ? S.env.terrain : null, roughness: S.env.roughness };
+  let terrain = null, roughness = null;
+  const jobs = [];
+  if (opts.useTerrain) jobs.push(buildTerrain(S.site.lat, S.site.lon, needR).then(t => terrain = t).catch(e => toast('Terrain unavailable — flat-earth assumed (' + e.message + ')', true)));
+  if (preset === 'auto') {
+    status('Reading buildings & land cover…', true);
+    jobs.push(buildRoughness(S.site.lat, S.site.lon, needR, { cell: Math.max(50, needR / 150), onProgress: (p) => status(`Reading ${p}…`, true) })
+      .then(r => roughness = r).catch(e => { roughness = uniformRoughness(0.1); toast('Building/land-cover data unavailable — default roughness used (' + e.message + ')', true); }));
+  } else roughness = uniformRoughness(ROUGHNESS_PRESETS[preset].z0);
+  status('Loading terrain…', true);
+  await Promise.all(jobs);
+  S.env = { key, R: needR, terrain, roughness };
+  return { terrain, roughness };
+}
+function envInfo(env) {
+  const i = {};
+  if (env.terrain) i.terrain = `DEM z${env.terrain.zoom} (~${Math.round(env.terrain.resolution)} m), relief ${Math.round(env.terrain.relief)} m within ${(env.terrain.R / 1000).toFixed(1)} km`;
+  if (env.roughness) i.roughness = env.roughness.uniform ? `uniform z₀ = ${env.roughness.z0Source} m` : `${env.roughness.buildings} buildings sampled; area z₀ near source ≈ ${env.roughness.z0Source.toFixed(2)} m`;
+  return i;
+}
+
+// ───────────────────────── results ─────────────────────────
+function renderResults() {
+  const r = S.result; if (!r) return;
+  const U = S.units;
+  const c = r.chem;
+  const zonesHTML = (list, unitLabel) => list.map(z => `
+    <div class="zone"><div class="bar" style="background:${z.color};color:${z.color}"></div>
+      <div><div class="zn">${esc(z.name)}</div><div class="zl">${fmtLevel(z.value, unitLabel, c)}</div></div>
+      <div><div class="zd">${z.capped ? '&gt; ' : ''}${fmtDistance(z.distance, U)}</div>${z.area ? `<div class="za">${fmtArea(z.area, U)}</div>` : ''}</div></div>`).join('');
+  let main = '';
+  if (r.kind === 'plume') {
+    main += `<div class="res-section"><h3>${r.hazard === 'vce' ? 'Flammable cloud' : 'Threat zones'} · downwind distance</h3>${zonesHTML(r.zones, r.zones[0]?.unit || 'ppm')}</div>`;
+    if (r.blast) main += `<div class="res-section"><h3>Vapour cloud explosion · overpressure</h3>${zonesHTML(r.blast.zones.map((z, i) => ({ ...z, color: z.color || S.levels[i]?.color })), 'psi')}
+      <div class="stats"><div class="stat"><div class="k">Flammable mass</div><div class="v">${fmtMass(r.flammableMass, U)}</div></div><div class="stat"><div class="k">TNT equivalent</div><div class="v">${fmtMass(r.blast.W, U)}</div></div></div></div>`;
+    if (r.hazard === 'flammable' && r.flammableMass != null) main += `<div class="stats" style="margin-bottom:14px"><div class="stat"><div class="k">Mass between LEL–UEL</div><div class="v">${fmtMass(r.flammableMass, U)}</div></div><div class="stat"><div class="k">Wind uncertainty</div><div class="v">± ${Math.round(r.theta)}°</div></div></div>`;
+  } else if (r.thermal) {
+    main += `<div class="res-section"><h3>Thermal radiation</h3>${zonesHTML(r.thermal.zones, 'kW/m²')}
+      <div class="stats"><div class="stat"><div class="k">1 % lethality (Eisenberg)</div><div class="v">${fmtDistance(r.thermal.lethal1, U)}</div></div>
+      <div class="stat"><div class="k">50 % lethality</div><div class="v">${fmtDistance(r.thermal.lethal50, U)}</div></div>
+      <div class="stat"><div class="k">Exposure time</div><div class="v">${fmtDuration(r.thermal.exposure)}</div></div>
+      ${r.fire.D ? `<div class="stat"><div class="k">${r.fire.kind === 'fireball' ? 'Fireball Ø' : 'Pool Ø'}</div><div class="v">${fmtDistance(r.fire.D, U)}</div></div>` : ''}
+      ${r.fire.Hf ? `<div class="stat"><div class="k">Flame height</div><div class="v">${fmtDistance(r.fire.Hf, U)}</div></div>` : ''}
+      ${r.fire.L ? `<div class="stat"><div class="k">Flame length</div><div class="v">${fmtDistance(r.fire.L, U)}</div></div>` : ''}
+      ${r.fire.burnTime ? `<div class="stat"><div class="k">Burn duration</div><div class="v">${fmtDuration(r.fire.burnTime)}</div></div>` : ''}</div></div>`;
+  } else if (r.blast) {
+    main += `<div class="res-section"><h3>Blast overpressure</h3>${zonesHTML(r.blast.zones, 'psi')}<div class="stats"><div class="stat"><div class="k">TNT equivalent</div><div class="v">${fmtMass(r.blast.W, U)}</div></div></div></div>`;
+  }
+  const s = r.src;
+  const srcStats = r.hazard === 'explosive' ? '' : `<div class="res-section"><h3>Source strength</h3><div class="stats">
+    <div class="stat"><div class="k">${s.instantaneous ? 'Mass (puff)' : 'Release rate to air'}</div><div class="v">${s.instantaneous ? fmtMass(s.mass, U) : fmtRate(s.rate, U)}</div></div>
+    <div class="stat"><div class="k">Duration</div><div class="v">${s.instantaneous ? 'instant' : fmtDuration(s.duration)}</div></div>
+    <div class="stat"><div class="k">Released to air</div><div class="v">${fmtMass(s.mass, U)}</div></div>
+    <div class="stat"><div class="k">Inventory</div><div class="v">${fmtMass(s.inventory, U)}</div></div>
+    ${s.dischargeRate ? `<div class="stat"><div class="k">Discharge from hole</div><div class="v">${fmtRate(s.dischargeRate, U)}</div></div>` : ''}
+    ${s.puddle ? `<div class="stat"><div class="k">Pool area</div><div class="v">${fmtArea(s.puddle.area, U)}</div></div>` : ''}
+  </div></div>`;
+  const m = r.met;
+  const model = r.kind === 'plume' ? (r.profile.useDense ? 'Dense gas (Britter–McQuaid) → Gaussian' : `Gaussian ${s.instantaneous ? 'puff' : 'plume'}`) : r.fire ? { pool: 'Pool fire (solid flame)', jet: 'Jet fire (point source)', fireball: 'BLEVE fireball (CCPS)' }[r.fire.kind] : 'TNT equivalence (Kinney–Graham)';
+  const atm = `<div class="res-section"><h3>Conditions &amp; model</h3><div class="stats">
+    <div class="stat"><div class="k">Wind</div><div class="v">${fmtSpeed(m.u10, U)} from ${Math.round(m.windFromDeg)}° ${compass(m.windFromDeg)}</div></div>
+    <div class="stat"><div class="k">Stability</div><div class="v">${m.cls} · ${fmtTemp(m.tempK, U)}</div></div>
+    <div class="stat" style="grid-column: span 2"><div class="k">Model</div><div class="v" style="font-size:12.5px">${model}</div></div>
+  </div><p class="hint">${esc(r.input.wxSource)}${r.input.envInfo.terrain ? ' · ' + esc(r.input.envInfo.terrain) : ''}${r.input.envInfo.roughness ? ' · ' + esc(r.input.envInfo.roughness) : ''}</p></div>`;
+  const warn = r.warnings.length ? `<div class="res-section"><h3>Warnings</h3>${r.warnings.map(w => `<div class="warn">${esc(w)}</div>`).join('')}</div>` : '';
+  const poi = r.kind === 'plume' ? `<div class="res-section poi" id="poiSection"><h3>Threat at point</h3>${S.probe ? '' : '<p class="hint">Use <b>⌖ Threat at point</b> and click the map to see outdoor and indoor concentration over time at any location (school, ship\'s accommodation, residence).</p>'}<div id="poiBody"></div></div>` : '';
+  const g = ERG_GUIDES[parseInt(c.erg, 10)];
+  const iso = ergIsolation(c.erg);
+  const ref = `<div class="res-section"><h3>Response references</h3>
+    ${c.erg ? `<div class="hint"><b>ERG Guide ${esc(c.erg)}</b> — ${esc(g || '')}${iso ? `<br>Typical guide-page precaution: isolate ≥ ${iso.spill} m for spill/leak${iso.fire ? `; ${iso.fire} m all directions if a tank, rail car or tank truck is involved in fire` : ''}. Confirm against the guide and Table 1.` : ''}</div>` : ''}
+    ${c.tih ? '<div class="hint" style="color:#ff8fa3">Toxic-inhalation hazard: ERG Table 1 isolation and protective-action distances apply (use ERG overlay).</div>' : ''}
+    ${c.imdg?.cls ? `<div class="hint">IMDG class ${esc(c.imdg.cls)}${c.imdg.sub ? ` (${esc(c.imdg.sub)})` : ''}${c.imdg.ems ? ` · EmS ${esc(c.imdg.ems)}` : ' · EmS: see Dangerous Goods List'}</div>` : ''}
+  </div>`;
+  const notes = `<div class="res-section"><h3>Calculation notes</h3><ul class="notes">${r.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>`;
+  $('#results').innerHTML = `
+    <div class="res-section"><div style="font-weight:600;font-size:14px">${esc(c.name)} — ${esc((HAZARDS[r.hazard] || 'Explosion'))}</div>
+      <div class="hint" style="margin-top:2px">${esc(S.site.label || `${S.site.lat.toFixed(4)}, ${S.site.lon.toFixed(4)}`)}</div></div>
+    ${main}${warn}${srcStats}${atm}${poi}${ref}${notes}
+    <div class="disclaimer">Screening-level estimates for planning, training and investigation support. Results depend strongly on inputs and on simplified models with known limitations (see Methods). They are not a substitute for professional judgement, validated regulatory models, or real-time air monitoring. Verify chemical data against primary sources.</div>`;
+  if (S.probe) renderProbe();
+}
+function fmtLevel(v, unit, c) {
+  if (unit === 'ppm') return `${fmtPpm(v)} ppm${v >= 1e4 ? '' : ` · ${ppmToMgm3(v, c.mw).toPrecision(3)} mg/m³`}`;
+  return `${v} ${unit}`;
+}
+
+function renderLegend(levels, hazard) {
+  const el = $('#legend'); el.classList.remove('hidden');
+  const isDisp = ['toxic', 'flammable', 'vce'].includes(hazard);
+  const sorted = [...levels].sort((a, b) => b.value - a.value);
+  el.innerHTML = `<div class="lg-title">${isDisp ? 'Peak concentration' : 'Threat zones'}</div>
+    ${sorted.map(l => `<div class="lg-row"><span class="lg-sw" style="background:${l.color};box-shadow:0 0 8px ${l.color}"></span>${esc(l.name)} <span class="mono" style="margin-left:auto;color:#8b9bb0">≥ ${l.unit === 'ppm' ? fmtPpm(l.value) : l.value} ${l.unit}</span></div>`).join('')}
+    ${isDisp ? `<div class="lg-ramp" style="background:linear-gradient(90deg, transparent, ${sorted.slice().reverse().map(l => l.color).join(', ')}, #fff0f5)"></div><div class="lg-row" style="color:#8b9bb0;font-size:10.5px">dashed: wind-direction uncertainty (± ${Math.round(S.result.theta || 0)}°)</div>` : ''}`;
+}
+
+// ───────────────────────── probe / threat at point ─────────────────────────
+$('#btnProbe').addEventListener('click', () => setMode(S.mode === 'probe' ? null : 'probe'));
+function doProbe(lngLat) {
+  const r = S.result;
+  if (!r || r.kind !== 'plume') return toast('Threat-at-point needs a dispersion result.', true);
+  const [e, n] = S.frame.toENU(lngLat.lng, lngLat.lat);
+  const ach = +$('#optACH').value || 0.5;
+  S.probe = { lngLat, e, n, ach, data: r.pointAnalysis(e, n, ach) };
+  if (!probeMarker) { const el = document.createElement('div'); el.className = 'probe-marker'; probeMarker = new maplibregl.Marker({ element: el }); }
+  probeMarker.setLngLat(lngLat).addTo(map);
+  renderProbe();
+  $('#poiSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function renderProbe() {
+  const p = S.probe, r = S.result; if (!p || !$('#poiBody')) return;
+  const d = p.data;
+  const lv = r.hazard === 'vce' ? presetLevels('flammable', 'lel') : S.levels;
+  $('#poiBody').innerHTML = `
+    <div class="poi-head"><span>${fmtDistance(d.distance, S.units)} from source · ${p.lngLat.lat.toFixed(5)}, ${p.lngLat.lng.toFixed(5)}</span></div>
+    <canvas id="poiChart"></canvas>
+    <div class="poi-stats">
+      <div class="stat"><div class="k">Peak outdoor</div><div class="v">${fmtPpm(d.peakOut)} ppm</div></div>
+      <div class="stat"><div class="k">Peak indoor</div><div class="v">${fmtPpm(d.peakIn)} ppm</div></div>
+      <div class="stat"><div class="k">Arrival</div><div class="v">${d.arrival != null && d.peakOut > 1e-6 ? fmtDuration(d.arrival) : '—'}</div></div>
+    </div>
+    <p class="hint">Indoor: single-zone infiltration, ${p.ach} air changes/h (doors and windows closed, ventilation off). Dose outdoor ${fmtPpm(d.doseOut)} ppm·min, indoor ${fmtPpm(d.doseIn)} ppm·min over 60 min.
+    ${d.peakOut > 0 ? lv.map(l => d.peakOut >= l.value ? `Exceeds <b style="color:${l.color}">${esc(l.name)}</b> outdoors${d.peakIn >= l.value ? ' and indoors' : ''}.` : '').filter(Boolean)[0] || 'Below all levels of concern.' : 'Outside the modelled plume.'}</p>`;
+  drawSeries($('#poiChart'), [{ data: d.outdoor, color: '#ff9f1c', fill: true }, { data: d.indoor, color: '#4cc9f0' }], { levels: lv, unit: 'ppm', tMax: 3600 });
+}
+
+// cursor readout
+map.on('mousemove', (e) => {
+  const r = S.result, el = $('#cursorReadout');
+  if (!r || !S.frame) { el.classList.add('hidden'); return; }
+  const [x, y] = S.frame.toENU(e.lngLat.lng, e.lngLat.lat);
+  const dist = Math.hypot(x, y);
+  let txt = '';
+  if (r.kind === 'plume') {
+    const g = r.grid;
+    const a = x * g.w[0] + y * g.w[1], b = x * g.cw[0] + y * g.cw[1];
+    const i = Math.floor((a - g.aMin) / g.da), j = Math.floor((b - g.bMin) / g.db);
+    const v = i >= 0 && j >= 0 && i < g.na && j < g.nb ? g.ppm[i * g.nb + j] : 0;
+    if (v < Math.min(...S.levels.map(l => l.value)) / 50 && r.hazard !== 'vce') { el.classList.add('hidden'); return; }
+    txt = `${fmtPpm(v)} ppm · ${fmtDistance(dist, S.units)}`;
+  } else if (r.fire) {
+    txt = `${(r.fire.flux(dist) / 1000).toFixed(1)} kW/m² · ${fmtDistance(dist, S.units)}`;
+  } else if (r.blast) {
+    return;
+  }
+  el.textContent = txt;
+  el.style.left = e.point.x + 'px'; el.style.top = e.point.y + 'px';
+  el.classList.remove('hidden');
+});
+map.on('mouseout', () => $('#cursorReadout').classList.add('hidden'));
+
+// map toggles
+$('#btnParticles').addEventListener('click', (e) => { particles.on = !particles.on; e.currentTarget.classList.toggle('on', particles.on); });
+$('#btnVolume').addEventListener('click', (e) => {
+  const on = !mv.volume; mv.setVolume(on); e.currentTarget.classList.toggle('on', on);
+  if (on && map.getPitch() < 30) map.easeTo({ pitch: 55, duration: 900 });
+});
+
+// ───────────────────────── ERG overlay ─────────────────────────
+$('#btnERG').addEventListener('click', () => {
+  if (!S.site) return toast('Set the release location first.', true);
+  const c = S.chem;
+  const iso = c ? ergIsolation(c.erg) : null;
+  const alt = solarAltitude(incidentTime(), S.site.lat, S.site.lon);
+  $('#ergPeriod').value = alt > 0 ? 'day' : 'night';
+  $('#ergHint').innerHTML = c ? `${esc(c.name)} — ERG Guide ${esc(c.erg || '?')}${c.tih ? ' · <b>TIH: look up UN' + esc(c.un) + ' in Table 1</b> (small/large spill, day/night).' : ''}${iso ? ` Guide-page default isolation ≈ ${iso.spill} m.` : ''}` : '';
+  if (iso && !c.tih) $('#ergIso').value = iso.spill;
+  $('#ergModal').classList.remove('hidden');
+});
+$('#ergApply').addEventListener('click', () => {
+  const iso = +$('#ergIso').value, pad = +$('#ergPad').value * 1000;
+  const f = makeLocalFrame(S.site.lat, S.site.lon);
+  const dirTo = ((+$('#windDir').value + 180) % 360) * Math.PI / 180;
+  const w = [Math.sin(dirTo), Math.cos(dirTo)], cw = [-w[1], w[0]];
+  const P = (a, b) => f.toLngLat(a * w[0] + b * cw[0], a * w[1] + b * cw[1]);
+  const ring = []; for (let k = 0; k <= 72; k++) { const t = 2 * Math.PI * k / 72; ring.push(f.toLngLat(iso * Math.sin(t), iso * Math.cos(t))); }
+  const fc = { type: 'FeatureCollection', features: [
+    { type: 'Feature', properties: { color: '#ff3b5c' }, geometry: { type: 'Polygon', coordinates: [ring] } },
+    ...(pad > 0 ? [{ type: 'Feature', properties: { color: '#b18cff' }, geometry: { type: 'Polygon', coordinates: [[P(0, pad / 2), P(pad, pad / 2), P(pad, -pad / 2), P(0, -pad / 2), P(0, pad / 2)]] } }] : []),
+  ] };
+  mv.setERG(fc);
+  $('#btnERG').classList.add('on');
+  $('#ergModal').classList.add('hidden');
+  toast(`ERG overlay: isolate ${iso} m (red), protect ${pad / 1000} km downwind (${$('#ergPeriod').value}, violet).`);
+});
+$('#ergClear').addEventListener('click', () => { mv.setERG({ type: 'FeatureCollection', features: [] }); $('#btnERG').classList.remove('on'); $('#ergModal').classList.add('hidden'); });
+
+// ───────────────────────── forecast timeline ─────────────────────────
+function setupTimeline() {
+  const tl = $('#timeline');
+  if (!S.wxRecords || S.wxRecords.length < 2) { tl.classList.add('hidden'); return; }
+  tl.classList.remove('hidden');
+  $('#tlRange').max = S.wxRecords.length - 1; $('#tlRange').value = S.wxIdx;
+  tlLabel();
+}
+function tlLabel() {
+  const r = S.wxRecords[S.wxIdx];
+  const future = r.time > Date.now();
+  $('#tlLabel').textContent = `${r.time.toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric' })} ${future ? '· forecast' : ''} · ${fmtSpeed(r.u10, S.units)} ${compass(r.dirFrom)} · ${r.cls}`;
+}
+let tlBusy = false;
+async function tlApply(i) {
+  S.wxIdx = i; applyWx(S.wxRecords[i]); drawSpark(); tlLabel();
+  if (S.result && !tlBusy) { tlBusy = true; try { await run(); } finally { tlBusy = false; } }
+}
+$('#tlRange').addEventListener('input', (e) => tlApply(+e.target.value));
+let playTimer = null;
+$('#btnPlay').addEventListener('click', () => {
+  if (playTimer) { clearInterval(playTimer); playTimer = null; $('#btnPlay').textContent = '▶'; return; }
+  $('#btnPlay').textContent = '❚❚';
+  playTimer = setInterval(() => { if (tlBusy) return; const n = (S.wxIdx + 1) % S.wxRecords.length; $('#tlRange').value = n; tlApply(n); }, 1100);
+});
+
+// ───────────────────────── export ─────────────────────────
+$('#btnExport').addEventListener('click', (e) => {
+  const m = $('#exportMenu'); const r = e.currentTarget.getBoundingClientRect();
+  m.style.top = r.bottom + 6 + 'px'; m.style.left = (r.right - 250) + 'px'; m.classList.toggle('hidden');
+});
+document.addEventListener('click', (e) => { if (!e.target.closest('#exportMenu') && e.target.id !== 'btnExport') $('#exportMenu').classList.add('hidden'); });
+$$('[data-export]').forEach(b => b.addEventListener('click', async () => {
+  $('#exportMenu').classList.add('hidden');
+  const k = b.dataset.export;
+  if (k === 'json') return download(`${slug()}.plumescope.json`, JSON.stringify(snapshot(), null, 2), 'application/json');
+  if (!S.result) return toast('Run a scenario first.', true);
+  if (k === 'png') return exportPNG(map, `${slug()}.png`);
+  if (k === 'geojson') return exportGeoJSON(S.result, S.frame, `${slug()}.geojson`);
+  if (k === 'kml') return exportKML(S.result, S.frame, `${slug()}.kml`, $('#scenarioName').value);
+  if (k === 'report') return exportReport({ result: S.result, frame: S.frame, map, name: $('#scenarioName').value, units: S.units, probe: S.probe, levels: S.levels });
+}));
+function slug() { return ($('#scenarioName').value || 'scenario').replace(/[^\w-]+/g, '_').slice(0, 60); }
+
+// ───────────────────────── scenarios (save / load) ─────────────────────────
+function snapshot() {
+  const q = {}; $$('.qty[data-kind]').forEach(el => q[el.id] = getQ(el.id));
+  const f = {}; ['#windDir', '#rh', '#cloud', '#stability', '#roughness', '#timeMode', '#when', '#d_mode', '#p_ground', '#t_shape', '#t_contents', '#t_fill', '#t_ground', '#x_tnt', '#hazard', '#locPreset', '#optDense', '#optTheta', '#optYield', '#optACH'].forEach(id => f[id] = $(id).value);
+  const chk = { optTerrain: $('#optTerrain').checked, optSteer: $('#optSteer').checked };
+  return { app: 'PlumeScope', v: 1, saved: new Date().toISOString(), name: $('#scenarioName').value, site: S.site, chem: S.chem, srcType: S.srcType, q, f, chk, levels: S.levels, units: S.units };
+}
+function restore(s) {
+  if (!s || s.app !== 'PlumeScope') return;
+  $('#scenarioName').value = s.name || 'Untitled scenario';
+  if (s.units) setUnits(s.units);
+  for (const [id, v] of Object.entries(s.q || {})) setQ(id, v);
+  for (const [id, v] of Object.entries(s.f || {})) if ($(id)) $(id).value = v;
+  for (const [id, v] of Object.entries(s.chk || {})) if ($('#' + id)) $('#' + id).checked = v;
+  $('#whenWrap').classList.toggle('hidden', $('#timeMode').value !== 'custom');
+  $('#d_mode').dispatchEvent(new Event('change'));
+  if (s.srcType) $(`#srcTabs [data-src="${s.srcType}"]`)?.click();
+  if (s.chem) { const lib = CHEMICALS.find(c => c.id === s.chem.id); selectChem(lib || s.chem); }
+  if (s.levels?.length) setLevels(s.levels);
+  const hz = s.f?.['#hazard']; if (hz && [...$('#hazard').options].some(o => o.value === hz)) { $('#hazard').value = hz; }
+  if (s.levels?.length) setLevels(s.levels);
+  if (s.site) setSite(s.site.lat, s.site.lon, s.site.label);
+  updateStability(); updateHud(); updateSummaries();
+}
+const LS = 'plumescope:scenarios', LAST = 'plumescope:last';
+function lsGet(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }
+function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } }
+function persist() { lsSet(LAST, snapshot()); }
+function renderScenarios() {
+  const list = lsGet(LS, []);
+  $('#scenBody').innerHTML = `
+    <div class="row btns"><button id="scSave" class="primary-soft">Save current scenario</button><button id="scImport">Import file…</button><button id="scNew">New</button></div>
+    <h3 style="margin-top:16px">Saved in this browser</h3>
+    ${list.length ? list.map((s, i) => `<div class="scen-item"><div class="nm">${esc(s.name)}<small>${esc(s.chem?.name || '')} · ${new Date(s.saved).toLocaleString()}</small></div><button class="small" data-load="${i}">Load</button><button class="icon" data-del="${i}">✕</button></div>`).join('') : '<p class="hint">None yet. Scenarios are kept in this browser only — export a JSON file to archive or share one.</p>'}
+    <h3>Example scenarios</h3>
+    ${EXAMPLES.map((x, i) => `<div class="scen-item"><div class="nm">${esc(x.name)}<small>${esc(x.desc)}</small></div><button class="small" data-ex="${i}">Load</button></div>`).join('')}`;
+  $('#scSave').onclick = () => { const l = lsGet(LS, []); l.unshift(snapshot()); lsSet(LS, l.slice(0, 50)); renderScenarios(); toast('Scenario saved in this browser.'); };
+  $('#scNew').onclick = () => { if (confirm('Clear the current scenario?')) { try { localStorage.removeItem(LAST); } catch { } location.reload(); } };
+  $('#scImport').onclick = () => {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
+    inp.onchange = async () => { try { restore(JSON.parse(await inp.files[0].text())); toast('Scenario imported.'); } catch (e) { toast('Could not read file: ' + e.message, true); } };
+    inp.click();
+  };
+  $$('[data-load]').forEach(b => b.onclick = () => { restore(lsGet(LS, [])[+b.dataset.load]); $('#scenDrawer').classList.add('hidden'); });
+  $$('#scenBody [data-del]').forEach(b => b.onclick = () => { const l = lsGet(LS, []); l.splice(+b.dataset.del, 1); lsSet(LS, l); renderScenarios(); });
+  $$('[data-ex]').forEach(b => b.onclick = () => { loadExample(EXAMPLES[+b.dataset.ex]); $('#scenDrawer').classList.add('hidden'); });
+}
+const EXAMPLES = [
+  { name: 'Chlorine rail tank car — night', desc: 'Liquefied Cl₂, 90-ton car, 4-inch breach, light wind', chem: 'chlorine', src: 'tank', set: { q_tD: 3.0, q_tL: 15, q_tHole: 0.1, q_tHoleH: 0, q_u10: 2, q_temp: 288.15 }, f: { '#t_shape': 'horizontal', '#t_fill': 85, '#t_contents': 'liquefied', '#windDir': 180, '#cloud': 10, '#stability': 'auto' }, hazard: 'toxic', when: 'night' },
+  { name: 'Anhydrous ammonia — terminal hose failure', desc: 'Direct release 5 kg/s for 10 min, D stability', chem: 'ammonia', src: 'direct', set: { q_dRate: 5, q_dDur: 600, q_u10: 4, q_temp: 300.15 }, f: { '#d_mode': 'continuous', '#windDir': 160, '#stability': 'D' }, hazard: 'toxic' },
+  { name: 'Gasoline spill fire — tank truck', desc: '30 m² diked pool, 8 000 kg', chem: 'gasoline', src: 'puddle', set: { q_pArea: 300, q_pMass: 8000, q_u10: 3, q_temp: 303.15 }, f: { '#windDir': 200 }, hazard: 'poolfire' },
+  { name: 'LPG bullet tank — BLEVE', desc: '20 t propane fireball', chem: 'propane', src: 'tank', set: { q_tD: 2.5, q_tL: 12, q_tHole: 0.05, q_u10: 3 }, f: { '#t_shape': 'horizontal', '#t_fill': 80, '#t_contents': 'liquefied', '#windDir': 270 }, hazard: 'fireball' },
+  { name: 'Ammonium nitrate — warehouse explosion', desc: '20 t AN, TNT factor 0.32', chem: 'an', src: 'explosive', set: { q_xMass: 20000 }, f: { '#x_tnt': 0.32 }, hazard: 'explosive' },
+];
+function loadExample(x) {
+  $('#scenarioName').value = x.name;
+  $(`#srcTabs [data-src="${x.src}"]`).click();
+  for (const [k, v] of Object.entries(x.f || {})) { $(k).value = v; $(k).dispatchEvent(new Event('change')); }
+  for (const [k, v] of Object.entries(x.set || {})) setQ(k, v);
+  if (x.when === 'night') { $('#timeMode').value = 'custom'; const d = new Date(); d.setHours(2, 0, 0, 0); $('#when').value = toLocalInput(d); $('#whenWrap').classList.remove('hidden'); }
+  selectChem(CHEMICALS.find(c => c.id === x.chem));
+  if ([...$('#hazard').options].some(o => o.value === x.hazard)) { $('#hazard').value = x.hazard; refreshPresets(); }
+  updateStability(); updateHud(); updateSummaries();
+  toast(S.site ? 'Example loaded — press Run.' : 'Example loaded — set the location, then press Run.');
+  $$('.card').forEach(c => c.classList.remove('open'));
+  if (!S.site) $('[data-step="1"]').classList.add('open');
+}
+
+// ───────────────────────── reference drawer ─────────────────────────
+function renderReference() {
+  const c = S.chem;
+  let h = '';
+  if (c) {
+    const g = ERG_GUIDES[parseInt(c.erg, 10)];
+    h += `<h3>${esc(c.name)}</h3>
+      <table class="tbl"><tr><th>UN/NA</th><td class="mono">${esc(c.un || '—')}${c.unAlt ? ' · ' + esc(c.unAlt) : ''}</td></tr>
+      <tr><th>CAS</th><td class="mono">${esc(c.cas || '—')}</td></tr>
+      <tr><th>ERG guide</th><td>${c.erg ? `<b>${esc(c.erg)}</b> ${esc(g || '')}${/P$/.test(c.erg) ? ' — “P”: may polymerise violently when heated or contaminated' : ''}` : '—'}</td></tr>
+      <tr><th>DOT (49 CFR)</th><td>${c.dot?.cls ? `Class ${esc(c.dot.cls)}${c.dot.sub ? ` (${esc(c.dot.sub)})` : ''}${c.dot.pg ? ` · PG ${c.dot.pg}` : ''}${c.dot.note ? `<br><span class="hint">${esc(c.dot.note)}</span>` : ''}` : '—'}</td></tr>
+      <tr><th>IMDG</th><td>${c.imdg?.cls ? `Class ${esc(c.imdg.cls)}${c.imdg.sub ? ` (${esc(c.imdg.sub)})` : ''}${c.imdg.pg ? ` · PG ${c.imdg.pg}` : ''} · EmS ${esc(c.imdg.ems || 'see DGL')} · Marine pollutant: ${c.imdg.mp === true ? 'yes' : c.imdg.mp === false ? 'no' : 'check DGL'}` : '—'}</td></tr>
+      <tr><th>TIH / PIH</th><td>${c.tih ? 'Yes — ERG Table 1 distances apply' : 'No'}</td></tr>
+      <tr><th>AEGL 60 min</th><td class="mono">${aeglText(c)} ppm</td></tr>
+      <tr><th>IDLH</th><td class="mono">${c.idlh ?? '—'} ${c.idlh ? 'ppm' : ''}</td></tr>
+      <tr><th>RMP endpoint</th><td class="mono">${c.rmp ? c.rmp + ' mg/L' : '—'}</td></tr></table>
+      ${c.verify ? '<div class="note">One or more values for this material carry lower confidence or depend on an idealisation — confirm against the primary source before relying on them.</div>' : ''}
+      <div class="reflist">${chemicalLinks(c).map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(t)} ↗</a>`).join('')}${c.pubchem ? `<a href="${c.pubchem}" target="_blank" rel="noopener">PubChem record ↗</a>` : ''}</div>
+      <h3>Unit converter</h3>
+      <div class="row three"><label>ppm<input id="cvPpm" type="number" value="1"></label><label>mg/m³<input id="cvMg" type="number"></label><label>at °C<input id="cvT" type="number" value="25"></label></div>`;
+  } else h += '<p class="hint">Select a chemical to see its identifiers, classifications and datasheet links.</p>';
+  h += `<h3>ERG guide index</h3><input id="ergFilter" placeholder="Filter guides…" style="width:100%;margin-bottom:6px;background:rgba(5,9,14,.6);border:1px solid var(--line);border-radius:8px;padding:7px 9px">
+    <table class="tbl" id="ergTable">${Object.entries(ERG_GUIDES).map(([k, v]) => `<tr><td class="mono">${k}</td><td>${esc(v)}</td></tr>`).join('')}</table>
+    <h3>Hazard classes (UN / DOT / IMDG)</h3><table class="tbl">${HAZARD_CLASSES.map(([k, n, d]) => `<tr><td class="mono">${k}</td><td><b>${esc(n)}</b>${d ? `<br><span class="hint">${esc(d)}</span>` : ''}</td></tr>`).join('')}</table>
+    <h3>IMDG segregation terms (Ch. 7.2)</h3><table class="tbl">${IMDG_SEGREGATION_TERMS.map(([k, d]) => `<tr><td><b>${esc(k)}</b><br><span class="hint">${esc(d)}</span></td></tr>`).join('')}</table>
+    <p class="hint">Apply the segregation table (IMDG 7.2.4) and the Dangerous Goods List column 16b provisions for the specific UN numbers; for US-flag/US-port carriage also see 49 CFR 176.83.</p>
+    <h3>EmS fire schedules</h3><table class="tbl">${Object.entries(EMS_FIRE).map(([k, v]) => `<tr><td class="mono">${k}</td><td>${esc(v)}</td></tr>`).join('')}</table>
+    <p class="hint">Spillage schedules S-A … S-Z are matched to the substance in the DGL; read the full schedule text in the EmS Guide.</p>
+    ${REG_LIBRARY.map(g => `<h3>${esc(g.group)}</h3><div class="reflist">${g.items.map(([t, u, d]) => `<a href="${u}" target="_blank" rel="noopener">${esc(t)} ↗${d ? `<small>${esc(d)}</small>` : ''}</a>`).join('')}</div>`).join('')}`;
+  $('#refBody').innerHTML = h;
+  $('#ergFilter').oninput = (e) => { const q = e.target.value.toLowerCase(); $$('#ergTable tr').forEach(tr => tr.classList.toggle('hidden', !tr.textContent.toLowerCase().includes(q))); };
+  if (c) {
+    const conv = (from) => {
+      const tK = (+$('#cvT').value || 25) + 273.15;
+      const k = c.mw / (22.414 * tK / 273.15);
+      if (from === 'ppm') $('#cvMg').value = +((+$('#cvPpm').value) * k).toPrecision(5);
+      else $('#cvPpm').value = +((+$('#cvMg').value) / k).toPrecision(5);
+    };
+    $('#cvPpm').oninput = () => conv('ppm'); $('#cvMg').oninput = () => conv('mg'); $('#cvT').oninput = () => conv('ppm'); conv('ppm');
+  }
+}
+
+// ───────────────────────── HUD & summaries ─────────────────────────
+function updateHud() {
+  const d = +$('#windDir').value || 0;
+  $('#hudArrow').setAttribute('transform', `rotate(${(d + 180) % 360})`);
+  $('#windCompass').textContent = compass(d);
+  const u = getQ('q_u10');
+  $('#hudWindVal').innerHTML = u != null ? `${fmtSpeed(u, S.units)}<br><span style="color:#8b9bb0">from ${compass(d)}</span>` : '—';
+}
+function markDone(n) { $(`.card[data-step="${n}"]`)?.classList.add('done'); }
+function updateSummaries() {
+  $('#sumSite').textContent = S.site ? (S.site.label?.split(',').slice(0, 2).join(',') || `${S.site.lat.toFixed(3)}, ${S.site.lon.toFixed(3)}`) : '';
+  const u = getQ('q_u10');
+  $('#sumWx').textContent = u != null ? `${fmtSpeed(u, S.units)} ${compass(+$('#windDir').value)} · ${currentClass().cls}` : '';
+  $('#sumChem').textContent = S.chem ? S.chem.name : '';
+  const sp = { direct: 'Direct', puddle: 'Puddle', tank: 'Tank', explosive: 'Explosive' }[S.srcType];
+  $('#sumSrc').textContent = sp;
+  $('#sumHaz').textContent = S.levels.length ? `${$('#hazard').selectedOptions[0]?.textContent || ''}` : '';
+}
+
+// ───────────────────────── boot ─────────────────────────
+updateHud();
+const last = lsGet(LAST, null);
+if (last) { try { restore(last); } catch (e) { console.warn('restore failed', e); } }
+if (!S.chem) selectChem(CHEMICALS[0]);
+if (!last) { $$('.card').forEach(c => c.classList.toggle('open', c.dataset.step === '1')); }
+window.PlumeScope = { S, run, mv }; // for debugging from the console

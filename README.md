@@ -1,0 +1,105 @@
+# PlumeScope
+
+A browser-based hazardous-materials release modeller and response reference — built as a modern successor to the workflow of NOAA/EPA ALOHA, with live weather, terrain, buildings, and maritime/DOT references.
+
+![threat zones](docs/screenshot.png)
+
+## Run it
+
+No build step. Any static web server works.
+
+```bash
+node server.js          # then open http://localhost:8080
+```
+
+or `python3 -m http.server 8080`. To host it, copy the folder (minus `node_modules/`) to GitHub Pages, Netlify, an S3 bucket, or an intranet server. Everything runs in the browser; there is no backend.
+
+Run the physics test suite with `node test/model.test.mjs`.
+
+## What it does
+
+**Site & time** — search an address or place, paste coordinates (decimal or DMS), use your device location, or drop/drag a pin. Model “now”, or any past date and time for incident reconstruction.
+
+**Atmosphere** — one click pulls the hourly weather for the site and time:
+- *Open-Meteo* best-match NWP forecast (live and next 48 h), the forecast archive (last ~3 months) or ERA5 reanalysis (older dates) — wind, temperature, humidity, cloud, boundary-layer height;
+- *NWS* nearest ASOS/AWOS station observation (US; ~7 days of history).
+
+Stability class is computed (Pasquill–Turner) from wind, solar altitude and cloud, with manual override. A **forecast timeline** re-runs the model hour by hour and can be animated, so you can see how the threat zone swings with the wind.
+
+**Chemical** — a curated starter library (TIH gases, LPG/LNG, common solvents and fuels, AN), PubChem lookup for anything else, or a custom definition. Each card shows DOT and IMDG class, EmS, ERG guide, TIH flag, AEGLs, IDLH, RMP endpoint and conversion factors.
+
+**Source** — direct release (continuous or instantaneous), evaporating puddle (boiling or non-boiling, ground type, water), tank (horizontal/vertical/sphere; liquid, liquefied gas or gas; hole size and height, dike area), or a mass explosion (TNT equivalence).
+
+**Hazards** — toxic cloud, flammable area (flash fire), vapour-cloud explosion, pool fire, jet fire, BLEVE fireball, mass explosion. Levels of concern: AEGL, RMP endpoint, IDLH or custom; % LEL; kW/m²; psi.
+
+**Results** — glowing concentration field draped on the map; threat-zone contours with distance and area; wind-direction uncertainty envelope; animated release particles; 3-D terrain and terraced plume volume; source strength; burn-lethality probit distances; blast overpressure. **Threat at point** gives outdoor and indoor concentration-time curves, arrival time and dose at any location you click. A hover readout shows concentration or heat flux under the cursor.
+
+**Reference library** — per-chemical deep links (CAMEO, NIOSH NPG, PubChem, AEGL, ERG, eCFR, ECHA), ERG guide index, hazard classes, IMDG segregation terms and EmS fire schedules, and links into 49 CFR 171–177, IMDG/EmS/MFAG, IBC/IGC/IMSBC, 46 CFR, RMP, PSM, HAZWOPER, NFPA 921 and CSB.
+
+**ERG overlay** — draw the initial-isolation circle and downwind protective-action square from Table 1/3 values.
+
+**Exports** — printable report (PDF via the browser), PNG map, GeoJSON, KML (Google Earth) and scenario JSON. Scenarios can be saved in the browser and reloaded.
+
+## Where it goes beyond ALOHA
+
+| | ALOHA 5.4 | PlumeScope |
+|---|---|---|
+| Ground roughness | one of three categories | spatial z₀ field from OSM buildings (plan-area fraction & height), land cover and water, averaged along the actual plume path |
+| Terrain | flat | DEM-based terrain-following/horizontal plume blend; dense clouds blocked by rising ground |
+| Plume path | straight line | optional terrain steering of dense and stable light-wind clouds (heuristic) |
+| Weather | manual or a SAM station | NWP forecast, ERA5 reanalysis for past incidents, NWS stations, hourly timeline |
+| Uncertainty | confidence lines | stability-dependent envelope + forecast-hour animation |
+| Mapping | MARPLOT export | integrated 2-D/3-D map, satellite, GeoJSON/KML |
+| Fire | thermal zones | adds Eisenberg burn-lethality distances |
+| Maritime refs | — | IMDG class/EmS, segregation terms, IMO codes |
+
+ALOHA's DEGADIS heavy-gas model is replaced by the Britter–McQuaid Workbook correlations — simpler, widely used for screening, and transparent. See **Methods** in the app for every equation, assumption and reference.
+
+## Important caveats
+
+- This is a screening tool. Its implementation has **not** been independently validated against field-trial datasets. For regulatory submissions or expert-witness work, corroborate with a validated model and document the comparison.
+- The chemical library was compiled from standard references and is flagged where confidence is lower. **Verify every value used in a report against the primary source** (EPA AEGL tables, NIOSH NPG, 49 CFR 172.101, the IMDG Dangerous Goods List). NIOSH deep links are best-effort.
+- Terrain steering is a heuristic, not a wind-field model.
+
+## Data sources & terms of use
+
+| Service | Use here | Terms to note |
+|---|---|---|
+| [Open-Meteo](https://open-meteo.com) | weather, ERA5 | Free API is for **non-commercial** use. For use within a commercial consultancy, buy an API plan and add the key to `js/weather.js`. |
+| [api.weather.gov](https://www.weather.gov/documentation/services-web-api) | NWS observations | Public; no key. |
+| [Nominatim](https://nominatim.org) | geocoding | Usage policy: ≤ 1 request/s, no bulk use. For heavy use, self-host or use a commercial geocoder. |
+| [OpenFreeMap](https://openfreemap.org) | basemap, buildings, land cover | Free; attribution to OpenMapTiles & OpenStreetMap (ODbL). |
+| [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) | DEM | Open data; attribution per the dataset. |
+| Esri World Imagery | satellite basemap | Esri terms; attribution shown. |
+| [PubChem](https://pubchem.ncbi.nlm.nih.gov) | chemical lookup | Public; ≤ 5 requests/s. |
+
+## Project layout
+
+```
+index.html            UI shell
+css/app.css           styles
+js/main.js            app controller
+js/mapview.js         basemap styles, terrain, result layers
+js/particles.js       animated release particles
+js/weather.js         Open-Meteo, NWS, geocoding
+js/terrain.js         DEM sampler (Terrarium tiles)
+js/roughness.js       z₀ field from vector tiles
+js/model/             source, dispersion, fire, explosion, contour, engine
+js/chem/              chemical library, PubChem
+js/refs.js            ERG / IMDG / CFR reference data
+js/methods.js         methods & references text
+js/export.js          report, PNG, GeoJSON, KML
+vendor/               MapLibre GL JS 5, vector-tile, pbf (bundled, no CDN needed)
+test/model.test.mjs   physics checks
+```
+
+## Roadmap ideas
+
+- Full 49 CFR 172.101 Hazardous Materials Table and ERG 2024 Table 1/2/3 import (UN lookup → isolation & PAD auto-drawn)
+- IMDG segregation-table checker for two UN numbers; stowage category lookup
+- Shipboard scenarios: release into a hold or tank with ventilation, release from a vessel at a berth, evaporation and spreading on water
+- Time-varying source (multi-step rates) and gas-pipeline rupture source
+- Baker–Strehlow–Tang / TNO Multi-Energy blast with congestion classes
+- Diagnostic wind field (e.g. WindNinja-style mass-consistent adjustment) for complex terrain and multiple met stations
+- Ensemble runs over forecast members for probabilistic footprints
+- Offline mode (cached tiles and data) for field use
