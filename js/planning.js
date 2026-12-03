@@ -9,16 +9,13 @@ import { currentUser, setCurrentUser, directory, positionOf, sendMessage, toReci
 import { periodsOf, currentPeriodOf, planNext } from './periods.js';
 import { STEPS, STEP, ensureSchedule, currentStep, dueOf, holderOf, toICS } from './planningp.js';
 import { buildContext, formStatus, PRINT_CSS, FORMS } from './icsforms.js';
+import { hm, day, when, localInput, zoneAbbr } from './when.js';
 
 mountShell({ module: 'planning' });
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const S = { inc: null, pid: null, sel: null };
 const pad2 = (n) => String(n).padStart(2, '0');
-const hm = (ms) => { const d = new Date(ms); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
-const day = (ms) => new Date(ms).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-const when = (ms) => `${new Date(ms).toDateString() === new Date().toDateString() ? '' : `${day(ms)} `}${hm(ms)}`;
-const localInput = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
 function toast(msg, err) { const t = $('#toast'); t.innerHTML = msg; t.classList.toggle('err', !!err); t.classList.remove('hidden'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), 4500); }
 const me = () => currentUser();
 
@@ -170,7 +167,7 @@ function notify() {
   const t = Date.parse(m.at), org = orgFor(s);
   const text = `${s.title}${s.kind === 'meeting' ? ` at ${when(t)}, ${place(m)}` : ''}${s.kind === 'meeting' ? `, ${m.dur || s.dur} minutes` : ''}. Chair: ${s.chair}${holderOf(org, s.chair) ? ` (${holderOf(org, s.chair)})` : ''}.\n\nAgenda:\n${s.agenda.map(([a, pos], k) => `${k + 1}. ${a}${pos ? ` (${holderOf(org, pos) || pos})` : ''}`).join('\n')}\n\n${s.out ? `Produces: ${s.out}. ` : ''}This cycle plans OP ${per().n + 1}.`;
   try {
-    sendMessage({ recipients, subject: `${s.title}, ${hm(t)}`, text, incidentId: i.id });
+    sendMessage({ recipients, subject: `${s.title}, ${hm(t)} ${zoneAbbr(t)}`, text, incidentId: i.id });
     store.put('meetings', { id: m.id, notifiedAt: new Date().toISOString() });
     toast(`Sent to ${s.everyone ? 'everyone' : 'the attendees'} through Messages. It is filed as an ICS 213.`);
   } catch (err) { toast(esc(err.message), true); }
@@ -192,7 +189,7 @@ function printAgendas(steps) {
     return `<section class="page">${i.exercise ? '<div class="exb">EXERCISE · EXERCISE · EXERCISE</div>' : ''}
       <table class="ics"><tr><th class="title" colspan="3">${esc(s.title.toUpperCase())}${s.alias ? ` (${esc(s.alias)})` : ''}</th></tr>
       <tr><td class="b">Incident: <b>${esc(i.name)}</b></td><td class="b">During OP ${p.n}; plans OP ${p.n + 1}</td>
-      <td class="b">${s.kind === 'meeting' ? `${day(Date.parse(m.at))} ${hm(Date.parse(m.at))}, ${m.dur || s.dur} min<br>${esc(place(m))}` : s.kind === 'work' && dueOf(id, times) ? `Due ${day(dueOf(id, times))} ${hm(dueOf(id, times))}` : ''}</td></tr>
+      <td class="b">${s.kind === 'meeting' ? `${day(Date.parse(m.at))} ${hm(Date.parse(m.at))} ${zoneAbbr(Date.parse(m.at))}, ${m.dur || s.dur} min<br>${esc(place(m))}` : s.kind === 'work' && dueOf(id, times) ? `Due ${day(dueOf(id, times))} ${hm(dueOf(id, times))}` : ''}</td></tr>
       ${s.chair ? `<tr><td class="b" colspan="3">Chair: ${esc(s.chair)} ${esc(holderOf(org, s.chair))}${s.chair !== 'Planning Section Chief' && s.kind === 'meeting' ? ` &nbsp; Facilitator: Planning Section Chief ${esc(holderOf(org, 'Planning Section Chief'))}` : ''}</td></tr>` : ''}</table>
       ${s.attend ? `<table class="ics small"><tr><th>Attending</th><th>Name</th><th style="width:12%">Present</th></tr>${[...new Set(s.attend)].map(pos => `<tr><td>${esc(pos)}</td><td>${esc(holderOf(org, pos))}</td><td>☐</td></tr>`).join('')}</table>` : ''}
       <table class="ics"><tr><th style="width:5%">#</th><th>${s.kind === 'meeting' ? 'Agenda item' : 'Task'}</th><th style="width:26%">Presents</th><th style="width:7%">Done</th></tr>

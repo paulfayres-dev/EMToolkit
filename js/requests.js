@@ -11,6 +11,7 @@
 // the state.
 import * as store from './store.js';
 import { ORIGINS } from './eoc.js';
+import { md, hm, zoneAbbr } from './when.js';
 
 export const PRIORITY = { urgent: 'Urgent', routine: 'Routine', low: 'Low' };
 export const RR_STATUS = {
@@ -75,7 +76,7 @@ export function saveRequest(fields, { by, position } = {}) {
   logIt(r, `Resource request ${rrNo(r)} (${PRIORITY[r.priority] || r.priority}): ${describe(r)}${r.deliverTo ? `, to ${r.deliverTo}` : ''}${r.neededBy ? `, needed by ${hhmm(r.neededBy)}` : ''}.`, by, position);
   return r;
 }
-const hhmm = (iso) => { const d = new Date(iso); return `${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const hhmm = (iso) => `${md(iso)} ${hm(iso)} ${zoneAbbr(iso)}`;
 
 export function approve(id, { by, position, note } = {}) {
   const r = store.get('requests', id); if (!r) return null;

@@ -6,6 +6,7 @@ import { mountShell } from './shell.js';
 import { currentUser, setCurrentUser, threadsFor, markRead, sendMessage, directory, isFrom, periodsOf, groupsFor, seatsFor, toRecipient, membersOf, recipientLabel } from './messaging.js';
 import { buildContext, packet } from './icsforms.js';
 import { agency } from './agency.js';
+import { full } from './when.js';
 
 mountShell({ module: 'messages' });
 const $ = (s, r = document) => r.querySelector(s);
@@ -13,7 +14,6 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const S = { box: 'inbox', open: null, compose: false, inc: 'any', chips: [], cInc: '', cPer: '' };
 const pad2 = (n) => String(n).padStart(2, '0');
 const when = (iso) => { const d = new Date(iso), now = new Date(); return d.toDateString() === now.toDateString() ? `${pad2(d.getHours())}:${pad2(d.getMinutes())}` : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
-const full = (iso) => { const d = new Date(iso); return `${d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
 function colorFor(name) { let h = 0; for (const c of name || '?') h = (h * 31 + c.charCodeAt(0)) % 360; return `hsl(${h} 70% 62%)`; }
 const initials = (n) => (n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || '?';
 function toast(msg, err) { const t = $('#toast'); t.innerHTML = msg; t.classList.toggle('err', !!err); t.classList.remove('hidden'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), 4000); }

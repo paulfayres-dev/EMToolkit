@@ -8,14 +8,13 @@ import { RESOURCE_TYPES, CHECKIN_PLACES, datalist, used, knownAgencies } from '.
 import { phoneInput, readPhone } from './phone.js';
 import { buildContext, packet } from './icsforms.js';
 import * as RQ from './requests.js';
+import { when, localInput } from './when.js';
 
 mountShell({ module: 'resources', incident: true });
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const S = { inc: null, show: 'open', modal: null };
 const pad2 = (n) => String(n).padStart(2, '0');
-const localInput = (ms) => { if (!ms) return ''; const d = new Date(ms); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
-const when = (iso) => { if (!iso) return ''; const d = new Date(iso), now = new Date(); return `${d.toDateString() === now.toDateString() ? '' : `${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} `}${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
 const isoOf = (v) => { const t = Date.parse(v); return isFinite(t) ? new Date(t).toISOString() : ''; };
 function toast(msg, err) { const t = $('#toast'); t.innerHTML = msg; t.classList.toggle('err', !!err); t.classList.remove('hidden'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), 4500); }
 const me = () => currentUser();

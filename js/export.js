@@ -3,6 +3,7 @@ import { fmtDistance, fmtArea, fmtMass, fmtRate, fmtDuration, fmtSpeed, fmtTemp,
 import { circle, compass } from './geo.js';
 import { HAZARDS } from './model/engine.js';
 import { ERG_GUIDES } from './refs.js';
+import { tzAbbrev, deviceTimeZone } from './tz.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -81,7 +82,7 @@ export async function exportReport({ result: r, frame, map, name, units: U, prob
     @media print{body{margin:12mm}}
   </style></head><body>
   <h1>${esc(name)}</h1>
-  <div class="sub">${esc(c.name)} — ${esc(HAZARDS[r.hazard] || 'Explosion')} · generated ${new Date().toLocaleString()} · PlumeScope screening model</div>
+  <div class="sub">${esc(c.name)} — ${esc(HAZARDS[r.hazard] || 'Explosion')} · generated ${new Date().toLocaleString([], { dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23' })} ${tzAbbrev(deviceTimeZone(), new Date())} · PlumeScope screening model</div>
   <img src="${img}" alt="Threat zone map">
   <h2>Threat zones</h2>
   <table class="zt"><tr><th>Zone</th><th>Level</th><th>${r.kind === 'plume' ? 'Downwind distance' : 'Radius'}</th>${r.kind === 'plume' ? '<th>Footprint area</th>' : ''}</tr>
@@ -92,7 +93,7 @@ export async function exportReport({ result: r, frame, map, name, units: U, prob
   <h2>Location &amp; time</h2><table>
   ${row('Release point', `${frame.lat0.toFixed(5)}, ${frame.lon0.toFixed(5)}${r.input.site.label ? '<br>' + esc(r.input.site.label) : ''}`)}
   ${r.input.site.elev != null ? row('Ground elevation', `${Math.round(r.input.site.elev)} m`) : ''}
-  ${row('Time basis', timeHTML || esc(new Date(r.input.time).toLocaleString()))}</table>
+  ${row('Time basis', timeHTML || esc(`${new Date(r.input.time).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23' })} ${tzAbbrev(deviceTimeZone(), new Date(r.input.time))}`))}</table>
   ${facHTML || ''}
   ${ergHTML || ''}
   <h2>Atmosphere</h2><table>

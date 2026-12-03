@@ -16,6 +16,8 @@ import { TX_COUNTIES, US_STATES, RESOURCE_TYPES, CHECKIN_PLACES, datalist, used,
 // An old free-text contact that is really a phone number moves into the phone field.
 const looksPhone = (s) => /^[\d\s().+-]{7,}$/.test((s || '').trim());
 import { FORMS, POSITIONS, buildContext, formStatus, packet, activityPeople, autoSituation, atOf, KINDS, ACT_MODES } from './icsforms.js';
+import { richHTML } from './richtext.js';
+import { hm, day, localInput, zoneAbbr, full as fullT, when as whenT } from './when.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -28,10 +30,8 @@ function toast(msg, err = false) {
   clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), 4000);
 }
 const pad2 = (n) => String(n).padStart(2, '0');
-const localInput = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
-const hm = (ms) => { const d = new Date(ms); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
-const dayLabel = (ms) => new Date(ms).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-const fmtRange = (a, b) => `${dayLabel(a)} ${hm(a)} – ${new Date(a).toDateString() === new Date(b).toDateString() ? '' : `${dayLabel(b)} `}${hm(b)}`;
+const dayLabel = day;
+const fmtRange = (a, b) => `${dayLabel(a)} ${hm(a)} – ${new Date(a).toDateString() === new Date(b).toDateString() ? '' : `${dayLabel(b)} `}${hm(b)} ${zoneAbbr(b)}`;
 const same = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase() && !!(a || '').trim();
 function colorFor(name) { let h = 0; for (const c of name || '?') h = (h * 31 + c.charCodeAt(0)) % 360; return `hsl(${h} 70% 62%)`; }
 const initials = (n) => (n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || '?';
@@ -58,7 +58,7 @@ function copyOrg(fromPid, toPid) { copyOrgP(S.incId, fromPid, toPid, S.inc?.exer
 function planNextPeriod() {
   const p = planNext(S.incId); if (!p) return;
   S.orgPid = p.id; S.planPid = p.id;
-  toast(`Operational Period ${p.n} planned, starting ${dayLabel(pStart(p))} ${hm(pStart(p))}. The organization was copied from OP ${p.n - 1}: change who is coming on.`);
+  toast(`Operational Period ${p.n} planned, starting ${fullT(pStart(p))}. The organization was copied from OP ${p.n - 1}: change who is coming on.`);
   renderAll();
 }
 function startNextPeriod() {
@@ -236,7 +236,7 @@ function renderFeed(scroll) {
     f.innerHTML = SECS.filter(([k]) => !v.hide.includes(k)).map(([k, l, c]) => {
       const list = items.filter(i => i.sec === k);
       let html = '', lastDay = '';
-      for (const i of list) { const d = new Date(i.t).toDateString(); if (d !== lastDay) { lastDay = d; html += `<div class="dayhead">${dayLabel(i.t)}</div>`; } html += itemHTML(i); }
+      for (const i of list) { const d = new Date(i.t).toDateString(); if (d !== lastDay) { lastDay = d; html += `<div class="dayhead">${dayLabel(i.t)} <small>${zoneAbbr(i.t)}</small></div>`; } html += itemHTML(i); }
       return `<section class="scol" data-sec="${k}" style="--sc:${c}"><h4>${esc(l)}<span>${list.length}</span><button data-hidesec="${k}" title="Hide this column">✕</button></h4><div class="scb">${html || '<div class="empty">Nothing yet</div>'}</div></section>`;
     }).join('') || '<div class="emptyhint">Every section is hidden. Pick one above, or Show all.</div>';
     for (const c of $$('.scol', f)) { const b = c.querySelector('.scb'); b.scrollTop = keepTop.has(c.dataset.sec) && !scroll ? keepTop.get(c.dataset.sec) : b.scrollHeight; }
@@ -251,7 +251,7 @@ function renderFeed(scroll) {
     const p = periodAt(i.t);
     if (p?.id !== lastP) { lastP = p?.id; html += `<div class="phead">${p ? `Operational Period ${p.n} · ${fmtRange(pStart(p), pEnd(p))}` : 'Outside any Operational Period'}</div>`; lastDay = ''; }
     const day = new Date(i.t).toDateString();
-    if (day !== lastDay) { lastDay = day; html += `<div class="dayhead">${dayLabel(i.t)}</div>`; }
+    if (day !== lastDay) { lastDay = day; html += `<div class="dayhead">${dayLabel(i.t)} <small>${zoneAbbr(i.t)}</small></div>`; }
     html += itemHTML(i);
   }
   f.innerHTML = html;
@@ -267,7 +267,7 @@ function entryHTML(x) {
     <div class="av" style="background:${colorFor(x.from)}">${initials(x.from)}</div>
     <div class="eh"><b>${esc(x.from || 'Unknown')}</b>${x.fromPosition ? `<span class="pos">${esc(x.fromPosition)}</span>` : ''}${k === 'radio' && x.fromCall ? `<span class="pos">${esc(x.fromCall)}</span>` : ''}${to}
       <span class="tm">${hm(atOf(x))}</span>${k !== 'update' ? `<span class="kb ${k}">${k === 'activity' ? ACT_MODES[x.mode] || 'Activity' : KINDS[k]?.label || k}</span>` : ''}${k === 'activity' && x.with ? `<span class="pos">with ${esc(x.with)}</span>` : ''}${x.key ? '<span class="star" title="Key event">★</span>' : ''}${meta ? `<span class="pos">${meta}</span>` : ''}${edited}</div>
-    <div class="eb">${esc(x.text)}${x.struck ? `  [struck${x.strikeReason ? `: ${esc(x.strikeReason)}` : ''}]` : ''}</div>
+    <div class="eb">${x.html ? `<div class="rich">${richHTML(x)}</div>` : esc(x.text)}${x.struck ? `  [struck${x.strikeReason ? `: ${esc(x.strikeReason)}` : ''}]` : ''}</div>
     ${x.reply && !replies.length ? `<div class="reply"><b>${esc(x.replyBy || '')}</b> replied: ${esc(x.reply)}</div>` : ''}
     <div class="acts">${comm ? '<button data-a="reply">Reply</button>' : ''}<button data-a="key">${x.key ? '☆ Unmark' : '★ Key'}</button><button data-a="edit">Edit</button><button data-a="strike">${x.struck ? 'Unstrike' : 'Strike'}</button></div>
   </div>`;
@@ -290,7 +290,7 @@ function setKind(k) {
 }
 function renderComposerHint() {
   const who = me(), rec = meRecord();
-  const tAt = $('#cAt').value ? `at ${$('#cAt').value.replace('T', ' ')} (late entry)` : 'at the current time';
+  const tAt = $('#cAt').value ? `at ${$('#cAt').value.replace('T', ' ')} ${zoneAbbr(Date.parse($('#cAt').value))} (late entry)` : 'at the current time';
   $('#cHint').innerHTML = S.replyTo ? `Replying to message #${esc(S.replyTo.msgNo || '')} from ${esc(S.replyTo.from)} · <a href="#" id="cancelReply">cancel</a>`
     : S.editId ? 'Editing an entry. The log will show it was edited. <a href="#" id="cancelEdit">Cancel</a>'
       : who ? `Posting as <b>${esc(who)}</b>${rec?.position ? `, ${esc(rec.position)}` : ''} ${tAt}.` : 'Type your name in "You are" so entries go on your ICS 214 activity log.';
@@ -406,7 +406,7 @@ function renderPeople() {
       <div class="pb">${p.checkOut ? '' : `${p.kind !== 'resource' && !same(p.name, me()) ? `<button class="small" data-pme="${p.id}">That's me</button>` : ''}<button class="small" data-pout="${p.id}">Check out</button>`}<button class="small" data-pedit="${p.id}">Edit</button></div>
       <div class="pm">${esc([p.position || p.assignment, p.agency, p.origin && p.origin !== 'local' ? ORIGINS[p.origin]?.replace(/ \(.*\)$/, '') : '', p.callSign, fmtPhone(p.phone), p.contact, p.kind === 'resource' && p.leader ? `leader ${p.leader}` : '', p.personnel ? `${p.personnel} people` : ''].filter(Boolean).join(' · '))}</div>
       ${!p.checkOut ? (() => { const a = activeFor(p.id); return `<div class="pm">${a ? `<span class="busy">On A${a.n} · ${ST[a.status].label.toLowerCase()}</span>: ${esc(a.work.slice(0, 60))}` : '<span class="free">Available</span>'}</div>`; })() : ''}
-      <div class="pm">In ${hm(Date.parse(p.checkIn))} ${p.checkInLocation ? `at ${esc(p.checkInLocation)}` : ''}${p.checkOut ? ` · out ${hm(Date.parse(p.checkOut))}` : ''}</div></div>`).join('') : '<p class="muted">Nobody checked in yet.</p>'}
+      <div class="pm">In ${whenT(p.checkIn)} ${p.checkInLocation ? `at ${esc(p.checkInLocation)}` : ''}${p.checkOut ? ` · out ${whenT(p.checkOut)}` : ''}</div></div>`).join('') : '<p class="muted">Nobody checked in yet.</p>'}
   </div>`;
   $('#meList').innerHTML = ppl.map(p => `<option value="${esc(p.name)}">${esc(p.position || p.type || '')}</option>`).join('');
 }
@@ -776,7 +776,7 @@ function wire() {
   $('#opQuick').addEventListener('click', (e) => { const b = e.target.closest('[data-at]'); if (b) { const t = nextClock(+b.dataset.at); if (t) $('#op_change').value = localInput(t); } });
   $('#op_lineup').addEventListener('click', () => {
     const t = Date.parse($('#op_change').value), cur = currentPeriod();
-    try { lineUp(S.incId, cur.id, t, +$('#op_hours').value); toast(`Operational Period ${cur.n} now ends ${dayLabel(t)} ${hm(t)}; each period after runs ${+$('#op_hours').value || 12} hours.`); }
+    try { lineUp(S.incId, cur.id, t, +$('#op_hours').value); toast(`Operational Period ${cur.n} now ends ${fullT(t)}; each period after runs ${+$('#op_hours').value || 12} hours.`); }
     catch (err) { toast(esc(err.message), true); }
     openOpModal(); renderAll();
   });

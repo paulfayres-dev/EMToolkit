@@ -4,6 +4,11 @@ import * as store from './store.js';
 import { esc } from './store.js';
 import { currentUser, setCurrentUser, unreadCount, directory } from './messaging.js';
 import { ACT_MODES } from './icsforms.js';
+import './dtpick.js';
+import { createEditor } from './richtext.js';
+import { chipInput, splitNames } from './chips.js';
+import { zoneAbbr, utcOffset, zoneNote, zone } from './when.js';
+import { localInput } from './when.js';
 
 export const APP_NAME = 'EM Toolkit';
 export const MODULES = [
@@ -50,7 +55,7 @@ export function mountShell({ module, header = document.querySelector('header'), 
 
   const tools = document.createElement('div');
   tools.className = 'shtools';
-  tools.innerHTML = `<button class="shlog" title="Log an activity: a call, email, meeting or anything you did. Works any time, with or without an incident."><span class="shi">✎</span><span class="shl">Log activity</span></button>
+  tools.innerHTML = `<span class="shtz" title="">${zoneAbbr()}</span><button class="shlog" title="Log an activity: a call, email, meeting or anything you did. Works any time, with or without an incident."><span class="shi">✎</span><span class="shl">Log activity</span></button>
     <a class="shmsg${module === 'messages' ? ' on' : ''}" href="messages.html" title="Messages"><span class="shi">✉</span><b class="shbadge hidden"></b></a>`;
   const av = document.createElement('div');
   av.className = 'shav';
@@ -58,6 +63,8 @@ export function mountShell({ module, header = document.querySelector('header'), 
   (after ? header.querySelector(after) : null)?.after(av) ?? header.append(av);
   av.before(tools);
   const badge = () => { const n = unreadCount(), b = tools.querySelector('.shbadge'); b.textContent = n > 99 ? '99+' : n; b.classList.toggle('hidden', !n); tools.querySelector('.shmsg').title = n ? `Messages: ${n} unread` : 'Messages'; };
+  const tz = tools.querySelector('.shtz'), tzTick = () => { tz.textContent = zoneAbbr(); tz.title = `${zoneNote()} Zone: ${zone()}.`; tz.setAttribute('aria-label', `Times in ${zoneAbbr()}, ${utcOffset()}`); };
+  tzTick(); setInterval(tzTick, 60000);
   renderAvatar(av); badge();
   store.on('settings', () => { renderAvatar(av); badge(); });
   store.on('messages', badge); store.on('roster', badge);
@@ -95,7 +102,6 @@ function renderAvatar(av) {
 
 // ── Log activity: one button in the header, any page, any phase ────────────
 const pad2 = (n) => String(n).padStart(2, '0');
-const localInput = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
 let actState = {};
 
 function pageIncident(module) {
@@ -119,7 +125,7 @@ export function openActivity({ module, edit, incidentId } = {}) {
       if (e.target.id === 'sa_save') saveActivity();
     });
     m.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeActivity();
+      if (e.key === 'Escape' && !e.target.closest('.dtp-pop')) closeActivity();
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) saveActivity();
     });
   }
@@ -133,8 +139,8 @@ export function openActivity({ module, edit, incidentId } = {}) {
     <h3 id="shActT">${x ? 'Edit activity' : 'Log an activity'}</h3>
     <p class="muted shacth">Calls, emails, meetings, site visits: anything you did. It goes on your ICS 214 activity log${cur ? ' for the incident' : ''}, and on the incident log when one is chosen.</p>
     <div class="shmodes">${Object.entries(ACT_MODES).map(([k, v]) => `<button type="button" data-mode="${k}" class="${k === actState.mode ? 'on' : ''}">${v}</button>`).join('')}</div>
-    <label>What happened<textarea id="sa_text" rows="3" placeholder="e.g. Called TxDOT about the FM 148 closure; crew on site by 1500.">${esc(x?.text || '')}</textarea></label>
-    <div class="row two"><label>With (person or organization)<input id="sa_with" value="${esc(x?.with || '')}" list="saDir" placeholder="optional"></label>
+    <div class="shfld"><span class="shlab" id="sa_textL">What happened</span><div id="sa_textH"></div></div>
+    <div class="row two"><div class="shfld"><span class="shlab">With <small>people or organizations, as many as you like</small></span><div id="sa_withH"></div></div>
       <label>When<input id="sa_at" type="datetime-local" step="60" value="${localInput(x ? Date.parse(x.at) : Date.now())}"></label></div>
     <datalist id="saDir">${dir.names.map(n => `<option>${esc(n)}</option>`).join('')}</datalist>
     <div class="row two"><label>For<select id="sa_inc"><option value="">Day-to-day (no incident)</option>${incs.map(i => `<option value="${i.id}"${i.id === cur ? ' selected' : ''}>${i.exercise ? 'EXERCISE · ' : ''}${esc(i.name)}</option>`).join('')}</select></label>
@@ -142,19 +148,22 @@ export function openActivity({ module, edit, incidentId } = {}) {
     <label class="chk"><input type="checkbox" id="sa_key"${x?.key ? ' checked' : ''}> ★ Key event (shows on the incident briefing and status summary)</label>
     <div class="row btns"><button class="primary" id="sa_save">${x ? 'Save' : 'Log it'}</button><button id="sa_cancel">Cancel</button></div>
   </div>`;
+  actState.ed = createEditor(m.querySelector('#sa_textH'), { html: x?.html, text: x?.text || '', id: 'sa_text', label: 'What happened', minRows: 4,
+    placeholder: 'e.g. Called TxDOT about the FM 148 closure; crew on site by 1500.' });
+  actState.with = chipInput(m.querySelector('#sa_withH'), { values: x?.withList || splitNames(x?.with), list: 'saDir', id: 'sa_with', label: 'With', placeholder: 'Name, then Enter (optional)' });
   m.classList.remove('hidden');
-  setTimeout(() => m.querySelector(who ? '#sa_text' : '#sa_me').focus(), 30);
+  setTimeout(() => (who ? actState.ed : { focus: () => m.querySelector('#sa_me').focus() }).focus(), 30);
 }
 function closeActivity() { document.getElementById('shAct')?.classList.add('hidden'); }
 function saveActivity() {
   const m = document.getElementById('shAct'), g = (s) => m.querySelector(s).value.trim();
-  const text = g('#sa_text'), who = g('#sa_me');
+  const text = actState.ed.text(), html = actState.ed.html(), who = g('#sa_me'), withList = actState.with.values();
   if (!who) { m.querySelector('#sa_me').focus(); shToast('Say who you are, so it goes on your activity log.', true); return; }
-  if (!text) { m.querySelector('#sa_text').focus(); return; }
+  if (!text) { actState.ed.focus(); shToast('Say what happened.', true); return; }
   if (who !== currentUser()) setCurrentUser(who);
   const incidentId = g('#sa_inc') || null, inc = incidentId ? store.get('incidents', incidentId) : null;
   const pos = incidentId ? (store.list('roster', r => r.incidentId === incidentId && r.kind !== 'resource' && r.name?.trim().toLowerCase() === who.toLowerCase() && !r.checkOut)[0]?.position || '') : (profile().name.trim().toLowerCase() === who.toLowerCase() ? profile().title : '');
-  const rec = { kind: 'activity', mode: actState.mode, text, with: g('#sa_with'), at: new Date(Date.parse(g('#sa_at')) || Date.now()).toISOString(),
+  const rec = { kind: 'activity', mode: actState.mode, text, html: /<(b|i|u|ul|ol|a)\b/.test(html) ? html : '', with: withList.join('; '), withList, at: new Date(Date.parse(g('#sa_at')) || Date.now()).toISOString(),
     incidentId, exercise: !!inc?.exercise, key: m.querySelector('#sa_key').checked };
   if (actState.edit) store.put('log', { id: actState.edit, ...rec, editedAt: new Date().toISOString() });
   else store.put('log', { ...rec, from: who, fromPosition: pos });

@@ -176,13 +176,16 @@ function displayTZ() {
 }
 function updateTzHint() {
   const v = $('#tz').value, z = displayTZ(), t = incidentTime();
+  $('#when').dataset.tz = z;
   $('#tzHint').textContent = v === 'site' && !S.site?.tz ? (S.site ? 'Looking up the site time zone… (using device zone)' : 'Set the site first')
     : `${z === 'UTC' ? 'UTC' : z.replace(/_/g, ' ')} (${tzAbbrev(z, t)})`;
   const o = $('#tz').options[0]; o.textContent = S.site?.tz ? `Site — ${S.site.tz.replace(/_/g, ' ')}` : 'Site time zone';
 }
 function onTimeChanged() { S.tlTime = null; updateTzHint(); updateSun(); updateStability(); updateSummaries(); autoWeather(); persist?.(); }
-function fmtWhen(d, opts = { dateStyle: 'medium', timeStyle: 'short' }) { const z = displayTZ(); return `${d.toLocaleString([], { ...opts, timeZone: z })} ${tzAbbrev(z, d)}`; }
-function fmtClock(d) { return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: displayTZ() }); }
+function fmtWhen(d, opts = { dateStyle: 'medium', timeStyle: 'short' }) { const z = displayTZ(); return `${d.toLocaleString([], { ...opts, hourCycle: 'h23', timeZone: z })} ${tzAbbrev(z, d)}`; }
+// Public warnings keep the 12-hour clock the public reads; everything else is 24-hour.
+function fmtPublic(d) { return `${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: displayTZ() })} ${tzAbbrev(displayTZ(), d)}`; }
+function fmtClock(d) { return `${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: displayTZ() })} ${tzAbbrev(displayTZ(), d)}`; }
 /** Time the sun position and stability are computed for: a scrubbed forecast hour, else the incident time. */
 function modelTime() { return S.tlTime || incidentTime(); }
 function updateSun() {
@@ -1628,7 +1631,7 @@ function warnContext(o) {
     isoEn: iso ? md(iso) : '', isoEs: iso ? md(iso, true) : '', reachEn: md(reach), reachEs: md(reach, true),
     dir: compass(dirTo), away: [compass(dirTo + 90), compass(dirTo - 90)], via: [...new Set(via)], shelters,
     afn: S.facRows.some(x => x.f.cat === 'steer' && x.rank < Infinity) || true,
-    untilEn: fmtClock(until), untilEs: fmtClock(until), untilShort: fmtClock(until), issuedEn: fmtClock(now), nextEn: fmtClock(next), now, until };
+    untilEn: fmtPublic(until), untilEs: fmtPublic(until), untilShort: fmtPublic(until), issuedEn: fmtPublic(now), nextEn: fmtPublic(next), now, until };
 }
 /** Address parts for messages; falls back to coordinates when the site has no street address. */
 function warnPlaceParts() {
@@ -1738,7 +1741,7 @@ function setupTimeline() {
 function tlLabel() {
   const r = S.wxRecords[S.wxIdx];
   const future = r.time > Date.now();
-  $('#tlLabel').textContent = `${r.time.toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric', timeZone: displayTZ() })} ${tzAbbrev(displayTZ(), r.time)} ${future ? '· forecast' : ''} · ${fmtSpeed(r.u10, S.units)} ${compass(r.dirFrom)} · ${r.cls}`;
+  $('#tlLabel').textContent = `${r.time.toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', month: 'short', day: 'numeric', timeZone: displayTZ() })} ${tzAbbrev(displayTZ(), r.time)} ${future ? '· forecast' : ''} · ${fmtSpeed(r.u10, S.units)} ${compass(r.dirFrom)} · ${r.cls}`;
 }
 let tlBusy = false;
 async function tlApply(i) {
@@ -1812,7 +1815,7 @@ function renderScenarios() {
   $('#scenBody').innerHTML = `
     <div class="row btns"><button id="scSave" class="primary-soft">Save current scenario</button><button id="scImport">Import file…</button><button id="scNew">New</button></div>
     <h3 style="margin-top:16px">Saved in this browser</h3>
-    ${list.length ? list.map((s, i) => `<div class="scen-item"><div class="nm">${esc(s.name)}<small>${esc(s.chem?.name || '')} · ${new Date(s.saved).toLocaleString()}</small></div><button class="small" data-load="${i}">Load</button><button class="icon" data-del="${i}">✕</button></div>`).join('') : '<p class="hint">None yet. Scenarios are kept in this browser only — export a JSON file to archive or share one.</p>'}
+    ${list.length ? list.map((s, i) => `<div class="scen-item"><div class="nm">${esc(s.name)}<small>${esc(s.chem?.name || '')} · ${new Date(s.saved).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23' })} ${tzAbbrev(deviceTimeZone(), new Date(s.saved))}</small></div><button class="small" data-load="${i}">Load</button><button class="icon" data-del="${i}">✕</button></div>`).join('') : '<p class="hint">None yet. Scenarios are kept in this browser only — export a JSON file to archive or share one.</p>'}
     <h3>Example scenarios</h3>
     ${EXAMPLES.map((x, i) => `<div class="scen-item"><div class="nm">${esc(x.name)}<small>${esc(x.desc)}</small></div><button class="small" data-ex="${i}">Load</button></div>`).join('')}`;
   $('#scSave').onclick = () => { const l = lsGet(LS, []); l.unshift(snapshot()); lsSet(LS, l.slice(0, 50)); renderScenarios(); toast('Scenario saved in this browser.'); };

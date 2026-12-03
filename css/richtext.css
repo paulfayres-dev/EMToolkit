@@ -1,0 +1,27 @@
+/* Rich text editor (js/richtext.js) and rich text shown in lists. */
+.rte { margin-top: 4px; background: rgba(5, 9, 14, .6); border: 1px solid var(--line, rgba(140,170,210,.14)); border-radius: 8px; overflow: hidden; color: var(--text, #e6edf5); }
+.rte:focus-within { border-color: var(--accent, #4cc9f0); box-shadow: 0 0 0 3px rgba(76, 201, 240, .15); }
+.rte-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px; border-bottom: 1px solid var(--line, rgba(140,170,210,.14)); background: rgba(255,255,255,.025); }
+.rte-bar button { min-width: 30px; height: 28px; padding: 0 7px; background: transparent; border: 1px solid transparent; border-radius: 6px; color: var(--text, #e6edf5);
+  font: 13px var(--sans, system-ui, sans-serif); cursor: pointer; line-height: 1; }
+.rte-bar button:hover { border-color: var(--line-hi, rgba(140,190,255,.32)); background: rgba(255,255,255,.04); }
+.rte-bar button.on { background: rgba(76, 201, 240, .16); border-color: rgba(76, 201, 240, .45); }
+.rte-bar button small { font-size: 10px; }
+.rte-sep { width: 1px; height: 18px; background: var(--line, rgba(140,170,210,.14)); margin: 0 3px; }
+.rte-ed { padding: 8px 10px; max-height: 40vh; overflow-y: auto; outline: none; font: 13px/1.5 var(--sans, system-ui, sans-serif); color: var(--text, #e6edf5); white-space: pre-wrap; word-wrap: break-word; cursor: text; }
+.rte-ed.empty::before { content: attr(data-ph); color: var(--faint, #5c6b80); pointer-events: none; position: absolute; }
+.rte-ed ul, .rte-ed ol, .rich ul, .rich ol { margin: 4px 0; padding-left: 22px; }
+.rte-ed p, .rich p { margin: 0 0 4px; }
+.rte-ed a, .rich a { color: var(--accent, #4cc9f0); text-decoration: underline; }
+.rich { white-space: normal; }
+
+/* Chips: several names in one field */
+.chipin { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; min-height: 34px; padding: 3px 6px; background: rgba(5, 9, 14, .6);
+  border: 1px solid var(--line, rgba(140,170,210,.14)); border-radius: 8px; cursor: text; }
+.chipin:focus-within { border-color: var(--accent, #4cc9f0); box-shadow: 0 0 0 3px rgba(76, 201, 240, .15); }
+.chipin .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 8px; border-radius: 999px; background: rgba(76, 201, 240, .14);
+  border: 1px solid rgba(76, 201, 240, .35); color: var(--text, #e6edf5); font-size: 12px; white-space: nowrap; }
+.chipin .chip button { width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted, #8b9bb0); cursor: pointer; font-size: 12px; line-height: 1; }
+.chipin .chip button:hover { background: rgba(255,255,255,.1); color: var(--text, #e6edf5); }
+.chipin input { flex: 1 1 90px; min-width: 90px; margin: 0 !important; padding: 4px 2px !important; border: 0 !important; background: transparent !important; box-shadow: none !important; color: var(--text, #e6edf5); }
+.chipin input:focus { outline: none; }

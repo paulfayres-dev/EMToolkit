@@ -9,6 +9,7 @@ import { typeOf, counts, tOf, DAMAGE, SOURCE } from './fieldlib.js';
 import { ORG, ORIGINS, seatOf, groupName } from './eoc.js';
 import { PRIORITY, ORDER_LABEL, RR_STATUS, sourceLabel, rrNo, qtyOf } from './requests.js';
 import { fmtPhone } from './phone.js';
+import { zoneAbbr } from './when.js';
 /** How to reach someone: phone first, then any other contact text. */
 const reach = (p) => (p ? [fmtPhone(p.phone), p.contact, p.callSign].filter(Boolean).join(' · ') : '');
 const reachNoCall = (p) => (p ? [fmtPhone(p.phone), p.contact].filter(Boolean).join(' · ') : '');
@@ -82,9 +83,9 @@ export function pairMessages(msgs) {
 const e = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nl = (s) => e(s).replace(/\n/g, '<br>');
 const pad2 = (n) => String(n).padStart(2, '0');
-export function dt(ms) { if (!ms && ms !== 0) return ''; const d = new Date(ms); return `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())}/${d.getFullYear()} ${pad2(d.getHours())}${pad2(d.getMinutes())}`; }
+export function dt(ms) { if (!ms && ms !== 0) return ''; const d = new Date(ms); return `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())}/${d.getFullYear()} ${pad2(d.getHours())}${pad2(d.getMinutes())} ${zoneAbbr(ms)}`; }
 const dOnly = (ms) => { const d = new Date(ms); return `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())}/${d.getFullYear()}`; };
-const tOnly = (ms) => { const d = new Date(ms); return `${pad2(d.getHours())}${pad2(d.getMinutes())}`; };
+const tOnly = (ms) => { const d = new Date(ms); return `${pad2(d.getHours())}${pad2(d.getMinutes())} ${zoneAbbr(ms)}`; };
 const same = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase() && !!(a || '').trim();
 export const atOf = (x) => Date.parse(x.at || x.createdAt) || 0;
 

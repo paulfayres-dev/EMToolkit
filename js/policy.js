@@ -8,6 +8,7 @@ import { typeOf, tOf, counts as countsReport } from './fieldlib.js';
 import { periodsOf, currentPeriodOf } from './periods.js';
 import { RES_CATS, resourcesByPeriod, trendText, outsideHelp } from './analytics.js';
 import { rrNo, qtyOf, sourceLabel, ORDER_LABEL, RR_STATUS, PRIORITY } from './requests.js';
+import { when, hm, zoneAbbr } from './when.js';
 
 mountShell({ module: 'policy' });
 const $ = (s, r = document) => r.querySelector(s);
@@ -15,8 +16,6 @@ const S = { inc: null, table: false, map: null, fitFor: null };
 // Categorical series colors (validated on this dark surface, fixed order).
 const SERIES = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef'];
 const pad2 = (n) => String(n).padStart(2, '0');
-const hm = (ms) => { const d = new Date(ms); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
-const when = (iso) => { if (!iso) return ''; const t = Date.parse(iso), d = new Date(t); return `${d.toDateString() === new Date().toDateString() ? '' : `${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} `}${hm(t)}`; };
 const dur = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${pad2(m % 60)} min`; };
 const mine = (col) => store.list(col, r => r.incidentId === S.inc);
 
@@ -33,7 +32,7 @@ function renderHead() {
   $('#head').innerHTML = `${i.exercise ? '<div class="exb">EXERCISE · training data, not a real event</div>' : ''}
     <div class="h1">${esc(i.name)}</div>
     <div class="hm"><span>${esc(i.type || '')}${i.county ? ` · ${esc(i.county)} County` : ''}</span><span>Day ${Math.floor((now - started) / 864e5) + 1} · started ${when(i.startedAt || i.createdAt)}</span>
-      ${p ? `<span class="op">Operational Period ${p.n} · ends ${hm(Date.parse(p.end))} (${dur(Date.parse(p.end) - now)} left)</span>` : ''}<span class="clock">${hm(now)}</span></div>`;
+      ${p ? `<span class="op">Operational Period ${p.n} · ends ${hm(Date.parse(p.end))} ${zoneAbbr(Date.parse(p.end))} (${dur(Date.parse(p.end) - now)} left)</span>` : ''}<span class="clock">${hm(now)} <small>${zoneAbbr(now)}</small></span></div>`;
   return i;
 }
 

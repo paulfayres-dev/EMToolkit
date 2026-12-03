@@ -28,6 +28,11 @@ Deep links: `plume.html?open=facilities`, `plume.html?open=warning`, `field.html
 - **Type or pick.** Fields that can be typed or chosen offer a list as you type: Texas counties, states, NWS offices, agencies and places already used, resource types, people on the incident, ICS positions.
 - **Phone numbers.** Pick the country code (US +1 first), then type the numbers only. No dashes or spaces needed: a leading 1 for US numbers or a trunk 0 (UK and others) is dropped, the number is saved in international form (+19725550100) and shown formatted (+1 (972) 555-0100). A wrong length is flagged. 911-style service codes are kept as typed.
 
+- **Dates and times.** Every date or time field has a 📅 button that opens a small calendar with hour and minute pickers on a 24-hour clock, plus quick picks (00:00, 06:00, 07:00, 12:00, 18:00, 19:00) and Now. You can also type: `2026-12-03 14:37`, `12/3 1437`, or just `1437` for a time on the same day. The time zone is shown beside the field.
+- **Time zones.** Everything is saved in UTC (ISO 8601 ending in Z). Everything is shown in this device's local time on a 24-hour clock with the zone named (CST, CDT). The zone chip in the top bar gives the UTC offset. Printed ICS forms carry the zone on every date and time. Public warning text keeps the 12-hour clock the public reads, with the zone. Hazmat Plume can show times in the site's zone or UTC; its fields follow that choice.
+- **Rich text.** Log activity has a small editor: bold, italic, underline, bulleted and numbered lists, and links (Ctrl+B, Ctrl+I, Ctrl+U, Ctrl+K). Pasted formatting is cleaned to those basics. A plain text copy is kept beside the formatting for ICS forms, search and CSV.
+- **Several names.** "With" on an activity takes as many people or organizations as you like: type a name and press Enter, or pick one from the list.
+
 ### Settings
 
 - **You:** profile (name, usual ICS position, agency, call sign, phone, email) and preferences (units, whether the log starts with your name). Your name fills "You are" and the "Prepared by" lines. It is not a sign-in.
@@ -241,6 +246,10 @@ js/planningp.js       Planning P steps, agendas, schedule, calendar file
 js/planning.js        the Planning P page
 js/analytics.js       resource categories per Operational Period, trends, outside help (used by the policy room)
 js/policy.js          the policy room dashboard
+js/when.js            Time display: local 24-hour time with the zone; UTC for storage
+js/dtpick.js          Date and time fields: calendar button, 24-hour pickers, typed entry
+js/richtext.js        Rich text editor and sanitizer (text kept beside html)
+js/chips.js           Fields that hold several names as chips
 js/periods.js         Operational Periods: plan the next, retime, line up on a shift change
 messages.html, js/messages.js  Messages
 activity.html, js/activity.js  My activity

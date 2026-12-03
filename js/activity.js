@@ -6,13 +6,14 @@ import { mountShell, openActivity } from './shell.js';
 import { currentUser, directory, positionOf } from './messaging.js';
 import { buildContext, packet, entryText, atOf, ACT_MODES, KINDS } from './icsforms.js';
 import { agency } from './agency.js';
+import { hm, zoneAbbr } from './when.js';
+import { richHTML } from './richtext.js';
 
 mountShell({ module: 'activity' });
 const $ = (s) => document.querySelector(s);
 const pad2 = (n) => String(n).padStart(2, '0');
 const dIn = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 const same = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase() && !!(a || '').trim();
-const hm = (ms) => { const d = new Date(ms); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
 function toast(msg, err) { const t = $('#toast'); t.innerHTML = msg; t.classList.toggle('err', !!err); t.classList.remove('hidden'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), 4000); }
 const dayOps = () => { const a = agency(); return `${a.short || a.name || 'Agency'} daily operations`; };
 
@@ -59,10 +60,10 @@ function render() {
   let html = '', day = '';
   for (const x of rows) {
     const t = atOf(x), dl = new Date(t).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
-    if (dl !== day) { day = dl; html += `<div class="dayhead">${dl}</div>`; }
+    if (dl !== day) { day = dl; html += `<div class="dayhead">${dl} <small>${zoneAbbr(t)}</small></div>`; }
     const inc = incOf(x.incidentId);
     const lab = x.kind === 'activity' ? ACT_MODES[x.mode] || 'Activity' : x.digital ? (same(x.from, d.who) ? 'Sent' : 'Received') : KINDS[x.kind]?.label || x.kind;
-    const body = x.digital ? `${same(x.from, d.who) ? `To ${esc(x.to)}` : `From ${esc(x.from)}`}${x.subject ? ` · <b>${esc(x.subject)}</b>` : ''}: ${esc(x.text)}` : esc(entryText(x));
+    const body = x.digital ? `${same(x.from, d.who) ? `To ${esc(x.to)}` : `From ${esc(x.from)}`}${x.subject ? ` · <b>${esc(x.subject)}</b>` : ''}: ${esc(x.text)}` : x.kind === 'activity' && x.html ? `${x.with ? `With ${esc(x.with)}:` : ''}<div class="rich">${richHTML(x)}</div>` : esc(entryText(x));
     html += `<div class="aitem ${x.struck ? 'struck' : ''}"><span class="tm">${hm(t)}</span><span class="kb">${esc(lab)}</span>
       <div class="ab">${body}${x.key ? ' <span class="star">★</span>' : ''}</div>
       <span class="itag ${inc?.exercise ? 'ex' : ''}">${inc ? esc(inc.name) : 'Day-to-day'}</span>

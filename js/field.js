@@ -2,6 +2,7 @@
 // against an incident, map them, and look for damage patterns.
 /* global maplibregl */
 import { mountShell } from './shell.js';
+import { localInput, zoneAbbr } from './when.js';
 import * as store from './store.js';
 import { esc } from './store.js';
 import { buildStyle } from './mapview.js';
@@ -38,11 +39,10 @@ function download(name, data, type) {
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 const pad2 = (n) => String(n).padStart(2, '0');
-function localInput(ms) { const d = new Date(ms); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`; }
 function fmtT(ms, withDate) {
   const d = new Date(ms), today = new Date().toDateString() === d.toDateString();
   const hm = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-  return today && !withDate ? hm : `${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} ${hm}`;
+  return today && !withDate ? hm : `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} ${hm} ${zoneAbbr(ms)}`;
 }
 const fileBase = () => (S.inc?.name || 'incident').replace(/[^\w-]+/g, '_').slice(0, 50);
 const usng = (r) => r.lat != null ? toUSNG(r.lat, r.lon, 4) : '';
