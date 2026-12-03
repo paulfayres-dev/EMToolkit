@@ -7,6 +7,10 @@ import { haversine } from './geo.js';
 import { toUSNG } from './usng.js';
 import { typeOf, counts, tOf, DAMAGE, SOURCE } from './fieldlib.js';
 import { ORG, ORIGINS } from './eoc.js';
+import { fmtPhone } from './phone.js';
+/** How to reach someone: phone first, then any other contact text. */
+const reach = (p) => (p ? [fmtPhone(p.phone), p.contact, p.callSign].filter(Boolean).join(' · ') : '');
+const reachNoCall = (p) => (p ? [fmtPhone(p.phone), p.contact].filter(Boolean).join(' · ') : '');
 const ORIGIN_LABEL = { ...ORIGINS, local: '' };
 
 export const POSITIONS = {
@@ -275,7 +279,7 @@ function f204(c) {
     const resRows = [];
     for (const a of list) for (const id of a.resources || []) {
       const r = byId.get(id); if (!r) continue;
-      resRows.push([e(r.name), e(r.kind === 'resource' ? r.leader : r.name), e(r.kind === 'resource' ? (r.personnel || '') : 1), e([r.contact, r.callSign].filter(Boolean).join(' · ')),
+      resRows.push([e(r.name), e(r.kind === 'resource' ? r.leader : r.name), e(r.kind === 'resource' ? (r.personnel || '') : 1), e(reach(r)),
         e(`A${a.n}${a.location ? ` · ${a.location}` : ''} · ${ASG_STATUS[a.status] || a.status}${r.type ? ` · ${r.type}` : ''}`)]);
     }
     const work = list.map(a => {
@@ -286,13 +290,13 @@ function f204(c) {
     const chans = [...new Set(list.map(a => a.channel).filter(Boolean))];
     const comms = [
       ...chans.map(ch => { const k = c.channels.find(x => same(x.name, ch)); return [`Radio: ${e(ch)}${k?.function ? ` (${e(k.function)})` : ''}`, e(k ? [k.rx && `RX ${k.rx}`, k.tx && k.tx !== k.rx ? `TX ${k.tx}` : '', k.rxTone && `tone ${k.rxTone}`].filter(Boolean).join(' ') : '')]; }),
-      ...[osc && ['Operations Section Chief', osc], supRec && ['Division/Group Supervisor', supRec]].filter(Boolean).map(([l, p]) => [`${l}: ${e(p.name)}`, e([p.contact, p.callSign].filter(Boolean).join(' · '))]),
+      ...[osc && ['Operations Section Chief', osc], supRec && ['Division/Group Supervisor', supRec]].filter(Boolean).map(([l, p]) => [`${l}: ${e(p.name)}`, e(reach(p))]),
     ];
     return page(`${head('204', 'Assignment List', c, `<td class="b"><span class="n">3.</span><br>Branch: ${e(bd?.assignment || '')}<br>Division/Group: <b>${e(div)}</b><br>Staging Area: </td>`)}
       <table class="ics"><tr><td class="b"><span class="n">4.</span> Operations Personnel: <table class="grid"><tr><th></th><th>Name</th><th>Contact Number(s)</th></tr>
-        <tr><td>Operations Section Chief</td><td>${e(osc?.name || '')}</td><td>${e(osc ? [osc.contact, osc.callSign].filter(Boolean).join(' · ') : '')}</td></tr>
-        <tr><td>Branch Director</td><td>${e(bd?.name || '')}</td><td>${e(bd ? [bd.contact, bd.callSign].filter(Boolean).join(' · ') : '')}</td></tr>
-        <tr><td>Division/Group Supervisor</td><td>${e(sup)}</td><td>${e(supRec ? [supRec.contact, supRec.callSign].filter(Boolean).join(' · ') : '')}</td></tr></table></td></tr></table>
+        <tr><td>Operations Section Chief</td><td>${e(osc?.name || '')}</td><td>${e(reach(osc))}</td></tr>
+        <tr><td>Branch Director</td><td>${e(bd?.name || '')}</td><td>${e(reach(bd))}</td></tr>
+        <tr><td>Division/Group Supervisor</td><td>${e(sup)}</td><td>${e(reach(supRec))}</td></tr></table></td></tr></table>
       ${blk(5, 'Resources Assigned:', rows(['Resource Identifier', 'Leader', '# of Persons', 'Contact (e.g., phone, pager, radio frequency, etc.)', 'Reporting Location, Special Equipment and Supplies, Remarks, Notes, Information'], resRows, 4))}
       ${blk(6, 'Work Assignments:', work ? `<ol style="list-style:none;margin-left:0">${work}</ol>` : '')}
       ${blk(7, 'Special Instructions:', instr)}
@@ -311,7 +315,7 @@ function f205a(c) {
   const ppl = [...c.roster].sort((a, b) => a.name.localeCompare(b.name));
   return page(`${head('205A', 'Communications List', c)}
     ${blk(3, 'Basic Local Communications Information:', rows(['Incident Assigned Position', 'Name (Alphabetized)', 'Method(s) of Contact (phone, pager, cell, radio call sign, etc.)'],
-      ppl.map(p => [e(p.position || p.type || ''), e(p.name), e([p.contact, p.callSign && `Call sign ${p.callSign}`].filter(Boolean).join(' · '))]), 8))}
+      ppl.map(p => [e(p.position || p.type || ''), e(p.name), e([reachNoCall(p), p.callSign && `Call sign ${p.callSign}`].filter(Boolean).join(' · '))]), 8))}
     ${prep('205A', c, 4)}`);
 }
 function f206(c) {
@@ -319,7 +323,7 @@ function f206(c) {
   const med = c.roster.filter(p => p.kind === 'resource' && /ambul|ems|medic|rescue/i.test(`${p.type} ${p.name}`));
   return page(`${head('206', 'Medical Plan', c)}
     ${blk(3, 'Medical Aid Stations:', rows(['Name', 'Location', 'Contact Number(s)/Frequency', 'Paramedics on Site?'], (P.aidStations || []).map(a => [e(a.name), e(a.location), e(a.contact), e(a.paramedics)]), 3))}
-    ${blk(4, 'Transportation (indicate air or ground):', rows(['Ambulance Service', 'Location', 'Contact Number(s)/Frequency', 'Level of Service'], med.map(m => [e(m.name), e(m.location || m.homeBase || ''), e([m.contact, m.callSign].filter(Boolean).join(' · ')), e(m.level || '')]), 3))}
+    ${blk(4, 'Transportation (indicate air or ground):', rows(['Ambulance Service', 'Location', 'Contact Number(s)/Frequency', 'Level of Service'], med.map(m => [e(m.name), e(m.location || m.homeBase || ''), e(reach(m)), e(m.level || '')]), 3))}
     ${blk(5, 'Hospitals:', rows(['Hospital Name', 'Address, Latitude &amp; Longitude if Helipad', 'Contact Number(s)/ Frequency', 'Travel Time (Ground, est.)', 'Trauma Center', 'Burn Center', 'Helipad'],
       c.hospitals.map(h => [e(h.f.name), e([h.f.addr, `${h.f.lat.toFixed(4)}, ${h.f.lon.toFixed(4)}`].filter(Boolean).join(' · ')), e(h.f.phone || ''), `${Math.round(h.d * 1.3 / 1609.344 / 40 * 60)} min (${(h.d / 1609.344).toFixed(1)} mi straight line)`, '', '', '']), 4))}
     ${c.hospitals.length ? '<div class="note">Hospitals from the facilities library within 50 miles. Travel time assumes 1.3× straight-line distance at 40 mph; confirm trauma, burn and helipad status with each hospital.</div>' : ''}
@@ -361,7 +365,7 @@ function f211(c) {
   const locs = [...new Set(list.map(p => p.checkInLocation).filter(Boolean))].join(', ');
   return page(`${head('211', 'Incident Check-In List', c, `<td class="b"><span class="n">3.</span> Check-In Location: ${e(locs)}</td>`).replace('<span class="n">2.</span> Operational Period', '<span class="n">4.</span> Start Date/Time')}
     ${blk('5–16', 'Check-In Information:', rows(['5. Resource / Name (State, Agency, Category, Kind, Type, Identifier)', '7. Date/Time Check-In', '8. Leader\'s Name', '9. Total # of Personnel', '10. Incident Contact Information', '11. Home Unit or Agency', '12. Departure Point, Date and Time', '13. Method of Travel', '14. Incident Assignment', '15. Other Qualifications'],
-      list.map(p => [e([p.type, p.name].filter(Boolean).join(' · ')), dt(Date.parse(p.checkIn)), e(p.kind === 'resource' ? p.leader : p.name), e(p.kind === 'resource' ? (p.personnel || '') : 1), e([p.contact, p.callSign].filter(Boolean).join(' · ')), e([p.agency, ORIGIN_LABEL[p.origin]].filter(Boolean).join(' · ')), e(p.departure || ''), e(p.travel || ''), e(p.kind === 'resource' ? p.assignment : p.position), e(p.quals || '')]), 10), 'small')}
+      list.map(p => [e([p.type, p.name].filter(Boolean).join(' · ')), dt(Date.parse(p.checkIn)), e(p.kind === 'resource' ? p.leader : p.name), e(p.kind === 'resource' ? (p.personnel || '') : 1), e(reach(p)), e([p.agency, ORIGIN_LABEL[p.origin]].filter(Boolean).join(' · ')), e(p.departure || ''), e(p.travel || ''), e(p.kind === 'resource' ? p.assignment : p.position), e(p.quals || '')]), 10), 'small')}
     ${prep('211', c, 17)}`);
 }
 function f213one(c, x) {
@@ -438,7 +442,7 @@ export function formStatus(c) {
     207: S(c.org.length ? 'ok' : 'empty', c.org.length ? `${c.org.length} positions staffed (Org tab)` : 'No EOC organization set for this period (Org tab)'),
     203: S(c.roster.length || c.org.length ? 'ok' : 'empty', c.roster.length ? `${c.roster.filter(p => p.kind !== 'resource').length} people in positions` : 'Nobody checked in yet'),
     205: S(c.channels.length ? 'ok' : 'empty', c.channels.length ? `${c.channels.length} channels` : 'No channels yet (Radio tab)'),
-    '205A': S(c.roster.some(p => p.contact || p.callSign) ? 'ok' : c.roster.length ? 'part' : 'empty', `${c.roster.filter(p => p.contact || p.callSign).length} of ${c.roster.length} with contact details`),
+    '205A': S(c.roster.some(p => p.phone || p.contact || p.callSign) ? 'ok' : c.roster.length ? 'part' : 'empty', `${c.roster.filter(p => p.phone || p.contact || p.callSign).length} of ${c.roster.length} with contact details`),
     206: S(c.hospitals.length ? (P.medical ? 'ok' : 'part') : 'part', `${c.hospitals.length} nearby hospital${c.hospitals.length === 1 ? '' : 's'} from facilities${P.medical ? '' : '; no special procedures'}`),
     208: S(P.safetyMessage ? 'ok' : 'empty', P.safetyMessage ? 'Safety message written' : 'No safety message yet (Plan tab)'),
     209: S(c.allReports.length || P.situation ? 'ok' : 'part', `${reportTotals(c.allReports).n} field reports to date, ${c.entries.filter(x => x.key || x.kind === 'decision').length} significant events`),

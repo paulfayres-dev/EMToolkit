@@ -19,6 +19,11 @@ Every page shares one header (`js/shell.js`): the EM Toolkit brand (back to home
 
 Deep links: `plume.html?open=facilities`, `plume.html?open=warning`, `field.html?incident=<id>`, `field.html?new=1`, `ops.html?incident=<id>`, `ops.html?new=1&exercise=1`, `ops.html#assign`, `ops.html?incident=<id>&assign=<reportId>`, `settings.html#agency`.
 
+### Entering things
+
+- **Type or pick.** Fields that can be typed or chosen offer a list as you type: Texas counties, states, NWS offices, agencies and places already used, resource types, people on the incident, ICS positions.
+- **Phone numbers.** Pick the country code (US +1 first), then type the numbers only. No dashes or spaces needed: a leading 1 for US numbers or a trunk 0 (UK and others) is dropped, the number is saved in international form (+19725550100) and shown formatted (+1 (972) 555-0100). A wrong length is flagged. 911-style service codes are kept as typed.
+
 ### Settings
 
 - **You:** profile (name, usual ICS position, agency, call sign, phone, email) and preferences (units, whether the log starts with your name). Your name fills "You are" and the "Prepared by" lines. It is not a sign-in.
@@ -186,6 +191,8 @@ js/messaging.js       messages, unread counts, who you are on this device
 messages.html, js/messages.js  Messages
 activity.html, js/activity.js  My activity
 js/eoc.js             EOC organization, ESFs, resource origins
+js/phone.js           phone entry: country code, digits only, E.164
+js/lists.js           type-or-pick lists (Texas counties, NWS offices, resource types)
 js/settings.js, js/agency.js  settings pages; agency defaults and operational period rhythm
 plume.html            PlumeScope UI shell
 field.html            Field reports UI shell
@@ -216,6 +223,7 @@ vendor/               MapLibre GL JS 5, vector-tile, pbf (bundled, no CDN needed
 test/model.test.mjs   physics checks
 test/field.test.mjs   field-report analysis and USNG checks
 test/ics.test.mjs     ICS form generation checks
+test/phone.test.mjs   phone entry checks
 ```
 
 ## Roadmap ideas

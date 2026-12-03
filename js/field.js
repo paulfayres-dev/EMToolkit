@@ -853,3 +853,10 @@ wire();
   if (new URL(location.href).searchParams.get('new') === '1') openIncModal(true);
 }
 mountShell({ module: 'field' });
+
+// Type-or-pick lists for the incident form.
+import('./lists.js').then(({ TX_COUNTIES, US_STATES, NWS_OFFICES, datalist }) => {
+  const d = document.createElement('div'); d.hidden = true;
+  d.innerHTML = datalist('txCounties', TX_COUNTIES) + datalist('usStates', US_STATES) + datalist('nwsList', NWS_OFFICES);
+  document.body.append(d);
+});

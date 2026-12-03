@@ -42,3 +42,13 @@ body.shelled .topbar { gap: 12px; }
 .shtoast { z-index: 3000; }
 .shtoast a { color: var(--accent); }
 @media (max-width: 900px) { .shlog .shl { display: none; } .shlog { padding: 6px 9px; } }
+/* Phone field: country code + digits */
+.phin { display: flex; gap: 4px; width: 100%; min-width: 0; margin-top: 4px; }
+label .phin { margin-top: 4px; }
+.phin .phcc { flex: 0 0 auto; width: 74px; padding-right: 18px; text-overflow: ellipsis; }
+.phin .phnum { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
+.phin .phnum.bad { border-color: #ff9f1c !important; }
+.phin .phcc, .phin .phnum { background-color: rgba(5, 9, 14, .6); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; color: var(--text); font-size: 13px; margin: 0; }
+.phin .phcc { width: 92px; padding-right: 20px; }
+.phin .phcc:focus, .phin .phnum:focus { outline: none; border-color: var(--accent); }
+@media (max-width: 560px) { .row.two:has(.phin), .stbody .row.two { grid-template-columns: 1fr; } }

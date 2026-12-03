@@ -1,5 +1,6 @@
 // PlumeScope — application controller.
 import { mountShell } from './shell.js';
+import { phoneInput, readPhone, fmtPhone } from './phone.js';
 import { CHEMICALS, findChemical, customChemical } from './chem/db.js';
 import { pubchemLookup } from './chem/pubchem.js';
 import { runScenario, HAZARDS } from './model/engine.js';
@@ -1671,7 +1672,7 @@ function openWarning() {
   $('#warnBody').innerHTML = `
     <p class="hint" style="margin-top:0">Drafts built from the model run for every channel, following warning-message research: each names the <b>source</b>, the <b>hazard</b> and why it matters, the <b>location</b>, <b>when</b> (in effect until) and <b>what to do and how</b> — in plain, specific, consistent words without acronyms. Edit freely; the checklist updates as you type.</p>
     <div class="row two"><label>Issuing agency<input id="wAg" value="${esc(ag.agency || '')}" placeholder="Kaufman County Office of Emergency Management"></label><label>Short name (for 90-character alerts)<input id="wAgS" value="${esc(ag.short || '')}" placeholder="Kaufman Co OEM"></label></div>
-    <div class="row two"><label>Info link<input id="wUrl" value="${esc(ag.url || '')}" placeholder="kaufmancounty.net/alerts"></label><label>Phone for help / information<input id="wPh" value="${esc(ag.phone || '')}" placeholder="972-555-0100"></label></div>
+    <div class="row two"><label>Info link<input id="wUrl" value="${esc(ag.url || '')}" placeholder="kaufmancounty.net/alerts"></label><label>Phone for help / information${phoneInput('wPh', ag.phone || '', { placeholder: '10 digits, or 911' })}</label></div>
     <div class="row two"><label>Protective action<select id="wAct"><option value="sip">Shelter in place</option><option value="evac">Evacuate</option><option value="both">Evacuate near the scene, shelter in place beyond</option></select></label>
       <label>In effect for (hours)<input id="wHrs" type="number" min="0.5" step="0.5" value="2"></label></div>
     ${zs.length ? `<label>Protective-action boundary (sets the distance in the messages and the alert polygon)<select id="wZone">${zs.map((z, i) => `<option value="${i}"${i === (zs.length >= 3 ? 1 : zs.length - 1) ? ' selected' : ''}>${esc(z.name)} — ${fmtDistance(z.reach || z.distance, S.units)}</option>`).join('')}</select></label>` : ''}
@@ -1686,7 +1687,7 @@ function openWarning() {
     <p class="cite">Sources: Mileti &amp; Sorensen, <i>Communication of emergency public warnings</i> (ORNL-6609, 1990); Mileti et al., <i>Comprehensive testing of imminent threat public messages for mobile devices</i> (DHS S&amp;T / START, 2014); Kuligowski &amp; Doermann, <i>A review of public response to short message alerts under imminent threat</i> (NIST TN 1982, 2018); FEMA IPAWS WEA guidance (90/360 characters, Spanish); OASIS CAP 1.2 and the IPAWS CAP profile.</p>`;
   $('#wAct').value = defAction;
   $('#wCode').value = defAction === 'sip' ? 'SPW' : r.hazard === 'poolfire' || r.hazard === 'jetfire' ? 'FRW' : defAction === 'evac' ? 'EVI' : 'HMW';
-  const save = () => lsSet(AG_KEY, { agency: $('#wAg').value, short: $('#wAgS').value, url: $('#wUrl').value, phone: $('#wPh').value, sender: $('#wSender').value });
+  const save = () => lsSet(AG_KEY, { agency: $('#wAg').value, short: $('#wAgS').value, url: $('#wUrl').value, phone: readPhone('wPh'), sender: $('#wSender').value });
   ['#wAg', '#wAgS', '#wUrl', '#wPh', '#wAct', '#wHrs', '#wPl', '#wPlS', '#wZone'].filter(id => $(id)).forEach(id => $(id).addEventListener('input', () => { save(); renderWarning(); }));
   $('#wAct').addEventListener('change', () => { $('#wCode').value = $('#wAct').value === 'sip' ? 'SPW' : $('#wAct').value === 'evac' ? 'EVI' : 'HMW'; });
   $('#wSender').addEventListener('input', save);
@@ -1701,7 +1702,7 @@ function openWarning() {
   $('#wAll').onclick = () => { const m = currentMsgs(); navigator.clipboard?.writeText(['WEA 90', m.wea90, 'WEA 360', m.wea360, 'WEA 360 (español)', m.wea360es, 'Full message', m.full, 'Mensaje completo (español)', m.fullEs, 'Social media', m.social].join('\n\n')).then(() => toast('All messages copied.')); };
   renderWarning();
 }
-function warnOpts() { return { agency: $('#wAg').value.trim(), short: $('#wAgS').value.trim(), url: $('#wUrl').value.trim(), phone: $('#wPh').value.trim(), action: $('#wAct').value, hours: +$('#wHrs').value || 2, place: $('#wPl').value.trim(), placeShort: $('#wPlS').value.trim() }; }
+function warnOpts() { return { agency: $('#wAg').value.trim(), short: $('#wAgS').value.trim(), url: $('#wUrl').value.trim(), phone: fmtPhone(readPhone('wPh'), { national: true }), action: $('#wAct').value, hours: +$('#wHrs').value || 2, place: $('#wPl').value.trim(), placeShort: $('#wPlS').value.trim() }; }
 let WMSG = null;
 const W_KINDS = [['wea90', 'Wireless Emergency Alert — 90 characters', 90], ['wea360', 'Wireless Emergency Alert — 360 characters', 360], ['wea360es', 'WEA 360 — español', 360, true],
   ['full', 'Full message — EAS / radio / press release / website', 1800], ['fullEs', 'Mensaje completo — español', 1800, true], ['social', 'Social media post', 280]];

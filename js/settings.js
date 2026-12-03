@@ -5,6 +5,8 @@ import { esc } from './store.js';
 import { mountShell, profile } from './shell.js';
 import { agency, saveAgency } from './agency.js';
 import { ALL_POSITIONS } from './icsforms.js';
+import { phoneInput, readPhone } from './phone.js';
+import { TX_COUNTIES, US_STATES, NWS_OFFICES, datalist, knownAgencies } from './lists.js';
 
 mountShell({ module: 'settings' });
 const $ = (s) => document.querySelector(s);
@@ -21,8 +23,8 @@ const SECTIONS = {
     <div class="stcard">
       <div class="row two">${field('pf_name', 'Name', p.name, 'placeholder="First Last" autocomplete="name"')}${field('pf_title', 'Usual ICS position or title', p.title, 'list="posList" placeholder="e.g. Emergency Management Coordinator"')}</div>
       <datalist id="posList">${ALL_POSITIONS.map(x => `<option>${x}</option>`).join('')}</datalist>
-      <div class="row two">${field('pf_agency', 'Agency', p.agency)}${field('pf_callSign', 'Radio call sign', p.callSign, 'placeholder="KD5ABC"')}</div>
-      <div class="row two">${field('pf_phone', 'Phone', p.phone, 'type="tel" autocomplete="tel"')}${field('pf_email', 'Email', p.email, 'type="email" autocomplete="email"')}</div>
+      <div class="row two">${field('pf_agency', 'Agency', p.agency, 'list="agList"')}${datalist('agList', knownAgencies())}${field('pf_callSign', 'Radio call sign', p.callSign, 'placeholder="KD5ABC"')}</div>
+      <div class="row two"><label>Phone${phoneInput('pf_phone', p.phone)}</label>${field('pf_email', 'Email', p.email, 'type="email" autocomplete="email"')}</div>
     </div>`;
   },
   preferences() {
@@ -41,12 +43,13 @@ const SECTIONS = {
     <p class="lead">Settings for the whole agency: who issues public warnings, the home jurisdiction new incidents start with, and the operational period rhythm. Once accounts exist these are shared by everyone in your agency and changed by an administrator. For now they are saved on this device.</p>
     <div class="stcard"><h2>Agency</h2>
       <div class="row two">${field('ag_name', 'Agency name', a.name, 'placeholder="Kaufman County Office of Emergency Management"')}${field('ag_short', 'Short name', a.short, 'placeholder="Kaufman County OEM"')}</div>
-      <div class="row two">${field('ag_url', 'Public website', a.url, 'placeholder="https://..."')}${field('ag_phone', 'Public information phone', a.phone)}</div>
+      <div class="row two">${field('ag_url', 'Public website', a.url, 'placeholder="https://..."')}<label>Public information phone${phoneInput('ag_phone', a.phone)}</label></div>
       <div class="row two">${field('ag_sender', 'CAP / IPAWS sender ID', a.sender, 'placeholder="from your IPAWS COG"')}</div>
       <p class="hint">Used on public warning messages and CAP alerts.</p></div>
     <div class="stcard"><h2>Home jurisdiction</h2>
-      <div class="row three">${field('ag_city', 'City', a.city)}${field('ag_county', 'County', a.county)}${field('ag_state', 'State', a.state, 'maxlength="2"')}</div>
-      <div class="row three">${field('ag_nwsOffice', 'NWS office', a.nwsOffice, 'maxlength="4" placeholder="FWD"')}</div>
+      <div class="row three">${field('ag_city', 'City', a.city)}${field('ag_county', 'County', a.county, 'list="txCounties"')}${field('ag_state', 'State', a.state, 'maxlength="2" list="usStates"')}</div>
+      <div class="row three">${field('ag_nwsOffice', 'NWS office', a.nwsOffice, 'maxlength="4" placeholder="FWD" list="nwsList"')}</div>
+      ${datalist('txCounties', TX_COUNTIES)}${datalist('usStates', US_STATES)}${datalist('nwsList', NWS_OFFICES)}
       <p class="hint">New incidents start with these filled in. The NWS office goes on storm-report exports.</p></div>
     <div class="stcard"><h2>Operational periods</h2>
       <div class="row three"><label>Length (hours)<input id="ag_opHours" type="number" min="1" max="72" value="${esc(a.opHours)}"></label>${field('ag_opShift', 'Shift change (optional)', a.opShift, 'placeholder="07:00"')}</div>
@@ -91,7 +94,8 @@ function show(sec) {
   body.dataset.sec = sec;
 }
 body.addEventListener('input', (e) => {
-  const id = e.target.id, v = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+  if (e.target.classList.contains('phcc')) return;
+  const id = e.target.id, v = e.target.type === 'checkbox' ? e.target.checked : e.target.classList.contains('phnum') ? readPhone(e.target) : e.target.value;
   if (id.startsWith('pf_')) {
     const p = { ...profile(), [id.slice(3)]: id === 'pf_callSign' ? v.toUpperCase() : v };
     store.saveSettings({ profile: p }); flash();

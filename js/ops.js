@@ -10,6 +10,10 @@ import { profile } from './shell.js';
 import { loadFacilities } from './facilities.js';
 import { INCIDENT_TYPES, typeOf, tOf, SOURCE } from './fieldlib.js';
 import { ORG, ESF, ORIGINS } from './eoc.js';
+import { phoneInput, readPhone, fmtPhone } from './phone.js';
+import { TX_COUNTIES, US_STATES, RESOURCE_TYPES, CHECKIN_PLACES, datalist, used, knownAgencies } from './lists.js';
+// An old free-text contact that is really a phone number moves into the phone field.
+const looksPhone = (s) => /^[\d\s().+-]{7,}$/.test((s || '').trim());
 import { FORMS, POSITIONS, buildContext, formStatus, packet, activityPeople, autoSituation, atOf, KINDS, ACT_MODES } from './icsforms.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -78,6 +82,9 @@ function renderIncSel() {
   $('#incSel').value = S.incId || '';
 }
 function openIncModal(isNew) {
+  let dl = document.getElementById('incLists');
+  if (!dl) { dl = document.createElement('div'); dl.id = 'incLists'; dl.hidden = true; document.body.append(dl); }
+  dl.innerHTML = datalist('txCounties', TX_COUNTIES) + datalist('usStates', US_STATES) + datalist('cityList', used('incidents', 'city', [agency().city].filter(Boolean)));
   const ag = agency();
   const i = isNew ? { name: '', type: 'Severe weather', status: 'active', startedAt: new Date().toISOString(), city: ag.city, county: ag.county, state: ag.state, exercise: S.newExercise } : S.inc;
   $('#incTitle').textContent = isNew ? 'New incident' : 'Incident';
@@ -285,26 +292,29 @@ function renderPeople() {
   const isRes = S.personKind === 'resource', ed = S.editPerson ? store.get('roster', S.editPerson) : null;
   const v = (k) => esc(ed?.[k] ?? '');
   const posOpts = Object.entries(POSITIONS).map(([g, ps]) => `<optgroup label="${g}">${ps.map(p => `<option${ed?.position === p ? ' selected' : ''}>${p}</option>`).join('')}</optgroup>`).join('');
-  const locs = ['EOC', 'Staging area', 'Incident Command Post', 'Base', 'Field', 'Other'];
+  const ph = ed ? (ed.phone || (looksPhone(ed.contact) ? ed.contact : '')) : '';
   $('#tab-people').innerHTML = `
   <div class="sec"><h3>${ed ? `Edit ${esc(ed.name)}` : 'Check in'} <span class="gets">→ ICS 211, 203, 205A, 201</span></h3>
     <div class="seg2"><button data-pk="person" class="${isRes ? '' : 'on'}">Person</button><button data-pk="resource" class="${isRes ? 'on' : ''}">Unit / team</button></div>
     ${isRes ? `
-      <div class="row two"><label>Unit or team ID<input id="p_name" value="${v('name')}" placeholder="Engine 21, Ambulance 3, CERT Team B"></label><label>Kind / type<input id="p_type" value="${v('type')}" placeholder="Engine Type 1, Ambulance ALS"></label></div>
-      <div class="row three"><label>Leader<input id="p_leader" value="${v('leader')}"></label><label># people<input id="p_personnel" type="number" min="0" value="${v('personnel')}"></label><label>Agency<input id="p_agency" value="${v('agency')}"></label></div>
-      <div class="row two"><label>Assignment<input id="p_assignment" value="${v('assignment')}" placeholder="Division A search"></label><label>Contact / call sign<input id="p_contact" value="${v('contact')}"></label></div>`
+      <div class="row two"><label>Unit or team ID<input id="p_name" value="${v('name')}" placeholder="Engine 21, Ambulance 3, CERT Team B"></label><label>Kind / type<input id="p_type" value="${v('type')}" list="resTypes" placeholder="Type or pick"></label></div>
+      <div class="row three"><label>Leader<input id="p_leader" value="${v('leader')}" list="meList"></label><label># people<input id="p_personnel" type="number" min="0" value="${v('personnel')}"></label><label>Agency<input id="p_agency" value="${v('agency')}" list="agList"></label></div>
+      <div class="row two"><label>Assignment<input id="p_assignment" value="${v('assignment')}" list="divList2" placeholder="Division A search"></label><label>Radio call sign<input id="p_callSign" value="${v('callSign')}" placeholder="Medic 2, KD5ABC"></label></div>
+      <label>Phone${phoneInput('p_phone', ph)}</label>`
     : `
       <div class="row two"><label>Name<input id="p_name" value="${v('name')}" placeholder="First Last"></label><label>Position<select id="p_position"><option value="">(none yet)</option>${posOpts}</select></label></div>
-      <div class="row three"><label>Agency<input id="p_agency" value="${v('agency')}"></label><label>Call sign<input id="p_callSign" value="${v('callSign')}" placeholder="KD5ABC"></label><label>Phone / contact<input id="p_contact" value="${v('contact')}"></label></div>`}
+      <div class="row two"><label>Agency<input id="p_agency" value="${v('agency')}" list="agList"></label><label>Radio call sign<input id="p_callSign" value="${v('callSign')}" placeholder="KD5ABC"></label></div>
+      <label>Phone${phoneInput('p_phone', ph)}</label>`}
     <label>Coming from<select id="p_origin"><option value="">(not recorded)</option>${Object.entries(ORIGINS).map(([k, l]) => `<option value="${k}"${ed?.origin === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-    <div class="row two"><label>Checked in at<select id="p_loc">${locs.map(l => `<option${ed?.checkInLocation === l ? ' selected' : ''}>${l}</option>`).join('')}</select></label><label>Time<input id="p_time" type="datetime-local" step="60" value="${localInput(ed ? Date.parse(ed.checkIn) : Date.now())}"></label></div>
+    <div class="row two"><label>Checked in at<input id="p_loc" list="locList" value="${esc(ed ? ed.checkInLocation || '' : 'EOC')}" placeholder="Type or pick"></label>
+    ${datalist('locList', used('roster', 'checkInLocation', CHECKIN_PLACES))}${datalist('agList', knownAgencies())}${datalist('resTypes', used('roster', 'type', RESOURCE_TYPES))}${datalist('divList2', used('roster', 'assignment', used('assignments', 'division')))}<label>Time<input id="p_time" type="datetime-local" step="60" value="${localInput(ed ? Date.parse(ed.checkIn) : Date.now())}"></label></div>
     <div class="row btns"><button class="primary" id="p_save">${ed ? 'Save' : 'Check in'}</button>${ed ? '<button id="p_cancel">Cancel</button>' : ''}</div>
   </div>
   <div class="sec"><h3>On the incident (${ppl.filter(p => !p.checkOut).length})</h3>
     ${ppl.length ? ppl.map(p => `<div class="person ${p.checkOut ? 'out' : ''} ${same(p.name, me()) ? 'me' : ''}">
       <div class="pn">${esc(p.name)}${p.kind === 'resource' ? ` <span class="pill">${esc(p.type || 'unit')}</span>` : ''}${same(p.name, me()) ? ' <span class="pill confirmed">you</span>' : ''}</div>
       <div class="pb">${p.checkOut ? '' : `${p.kind !== 'resource' && !same(p.name, me()) ? `<button class="small" data-pme="${p.id}">That's me</button>` : ''}<button class="small" data-pout="${p.id}">Check out</button>`}<button class="small" data-pedit="${p.id}">Edit</button></div>
-      <div class="pm">${esc([p.position || p.assignment, p.agency, p.origin && p.origin !== 'local' ? ORIGINS[p.origin]?.replace(/ \(.*\)$/, '') : '', p.callSign, p.contact, p.kind === 'resource' && p.leader ? `leader ${p.leader}` : '', p.personnel ? `${p.personnel} people` : ''].filter(Boolean).join(' · '))}</div>
+      <div class="pm">${esc([p.position || p.assignment, p.agency, p.origin && p.origin !== 'local' ? ORIGINS[p.origin]?.replace(/ \(.*\)$/, '') : '', p.callSign, fmtPhone(p.phone), p.contact, p.kind === 'resource' && p.leader ? `leader ${p.leader}` : '', p.personnel ? `${p.personnel} people` : ''].filter(Boolean).join(' · '))}</div>
       ${!p.checkOut ? (() => { const a = activeFor(p.id); return `<div class="pm">${a ? `<span class="busy">On A${a.n} · ${ST[a.status].label.toLowerCase()}</span>: ${esc(a.work.slice(0, 60))}` : '<span class="free">Available</span>'}</div>`; })() : ''}
       <div class="pm">In ${hm(Date.parse(p.checkIn))} ${p.checkInLocation ? `at ${esc(p.checkInLocation)}` : ''}${p.checkOut ? ` · out ${hm(Date.parse(p.checkOut))}` : ''}</div></div>`).join('') : '<p class="muted">Nobody checked in yet.</p>'}
   </div>`;
@@ -316,9 +326,10 @@ function savePerson() {
   const name = g('#p_name');
   if (!name) { toast('Enter a name or unit ID.', true); return; }
   const t = Date.parse(g('#p_time'));
-  const rec = { incidentId: S.incId, kind: isRes ? 'resource' : 'person', name, agency: g('#p_agency'), contact: g('#p_contact'), checkInLocation: g('#p_loc'), origin: g('#p_origin'),
+  const rec = { incidentId: S.incId, kind: isRes ? 'resource' : 'person', name, agency: g('#p_agency'), phone: readPhone('p_phone'), contact: S.editPerson ? (() => { const o = store.get('roster', S.editPerson); return o && !o.phone && looksPhone(o.contact) ? '' : o?.contact || ''; })() : '', checkInLocation: g('#p_loc'), origin: g('#p_origin'),
     checkIn: new Date(isFinite(t) ? t : Date.now()).toISOString(), exercise: !!S.inc?.exercise,
-    ...(isRes ? { type: g('#p_type'), leader: g('#p_leader'), personnel: g('#p_personnel'), assignment: g('#p_assignment') } : { position: g('#p_position'), callSign: g('#p_callSign').toUpperCase() }) };
+    callSign: isRes ? g('#p_callSign') : g('#p_callSign').toUpperCase(),
+    ...(isRes ? { type: g('#p_type'), leader: g('#p_leader'), personnel: g('#p_personnel'), assignment: g('#p_assignment') } : { position: g('#p_position') }) };
   if (S.editPerson) rec.id = S.editPerson;
   const prev = S.editPerson ? store.get('roster', S.editPerson) : null;
   store.put('roster', rec);

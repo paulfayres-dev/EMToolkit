@@ -191,9 +191,9 @@
       <label>Status<select id="inc_status"><option value="active">Active</option><option value="closed">Closed</option></select></label>
     </div>
     <div class="row three">
-      <label>County<input id="inc_county" placeholder="Kaufman"></label>
-      <label>State<input id="inc_state" maxlength="2" placeholder="TX"></label>
-      <label>NWS office<input id="inc_office" maxlength="4" placeholder="FWD"></label>
+      <label>County<input id="inc_county" placeholder="Type or pick" list="txCounties"></label>
+      <label>State<input id="inc_state" maxlength="2" placeholder="TX" list="usStates"></label>
+      <label>NWS office<input id="inc_office" maxlength="4" placeholder="FWD" list="nwsList"></label>
     </div>
     <label class="chk"><input type="checkbox" id="inc_ex"> Exercise or training (every report is marked EXERCISE)</label>
     <label>Notes<textarea id="inc_notes" rows="2"></textarea></label>
