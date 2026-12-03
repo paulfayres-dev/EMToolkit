@@ -3,6 +3,7 @@
 /* global maplibregl */
 import { TERRARIUM_URL } from './terrain.js';
 import { makeLocalFrame, circle } from './geo.js';
+import { uncertaintySector } from './facilities.js';
 
 const OFM = 'https://tiles.openfreemap.org/planet';
 const GLYPHS = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
@@ -236,7 +237,31 @@ export class MapView {
     m.addLayer({ id: 'pts-label', type: 'symbol', source: 'res-points',
       layout: { 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': 11, 'text-offset': [0, 0], 'text-allow-overlap': false },
       paint: { 'text-color': ['coalesce', ['get', 'color'], '#e6edf5'], 'text-halo-color': '#05080c', 'text-halo-width': 1.6 } });
+    // critical facilities: halo for affected sites, category icon, name label when zoomed in
+    add('facilities', { type: 'geojson', data: this.facFC || empty });
+    this._addFacilityImages();
+    const fvis = this.facVisible === false ? 'none' : 'visible';
+    m.addLayer({ id: 'fac-halo', type: 'circle', source: 'facilities', filter: ['has', 'hit'], layout: { visibility: fvis },
+      paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 9, 14, 17], 'circle-color': ['get', 'hit'], 'circle-opacity': 0.28, 'circle-blur': 0.35,
+        'circle-stroke-color': ['get', 'hit'], 'circle-stroke-width': 2, 'circle-stroke-opacity': 0.95 } });
+    m.addLayer({ id: 'fac-icons', type: 'symbol', source: 'facilities', layout: { visibility: fvis,
+      'icon-image': ['concat', 'fac-', ['get', 'cat']], 'icon-size': ['interpolate', ['linear'], ['zoom'], 6, 0.32, 10, 0.42, 15, 0.55],
+      'icon-allow-overlap': true, 'symbol-sort-key': ['get', 'rank'],
+      'text-field': ['step', ['zoom'], '', 13, ['get', 'label']], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-offset': [0, 1.5], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 10 },
+      paint: { 'text-color': '#e6edf5', 'text-halo-color': '#05080c', 'text-halo-width': 1.4 } });
     if (this.layersState) this._restore();
+  }
+
+  /** Icon images keyed by category; supplied once by the app, re-added after every style change. */
+  setFacilityIcons(images) { this.facImages = images; this._addFacilityImages(); }
+  _addFacilityImages() {
+    if (!this.facImages) return;
+    for (const [k, img] of Object.entries(this.facImages)) if (!this.map.hasImage('fac-' + k)) this.map.addImage('fac-' + k, img, { pixelRatio: 2 });
+  }
+  setFacilities(fc) { this.facFC = fc; this.map.getSource('facilities')?.setData(fc); }
+  setFacilitiesVisible(on) {
+    this.facVisible = on;
+    for (const id of ['fac-halo', 'fac-icons']) if (this.map.getLayer(id)) this.map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
   }
 
   _restore() {
@@ -302,17 +327,9 @@ export class MapView {
       // trajectory
       linesFC.features.push({ type: 'Feature', properties: { kind: 'trajectory' }, geometry: { type: 'LineString', coordinates: result.traj.pts.map(p => ll([p.e, p.n])) } });
       // wind-uncertainty envelope (around the lowest-level zone)
-      const outer = zs[0];
-      if (outer && outer.reach > 0) {
-        const th = result.theta * Math.PI / 180;
-        const dirTo = ((result.met.windFromDeg + 180) % 360) * Math.PI / 180;
-        let maxHalf = 0;
-        for (const p of outer.polys) for (const [e, n] of p[0]) {
-          const ang = Math.atan2(e, n) - dirTo;
-          maxHalf = Math.max(maxHalf, Math.abs(Math.atan2(Math.sin(ang), Math.cos(ang))));
-        }
-        const half = Math.min(Math.PI * 0.9, th + Math.min(maxHalf, 0.6));
-        const R = outer.reach;
+      const sec = uncertaintySector(result);
+      if (sec) {
+        const { dirTo, half, R } = sec;
         const ring = [[0, 0]];
         for (let k = 0; k <= 40; k++) { const a = dirTo - half + 2 * half * k / 40; ring.push([R * Math.sin(a), R * Math.cos(a)]); }
         ring.push([0, 0]);

@@ -40,6 +40,8 @@ Stability class is computed (Pasquill–Turner) from wind, solar altitude and cl
 
 **Exports** — printable report (PDF via the browser) including the sun position and the ERG 2024 Table 1–3 distances, PNG map, GeoJSON, KML (Google Earth) and scenario JSON. Scenarios can be saved in the browser and reloaded.
 
+**Critical facilities** — add schools, childcare, hospitals, nursing homes, fire/police/EMS stations, government and 911 centres, water and wastewater plants, power plants and substations, fuel sites, shelters and STEER registrants. Click to add on the map, import CSV / GeoJSON / KML (e.g. HIFLD Open layers, county GIS, shelter lists, a STEER export; type is guessed from the type or name columns), or pull them from OpenStreetMap within a chosen radius. Every run (and every ERG overlay) checks each facility against the modelled threat zones, the wind-shift band and the ERG isolation / protective-action areas, and lists the affected sites by severity with arrival time and peak outdoor and indoor concentration. Shelters inside a risk area are flagged “do not use”, and clear shelters crosswind or upwind are suggested. The list goes into the printed report and can be exported as CSV. Facilities are stored only in the browser; STEER registrants' names are never shown on the map and are replaced by the address in reports and CSV exports.
+
 ## Where it goes beyond ALOHA
 
 | | ALOHA 5.4 | PlumeScope |
@@ -72,6 +74,7 @@ ALOHA's DEGADIS heavy-gas model is replaced by the Britter–McQuaid Workbook co
 | [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) | DEM | Open data; attribution per the dataset. |
 | Esri World Imagery | satellite basemap | Esri terms; attribution shown. |
 | [PubChem](https://pubchem.ncbi.nlm.nih.gov) | chemical lookup | Public; ≤ 5 requests/s. |
+| [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) | facilities from OpenStreetMap | Public; light, on-demand use only. Data © OpenStreetMap contributors (ODbL). |
 
 ## Project layout
 
@@ -89,6 +92,7 @@ js/chem/              chemical library, PubChem
 js/refs.js            ERG / IMDG / CFR reference data
 js/methods.js         methods & references text
 js/export.js          report, PNG, GeoJSON, KML
+js/facilities.js      critical facilities: categories, import, OSM, impact assessment
 vendor/               MapLibre GL JS 5, vector-tile, pbf (bundled, no CDN needed)
 test/model.test.mjs   physics checks
 ```

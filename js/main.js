@@ -19,6 +19,7 @@ import { initQty, getQ, setQ, setSystem, fmtDistance, fmtArea, fmtSpeed, fmtMass
 import { ERG_WEB, ERG_GUIDES, ergIsolation, chemicalLinks, REG_LIBRARY, HAZARD_CLASSES, EMS_FIRE, IMDG_SEGREGATION_TERMS } from './refs.js';
 import { METHODS_HTML } from './methods.js';
 import { exportReport, exportGeoJSON, exportKML, exportPNG, download } from './export.js';
+import { FAC_CATS, catOf, loadFacilities, saveFacilities, mergeFacilities, newId, parseFacilityFile, fetchOSMFacilities, assessFacilities, rowStatus, publicName, facilityIconImages, facilitiesCSV } from './facilities.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -37,7 +38,9 @@ const S = {
   result: null, frame: null,
   env: { key: null, terrain: null, roughness: null },
   probe: null,
-  mode: null,               // 'pick' | 'probe'
+  mode: null,               // 'pick' | 'probe' | 'addfac'
+  fac: loadFacilities(),    // critical facilities (this browser only)
+  facRows: [],
 };
 
 // ───────────────────────── init ─────────────────────────
@@ -48,6 +51,7 @@ const mv = new MapView('map', { center: [-96.5, 37.5], zoom: 3.6, theme: 'dark',
 const map = mv.map;
 const particles = new Particles($('#particles'), map);
 let srcMarker = null, probeMarker = null;
+try { mv.setFacilityIcons(facilityIconImages()); } catch { map.once('style.load', () => mv.setFacilityIcons(facilityIconImages())); }
 
 // card toggles
 $$('.card h2').forEach(h => {
@@ -102,7 +106,7 @@ $('#btnMethods').addEventListener('click', () => { $('#methodsBody').innerHTML =
 $('#btnReference').addEventListener('click', () => { renderReference(); openDrawer('refDrawer'); });
 $('#btnScenarios').addEventListener('click', () => { renderScenarios(); openDrawer('scenDrawer'); });
 $$('[data-close]').forEach(b => b.addEventListener('click', () => $('#' + b.dataset.close).classList.add('hidden')));
-function openDrawer(id) { ['refDrawer', 'methodsDrawer', 'scenDrawer'].forEach(d => $('#' + d).classList.toggle('hidden', d !== id)); }
+function openDrawer(id) { ['refDrawer', 'methodsDrawer', 'scenDrawer', 'facDrawer'].forEach(d => $('#' + d).classList.toggle('hidden', d !== id)); }
 
 function setUnits(u) {
   S.units = u;
@@ -114,6 +118,7 @@ function setUnits(u) {
   updateSummaries();
   if (S.result) { renderResults(); mv.showResult(S.result, S.frame, S.levels); }
   if (S.legend || S.ergOverlay) refreshLegend();
+  renderFacSection(); if (!$('#facDrawer').classList.contains('hidden')) renderFacDrawer();
   updateHud();
 }
 
@@ -198,7 +203,9 @@ function setMode(m) {
   S.mode = m;
   $('#btnPickSource').classList.toggle('on', m === 'pick');
   $('#btnProbe').classList.toggle('on', m === 'probe');
+  $$('[data-addfac]').forEach(b => b.classList.toggle('on', m === 'addfac'));
   map.getCanvas().style.cursor = m ? 'crosshair' : '';
+  if (m === 'addfac') toast('Click the map where the facility is.');
   if (m === 'pick') toast('Click the map to place the release point.');
   if (m === 'probe') toast(S.result?.kind === 'plume' ? 'Threat at point: click a location (a school, a berth, a building) to see the outdoor and indoor concentration over time there, the arrival time and the dose.' : 'Threat at point needs a toxic or flammable dispersion result — run the model first.', false, 6500);
 }
@@ -226,6 +233,7 @@ async function setSite(lat, lon, label, { autoWx = true, tz = null } = {}) {
   updateStability();
   updateSummaries();
   persist();
+  if (S.fac.length) refreshFacilities();
   if (autoWx) autoWeather(0);
   updateSun();
   if (!label) reverseGeocode(lat, lon).then(t => { if (S.site && S.site.lat === lat) { S.site.label = t; $('#siteLabel').textContent = t; updateSummaries(); } });
@@ -238,8 +246,13 @@ async function setSite(lat, lon, label, { autoWx = true, tz = null } = {}) {
 
 map.on('click', (e) => {
   if (S.mode === 'pick') { setSite(e.lngLat.lat, e.lngLat.lng); setMode(null); return; }
-  if (S.mode === 'probe') { doProbe(e.lngLat); }
+  if (S.mode === 'probe') { doProbe(e.lngLat); return; }
+  if (S.mode === 'addfac') { setMode(null); openFacModal({ lat: e.lngLat.lat, lon: e.lngLat.lng }); return; }
+  const hit = map.getLayer('fac-icons') ? map.queryRenderedFeatures([[e.point.x - 6, e.point.y - 6], [e.point.x + 6, e.point.y + 6]], { layers: ['fac-icons'] })[0] : null;
+  if (hit) facPopup(hit.properties.id);
 });
+map.on('mouseenter', 'fac-icons', () => { if (!S.mode) map.getCanvas().style.cursor = 'pointer'; });
+map.on('mouseleave', 'fac-icons', () => { if (!S.mode) map.getCanvas().style.cursor = ''; });
 
 // ───────────────────────── 2. weather ─────────────────────────
 $('#windDir').addEventListener('input', () => { updateHud(); updateSummaries(); });
@@ -680,6 +693,7 @@ async function run() {
     renderResults();
     $('#results').scrollTop = 0;
     renderLegend(ramp, hazard);
+    refreshFacilities();
     status(`Done in ${Math.round(res.elapsedMs)} ms`);
     markDone(4); markDone(5);
     persist();
@@ -797,9 +811,10 @@ function renderResults() {
   $('#results').innerHTML = `
     <div class="res-section"><div style="font-weight:600;font-size:14px">${esc(c.name)} — ${esc((HAZARDS[r.hazard] || 'Explosion'))}</div>
       <div class="hint" style="margin-top:2px">${esc(S.site.label || `${S.site.lat.toFixed(4)}, ${S.site.lon.toFixed(4)}`)}</div></div>
-    ${main}${warn}${srcStats}${atm}${poi}${ref}${notes}
+    ${main}<div class="res-section" id="facSection"></div>${warn}${srcStats}${atm}${poi}${ref}${notes}
     <div class="disclaimer">Screening-level estimates for planning, training and investigation support. Results depend strongly on inputs and on simplified models with known limitations (see Methods). They are not a substitute for professional judgement, validated regulatory models, or real-time air monitoring. Verify chemical data against primary sources.</div>`;
   if (S.probe) renderProbe();
+  renderFacSection();
 }
 function fmtLevel(v, unit, c) {
   if (unit === 'ppm') return `${fmtPpm(v)} ppm${v >= 1e4 ? '' : ` · ${ppmToMgm3(v, c.mw).toPrecision(3)} mg/m³`}`;
@@ -813,7 +828,7 @@ function renderLegend(levels, hazard) {
   const el = $('#legend');
   const r = S.result, L = S.legend;
   const ergOn = $('#btnERG').classList.contains('on') && S.ergOverlay;
-  if (!r && !ergOn) { el.classList.add('hidden'); return; }
+  if (!r && !ergOn && !(S.fac.length && mv.facVisible !== false)) { el.classList.add('hidden'); return; }
   el.classList.remove('hidden');
   const us = S.units === 'imperial';
   const muted = 'color:#8b9bb0';
@@ -838,6 +853,10 @@ function renderLegend(levels, hazard) {
       h += `<div class="lg-sec">Volume</div><div class="lg-note">Zones raised as stacked tiers, higher tier = higher concentration level. Heights are symbolic for reading the layers in 3-D — not the cloud's actual depth.</div>`;
     }
     if (S.probe) h += `<div class="lg-row"><span class="lg-ic"><svg width="18" height="12"><circle cx="9" cy="6" r="4" fill="none" stroke="#4cc9f0" stroke-width="2"/></svg></span>Threat-at-point location</div>`;
+  }
+  const facHits = S.facRows.filter(x => x.rank < Infinity).length;
+  if (S.fac.length && mv.facVisible !== false) {
+    h += `<div class="lg-sec">Critical facilities</div><div class="lg-note">${S.fac.length} loaded. Icon = category; a coloured ring marks a site inside a threat zone, the wind-shift band (grey) or an ERG area${facHits ? ` — <b>${facHits}</b> affected` : ''}. Click an icon for details.</div>`;
   }
   if (ergOn) {
     const ov = S.ergOverlay, fromErg = ov.iso && ov.iso.m.v === ov.isoM && ov.pad.km.v === ov.padKm;
@@ -1006,18 +1025,243 @@ $('#ergApply').addEventListener('click', () => {
     ...(pad > 0 ? [{ type: 'Feature', properties: { color: '#b18cff' }, geometry: { type: 'Polygon', coordinates: [[P(0, pad / 2), P(pad, pad / 2), P(pad, -pad / 2), P(0, -pad / 2), P(0, pad / 2)]] } }] : []),
   ] };
   mv.setERG(fc);
-  S.ergOverlay = ERG.dist ? { ...ERG.dist, isoM: iso, padKm: pad / 1000 } : { isoM: iso, padKm: pad / 1000, source: 'manual entry' };
+  S.ergOverlay = { ...(ERG.dist || { source: 'manual entry' }), isoM: iso, padKm: pad / 1000, lat: S.site.lat, lon: S.site.lon, dirTo };
   $('#btnERG').classList.add('on');
   $('#ergModal').classList.add('hidden');
-  refreshLegend();
+  refreshLegend(); refreshFacilities();
   const us = S.units === 'imperial';
   const ov = S.ergOverlay, fromErg = ov.iso && ov.iso.m.v === iso && ov.pad.km.v === pad / 1000;
   const isoT = fromErg ? (us ? `${ov.iso.ft.raw} ft` : `${ov.iso.m.raw} m`) : (us ? `${Math.round(iso * 3.28084)} ft` : `${iso} m`);
   const padT = fromErg ? (us ? `${ov.pad.mi.raw} mi` : `${ov.pad.km.raw} km`) : (us ? `${(pad / 1609.344).toFixed(1)} mi` : `${pad / 1000} km`);
   toast(`ERG overlay: isolate ${isoT} (red), protect ${padT} downwind (${$('#ergPeriod').value}, violet).`, false, 6000);
 });
-$('#ergClear').addEventListener('click', () => { mv.setERG({ type: 'FeatureCollection', features: [] }); $('#btnERG').classList.remove('on'); $('#ergModal').classList.add('hidden'); refreshLegend(); });
+$('#ergClear').addEventListener('click', () => { mv.setERG({ type: 'FeatureCollection', features: [] }); $('#btnERG').classList.remove('on'); $('#ergModal').classList.add('hidden'); refreshLegend(); refreshFacilities(); });
 
+// ───────────────────────── critical facilities ─────────────────────────
+const facById = (id) => S.fac.find(f => f.id === id);
+function ergActive() {
+  const o = S.ergOverlay;
+  return $('#btnERG').classList.contains('on') && o?.lat != null ? { lat: o.lat, lon: o.lon, dirTo: o.dirTo, isoM: o.isoM, padM: o.padKm * 1000 } : null;
+}
+/** Downwind / crosswind / upwind of the source, from the modelled (or entered) wind. */
+function windRel(brg) {
+  const from = S.result?.met?.windFromDeg ?? +$('#windDir').value;
+  const d = Math.abs(((brg - (from + 180)) % 360 + 540) % 360 - 180);
+  return d <= 45 ? 'downwind' : d >= 135 ? 'upwind' : 'crosswind';
+}
+function refreshFacilities() {
+  S.facRows = assessFacilities(S.fac, { result: S.result, frame: S.result ? S.frame : null, site: S.site, erg: ergActive(), ach: +$('#optACH').value || 0.5 });
+  const byId = new Map(S.facRows.map(r => [r.f.id, r]));
+  mv.setFacilities({ type: 'FeatureCollection', features: S.fac.map(f => {
+    const r = byId.get(f.id), st = r && r.rank < Infinity ? rowStatus(r) : null;
+    const props = { id: f.id, cat: FAC_CATS[f.cat] ? f.cat : 'other', label: catOf(f.cat).sensitive ? '' : f.name, rank: r && r.rank < Infinity ? -100 + r.rank : 0 };
+    if (st) props.hit = st.color;
+    return { type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: [f.lon, f.lat] } };
+  }) });
+  renderFacSection();
+  if (!$('#facDrawer').classList.contains('hidden')) renderFacList();
+  refreshLegend();
+}
+function persistFac() { if (!saveFacilities(S.fac)) toast('Browser storage is full — export the facility list to keep it.', true, 7000); refreshFacilities(); }
+
+function chip(st) { return `<span class="fchip" style="--c:${st.color}">${esc(st.text)}</span>`; }
+function facIcon(f) { const c = catOf(f.cat); return `<span class="ficon" style="--c:${c.color}" title="${esc(c.label)}">${c.icon}</span>`; }
+
+/** Results-panel section: which critical facilities fall inside the risk areas. */
+function renderFacSection() {
+  const el = $('#facSection'); if (!el) return;
+  const U = S.units, rows = S.facRows, hit = rows.filter(r => r.rank < Infinity);
+  if (!S.fac.length) {
+    el.innerHTML = `<h3>Critical facilities</h3><p class="hint">Add schools, hospitals, fire and police stations, water and energy facilities, shelters and STEER registrants to see which fall inside the risk areas.</p><button class="small" data-openfac>Add facilities…</button>`;
+    el.querySelector('[data-openfac]').onclick = openFacDrawer;
+    return;
+  }
+  // summary by status
+  const groups = new Map();
+  for (const r of hit) { const st = rowStatus(r); const g = groups.get(st.text) || { st, n: 0, pop: 0 }; g.n++; g.pop += r.f.pop || 0; groups.set(st.text, g); }
+  const pop = hit.reduce((a, r) => a + (r.f.pop || 0), 0);
+  const steer = hit.filter(r => r.f.cat === 'steer'), steerPop = steer.reduce((a, r) => a + (r.f.pop || 1), 0);
+  const shelters = rows.filter(r => catOf(r.f.cat).refuge);
+  const badShel = shelters.filter(r => r.rank < Infinity);
+  const okShel = shelters.filter(r => r.rank === Infinity).sort((a, b) => (windRel(a.brg) === 'downwind') - (windRel(b.brg) === 'downwind') || a.dist - b.dist).slice(0, 5);
+  const checked = [S.result?.kind === 'plume' ? `modelled zones and the ± ${Math.round(S.result.theta)}° wind-shift band` : S.result ? 'modelled zones' : null, ergActive() ? 'the ERG overlay' : null].filter(Boolean).join(' and ');
+  const MAX = 150;
+  const line = (r) => {
+    const st = rowStatus(r), f = r.f;
+    const conc = r.peakOut != null ? `<span>${fmtPpm(r.peakOut)} ppm out · ${fmtPpm(r.peakIn)} in</span>` : '';
+    return `<div class="frow" data-fac="${esc(f.id)}" tabindex="0" title="Show on map${S.result?.kind === 'plume' ? ' and open the threat-at-point chart' : ''}">
+      ${facIcon(f)}<div class="fmain"><div class="fname">${esc(f.name)}</div>
+      <div class="fmeta">${fmtDistance(r.dist, U)} ${compass(r.brg)} · ${windRel(r.brg)}${r.arrival != null ? ` · arrives ≈ ${fmtDuration(r.arrival)}` : ''}${f.pop ? ` · ${Math.round(f.pop).toLocaleString()} ${f.cat === 'steer' ? 'in household' : 'occupants'}` : ''}</div>
+      ${conc ? `<div class="fmeta">${conc}${r.inZone ? ` — indoors still ≥ ${esc(r.inZone.name)}` : r.zone && r.peakIn != null ? ' — below all levels indoors' : ''}</div>` : ''}</div>${chip(st)}</div>`;
+  };
+  el.innerHTML = `<h3>Critical facilities <span class="hint" style="text-transform:none;letter-spacing:0">· ${hit.length} of ${S.fac.length} affected</span></h3>
+    ${checked ? '' : '<p class="hint">Run the model or draw the ERG overlay to check facilities against the risk areas.</p>'}
+    ${groups.size ? `<div class="fsum">${[...groups.values()].map(g => `<span class="fchip" style="--c:${g.st.color}">${g.n} · ${esc(g.st.text)}</span>`).join('')}</div>` : checked ? '<p class="hint">No loaded facility is inside the risk areas.</p>' : ''}
+    ${pop ? `<p class="hint">≈ ${Math.round(pop).toLocaleString()} people recorded at the affected sites (where occupancy, capacity or household size was given).</p>` : ''}
+    ${steer.length ? `<div class="warn steer">♿ <b>${steer.length} STEER registrant${steer.length > 1 ? 's' : ''}</b> (≈ ${steerPop} ${steerPop > 1 ? 'people' : 'person'}) in the risk areas — they may need individual notification, transport or medical support to shelter in place or evacuate.</div>` : ''}
+    ${badShel.length ? `<div class="warn">⛺ <b>Do not use</b> — shelter${badShel.length > 1 ? 's' : ''} inside a risk area: ${badShel.map(r => `${esc(r.f.name)} (${esc(rowStatus(r).text)})`).join('; ')}.</div>` : ''}
+    ${okShel.length && checked ? `<div class="fshel"><div class="hint"><b>Shelters clear of the risk areas</b> (crosswind or upwind listed first):</div>${okShel.map(r => `<div class="frow small" data-fac="${esc(r.f.id)}" tabindex="0">${facIcon(r.f)}<div class="fmain"><div class="fname">${esc(r.f.name)}</div><div class="fmeta">${fmtDistance(r.dist, U)} ${compass(r.brg)} of the source · ${windRel(r.brg)}${r.f.pop ? ` · capacity ${Math.round(r.f.pop).toLocaleString()}` : ''}</div></div></div>`).join('')}</div>` : ''}
+    <div class="flist">${hit.slice(0, MAX).map(line).join('')}</div>
+    ${hit.length > MAX ? `<p class="hint">+ ${hit.length - MAX} more — export the list (Export ▾ → Facilities at risk).</p>` : ''}
+    <p class="hint">${checked ? `Checked against ${checked}. ` : ''}Peak concentrations are at ground level outdoors and inside with ${+$('#optACH').value || 0.5} air changes/h. <a href="#" data-openfac>Manage facilities</a></p>`;
+  el.querySelectorAll('[data-openfac]').forEach(a => a.onclick = (e) => { e.preventDefault(); openFacDrawer(); });
+  el.querySelectorAll('[data-fac]').forEach(d => { const go = () => focusFacility(d.dataset.fac); d.onclick = go; d.onkeydown = (e) => { if (e.key === 'Enter') go(); }; });
+}
+function focusFacility(id) {
+  const f = facById(id); if (!f) return;
+  map.flyTo({ center: [f.lon, f.lat], zoom: Math.max(map.getZoom(), 14), duration: 900 });
+  if (S.result?.kind === 'plume') doProbe({ lng: f.lon, lat: f.lat });
+  facPopup(id);
+}
+let facPop = null;
+function facPopup(id) {
+  const f = facById(id); if (!f) return;
+  const r = S.facRows.find(x => x.f.id === id), c = catOf(f.cat);
+  const st = r && r.rank < Infinity ? rowStatus(r) : null;
+  const html = `<div class="facpop"><div class="fname">${c.icon} ${esc(f.name)}</div><div class="hint">${esc(c.label)}${f.addr ? ' · ' + esc(f.addr) : ''}</div>
+    ${f.pop ? `<div class="hint">${f.cat === 'steer' ? 'Household' : 'Occupants / capacity'}: ${Math.round(f.pop).toLocaleString()}</div>` : ''}
+    ${f.notes ? `<div class="hint">${esc(f.notes)}</div>` : ''}
+    ${r ? `<div style="margin:6px 0 2px">${st ? chip(st) : '<span class="hint">Outside the risk areas</span>'} <span class="hint">${fmtDistance(r.dist, S.units)} ${compass(r.brg)} of the source</span></div>` : ''}
+    ${r?.peakOut != null ? `<div class="hint">Peak ${fmtPpm(r.peakOut)} ppm outdoors · ${fmtPpm(r.peakIn)} ppm indoors${r.arrival != null ? ` · arrives ≈ ${fmtDuration(r.arrival)}` : ''}</div>` : ''}
+    <div class="hint" style="margin-top:4px">${esc(f.src || '')}</div>
+    <div class="row btns" style="margin-top:8px">${S.result?.kind === 'plume' ? '<button data-fp="probe">⌖ Threat here</button>' : ''}<button data-fp="edit">Edit</button><button data-fp="del">Delete</button></div></div>`;
+  facPop?.remove();
+  facPop = new maplibregl.Popup({ maxWidth: '300px', offset: 12 }).setLngLat([f.lon, f.lat]).setHTML(html).addTo(map);
+  const el = facPop.getElement();
+  el.querySelector('[data-fp="probe"]')?.addEventListener('click', () => doProbe({ lng: f.lon, lat: f.lat }));
+  el.querySelector('[data-fp="edit"]').addEventListener('click', () => { facPop.remove(); openFacModal(f); });
+  el.querySelector('[data-fp="del"]').addEventListener('click', () => { if (!confirm(`Delete “${f.name}”?`)) return; S.fac = S.fac.filter(x => x.id !== id); facPop.remove(); persistFac(); });
+}
+
+// add / edit modal
+const catOptions = (sel) => Object.entries(FAC_CATS).map(([k, c]) => `<option value="${k}"${k === sel ? ' selected' : ''}>${c.icon} ${esc(c.label)}</option>`).join('');
+function openFacModal(f) {
+  const isNew = !f.id;
+  $('#fm_title').textContent = isNew ? 'Add a critical facility' : 'Edit facility';
+  $('#fm_cat').innerHTML = catOptions(f.cat || S.lastFacCat || 'school');
+  $('#fm_name').value = f.name || ''; $('#fm_lat').value = f.lat?.toFixed(6) ?? ''; $('#fm_lon').value = f.lon?.toFixed(6) ?? '';
+  $('#fm_addr').value = f.addr || ''; $('#fm_pop').value = f.pop ?? ''; $('#fm_notes').value = f.notes || '';
+  $('#facModal').dataset.id = f.id || '';
+  $('#facModal').classList.remove('hidden');
+  setTimeout(() => $('#fm_name').focus(), 30);
+  if (isNew && !f.addr) reverseGeocode(f.lat, f.lon).then(t => { if (!$('#fm_addr').value && t) $('#fm_addr').value = t; }).catch(() => {});
+}
+$('#fm_save').addEventListener('click', () => {
+  const lat = parseFloat($('#fm_lat').value), lon = parseFloat($('#fm_lon').value);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return toast('Enter a latitude and longitude.', true);
+  const cat = $('#fm_cat').value; S.lastFacCat = cat;
+  const rec = { name: $('#fm_name').value.trim() || `${catOf(cat).label} (unnamed)`, cat, lat, lon, addr: $('#fm_addr').value.trim() || undefined,
+    pop: +$('#fm_pop').value > 0 ? +$('#fm_pop').value : undefined, notes: $('#fm_notes').value.trim() || undefined };
+  const id = $('#facModal').dataset.id;
+  if (id) Object.assign(facById(id), rec); else S.fac.push({ id: newId(), src: 'added by hand', ...rec });
+  $('#facModal').classList.add('hidden');
+  persistFac();
+  toast(`${id ? 'Updated' : 'Added'} ${rec.name}.`);
+});
+
+// drawer
+function openFacDrawer() { openDrawer('facDrawer'); renderFacDrawer(); }
+$('#btnFacilities').addEventListener('click', () => { if ($('#facDrawer').classList.contains('hidden')) openFacDrawer(); else $('#facDrawer').classList.add('hidden'); });
+$('#btnAddFac').addEventListener('click', () => setMode(S.mode === 'addfac' ? null : 'addfac'));
+$('#btnFacLayer').addEventListener('click', (e) => { const on = mv.facVisible === false; mv.setFacilitiesVisible(on); e.currentTarget.classList.toggle('on', on); refreshLegend(); });
+function defaultOsmRadius() {
+  if (S.result?.zones?.length) return Math.min(25, Math.max(1, Math.ceil(Math.max(...S.result.zones.map(z => z.reach || z.distance || 0)) * 1.3 / 1000)));
+  if (S.result) return Math.min(25, Math.max(1, Math.ceil(Math.max(...(S.result.thermal?.zones || S.result.blast?.zones || []).map(z => z.distance || 0), 500) * 1.5 / 1000)));
+  return 5;
+}
+function renderFacDrawer() {
+  const us = S.units === 'imperial';
+  const radii = [1, 2, 3, 5, 8, 10, 15, 20, 25];
+  const def = defaultOsmRadius(), defR = radii.find(x => x >= def) || 25;
+  $('#facBody').innerHTML = `
+    <p class="hint" style="margin-top:0">Facilities are checked against the threat zones, the wind-shift band and the ERG overlay every time you run the model or draw the overlay. They stay in this browser between scenarios.</p>
+    <div class="row btns"><button data-addfac class="toggle">✚ Add on map</button><button id="facImport">Import file…</button></div>
+    <label style="margin-top:6px">Category for imported rows with no recognisable type<select id="facDefCat"><option value="">Guess from type / name (else “Other”)</option>${catOptions('')}</select></label>
+    <p class="hint">CSV (latitude / longitude columns), GeoJSON or KML — for example HIFLD Open layers, county GIS exports, shelter lists or a STEER export. Names, type, address, capacity or household size are picked up when present.</p>
+    <h3>From OpenStreetMap</h3>
+    <div class="row two"><label>Radius around ${S.site ? 'the release point' : 'the map centre'}<select id="osmR">${radii.map(k => `<option value="${k}"${k === defR ? ' selected' : ''}>${us ? `${(k / 1.609344).toFixed(k < 3 ? 1 : 0)} mi (${k} km)` : `${k} km`}</option>`).join('')}</select></label>
+    <div class="row btns" style="align-self:end;margin:0"><button id="osmGo" class="primary-soft" style="width:100%">Find facilities</button></div></div>
+    <div class="osmcats">${Object.entries(FAC_CATS).filter(([, c]) => c.osm.length).map(([k, c]) => `<label class="chk"><input type="checkbox" value="${k}"${c.on ? ' checked' : ''}> ${c.icon} ${esc(c.label)}</label>`).join('')}</div>
+    <p class="hint">Coverage varies by area; check that key sites are present. Only the centre point and radius are sent to the OpenStreetMap Overpass service. Data © OpenStreetMap contributors (ODbL).</p>
+    <h3>Library <span id="facCount"></span></h3>
+    <div class="row two"><label style="margin:0"><input id="facFilter" placeholder="Filter by name or address"></label><label style="margin:0"><select id="facCatF"><option value="">All categories</option>${catOptions('')}</select></label></div>
+    <div id="facList"></div>
+    <div class="row btns" style="margin-top:10px"><button id="facExpGeo">Export library (GeoJSON)</button><button id="facClrOsm">Remove OSM items</button><button id="facClr">Clear all</button></div>
+    <p class="hint">Stored only in this browser and never uploaded. STEER registrant records are personal information: their names are hidden on the map and replaced by the address in printed reports and CSV exports. Remove them when no longer needed and follow your agency's data-handling rules.</p>`;
+  $$('#facBody [data-addfac]').forEach(b => b.onclick = () => { setMode(S.mode === 'addfac' ? null : 'addfac'); if (innerWidth < 860) $('#facDrawer').classList.add('hidden'); });
+  $('#facImport').onclick = () => {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true; inp.accept = '.csv,.txt,.geojson,.json,.kml';
+    inp.onchange = async () => {
+      for (const file of inp.files) {
+        try {
+          const { items, skipped, format } = parseFacilityFile(file.name, await file.text(), $('#facDefCat').value);
+          const n = mergeFacilities(S.fac, items);
+          const cats = {}; items.forEach(f => cats[f.cat] = (cats[f.cat] || 0) + 1);
+          toast(`${file.name} (${format}): added ${n} of ${items.length}${skipped ? `, ${skipped} rows without coordinates skipped` : ''}${items.length - n ? `, ${items.length - n} duplicates ignored` : ''}. ${Object.entries(cats).map(([k, v]) => `${v} ${catOf(k).label}`).join(', ')}.`, false, 9000);
+        } catch (e) { toast(`${file.name}: ${e.message}`, true, 8000); }
+      }
+      persistFac(); fitFacilities();
+    };
+    inp.click();
+  };
+  $('#osmGo').onclick = async () => {
+    const cats = $$('.osmcats input:checked').map(i => i.value);
+    if (!cats.length) return toast('Choose at least one category.', true);
+    const c = S.site || { lat: map.getCenter().lat, lon: map.getCenter().lng };
+    const R = +$('#osmR').value * 1000;
+    $('#osmGo').disabled = true; $('#osmGo').textContent = 'Searching…';
+    try {
+      const items = await fetchOSMFacilities(c.lat, c.lon, R, cats);
+      const n = mergeFacilities(S.fac, items);
+      persistFac();
+      toast(`OpenStreetMap: ${items.length} found, ${n} new added.`);
+    } catch (e) { toast(e.message, true, 8000); }
+    finally { $('#osmGo').disabled = false; $('#osmGo').textContent = 'Find facilities'; }
+  };
+  $('#facFilter').oninput = renderFacList; $('#facCatF').onchange = renderFacList;
+  $('#facExpGeo').onclick = () => download('facilities.geojson', JSON.stringify({ type: 'FeatureCollection', features: S.fac.map(f => ({ type: 'Feature', properties: { name: f.name, category: f.cat, address: f.addr, occupants: f.pop, notes: f.notes, source: f.src }, geometry: { type: 'Point', coordinates: [f.lon, f.lat] } })) }, null, 1), 'application/geo+json');
+  $('#facClrOsm').onclick = () => { const n = S.fac.filter(f => f.src === 'OpenStreetMap').length; if (n && confirm(`Remove ${n} OpenStreetMap facilities?`)) { S.fac = S.fac.filter(f => f.src !== 'OpenStreetMap'); persistFac(); } };
+  $('#facClr').onclick = () => { if (S.fac.length && confirm(`Remove all ${S.fac.length} facilities from this browser?`)) { S.fac = []; persistFac(); } };
+  setMode(S.mode);
+  renderFacList();
+}
+function renderFacList() {
+  const box = $('#facList'); if (!box) return;
+  const q = ($('#facFilter').value || '').toLowerCase(), cf = $('#facCatF').value;
+  const byId = new Map(S.facRows.map(r => [r.f.id, r]));
+  const list = S.fac.filter(f => (!cf || f.cat === cf) && (!q || `${f.name} ${f.addr || ''} ${f.notes || ''}`.toLowerCase().includes(q)))
+    .sort((a, b) => (byId.get(a.id)?.rank ?? Infinity) - (byId.get(b.id)?.rank ?? Infinity) || a.name.localeCompare(b.name));
+  $('#facCount').textContent = `(${S.fac.length})`;
+  const MAX = 400;
+  box.innerHTML = list.length ? list.slice(0, MAX).map(f => {
+    const r = byId.get(f.id), st = r && r.rank < Infinity ? rowStatus(r) : null;
+    return `<div class="frow small">${facIcon(f)}<div class="fmain"><div class="fname">${esc(f.name)}</div><div class="fmeta">${esc(catOf(f.cat).label)}${r && S.site ? ` · ${fmtDistance(r.dist, S.units)} ${compass(r.brg)}` : ''} · ${esc(f.src || '')}</div></div>
+      ${st ? chip(st) : ''}<button class="icon" data-fz="${esc(f.id)}" title="Show on map">⌖</button><button class="icon" data-fe="${esc(f.id)}" title="Edit">✎</button><button class="icon" data-fd="${esc(f.id)}" title="Delete">✕</button></div>`;
+  }).join('') + (list.length > MAX ? `<p class="hint">Showing ${MAX} of ${list.length} — filter to narrow.</p>` : '')
+    : `<p class="hint">${S.fac.length ? 'Nothing matches the filter.' : 'No facilities yet.'}</p>`;
+  box.querySelectorAll('[data-fz]').forEach(b => b.onclick = () => { const f = facById(b.dataset.fz); map.flyTo({ center: [f.lon, f.lat], zoom: Math.max(map.getZoom(), 14) }); facPopup(f.id); });
+  box.querySelectorAll('[data-fe]').forEach(b => b.onclick = () => openFacModal(facById(b.dataset.fe)));
+  box.querySelectorAll('[data-fd]').forEach(b => b.onclick = () => { S.fac = S.fac.filter(f => f.id !== b.dataset.fd); persistFac(); });
+}
+function fitFacilities() {
+  if (!S.fac.length || S.site) return;
+  const b = S.fac.reduce((bb, f) => bb.extend([f.lon, f.lat]), new maplibregl.LngLatBounds([S.fac[0].lon, S.fac[0].lat], [S.fac[0].lon, S.fac[0].lat]));
+  map.fitBounds(b, { padding: 60, maxZoom: 14, duration: 900 });
+}
+/** Report section (STEER registrants listed by address only). */
+function facReportHTML() {
+  const hit = S.facRows.filter(r => r.rank < Infinity);
+  if (!S.fac.length) return '';
+  const U = S.units;
+  const shel = S.facRows.filter(r => catOf(r.f.cat).refuge && r.rank === Infinity).sort((a, b) => a.dist - b.dist).slice(0, 5);
+  return `<h2>Critical facilities in the risk areas</h2>
+  <p class="sub">${hit.length} of ${S.fac.length} facilities affected (modelled zones${S.result?.kind === 'plume' ? `, ± ${Math.round(S.result.theta)}° wind-shift band` : ''}${ergActive() ? ', ERG overlay' : ''}).</p>
+  ${hit.length ? `<table class="zt"><tr><th>Facility</th><th>Category</th><th>Status</th><th>Distance</th><th>Arrival</th><th>Peak out / in (ppm)</th></tr>
+  ${hit.map(r => { const st = rowStatus(r); return `<tr><td>${esc(publicName(r.f))}${r.f.pop ? ` <span class="sub">(${Math.round(r.f.pop).toLocaleString()})</span>` : ''}</td><td>${esc(catOf(r.f.cat).label)}</td><td><span class="sw" style="background:${st.color}"></span>${esc(st.text)}</td><td>${fmtDistance(r.dist, U)} ${compass(r.brg)}</td><td>${r.arrival != null ? fmtDuration(r.arrival) : '—'}</td><td>${r.peakOut != null ? `${fmtPpm(r.peakOut)} / ${fmtPpm(r.peakIn)}` : '—'}</td></tr>`; }).join('')}</table>` : ''}
+  ${shel.length ? `<p class="sub">Nearest shelters outside the risk areas: ${shel.map(r => `${esc(r.f.name)} (${fmtDistance(r.dist, U)} ${compass(r.brg)}, ${windRel(r.brg)})`).join('; ')}.</p>` : ''}`;
+}
+refreshFacilities();
+$('#optACH').addEventListener('change', () => { if (S.result) refreshFacilities(); });
 // ───────────────────────── forecast timeline ─────────────────────────
 function setupTimeline() {
   const tl = $('#timeline');
@@ -1053,7 +1297,8 @@ document.addEventListener('click', (e) => { if (!e.target.closest('#exportMenu')
 $$('[data-export]').forEach(b => b.addEventListener('click', async () => {
   $('#exportMenu').classList.add('hidden');
   const k = b.dataset.export;
-  if (k === 'json') return download(`${slug()}.plumescope.json`, JSON.stringify(snapshot(), null, 2), 'application/json');
+  if (k === 'json') return download(`${slug()}.plumescope.json`, JSON.stringify({ ...snapshot(), facilities: S.fac }, null, 2), 'application/json');
+  if (k === 'faccsv') { if (!S.facRows.length) return toast('No facilities loaded — add some from the Facilities panel.', true); return download(`${slug()}-facilities.csv`, facilitiesCSV(S.facRows.filter(x => x.rank < Infinity), (m) => fmtDistance(m, S.units)), 'text/csv'); }
   if (!S.result) return toast('Run a scenario first.', true);
   if (k === 'png') return exportPNG(map, `${slug()}.png`);
   if (k === 'geojson') return exportGeoJSON(S.result, S.frame, `${slug()}.geojson`);
@@ -1062,7 +1307,7 @@ $$('[data-export]').forEach(b => b.addEventListener('click', async () => {
     const t = S.result.input.time, sp = solarPosition(t, S.frame.lat0, S.frame.lon0);
     const timeHTML = `${esc(fmtWhen(t))}<br>Sun ${sp.alt >= 0 ? `${sp.alt.toFixed(0)}° above` : `${(-sp.alt).toFixed(0)}° below`} the horizon, bearing ${sp.az.toFixed(0)}° — ${sp.alt > 0 ? 'day' : 'night'}`;
     const ergHTML = ergReportSection({ un: S.result.chem.un, units: S.units, presetId: S.result.input.src.preset || '', overlay: $('#btnERG').classList.contains('on') ? S.ergOverlay : null });
-    return exportReport({ result: S.result, frame: S.frame, map, name: $('#scenarioName').value, units: S.units, probe: S.probe, levels: S.levels, timeHTML, ergHTML });
+    return exportReport({ result: S.result, frame: S.frame, map, name: $('#scenarioName').value, units: S.units, probe: S.probe, levels: S.levels, timeHTML, ergHTML, facHTML: facReportHTML() });
   }
 }));
 function slug() { return ($('#scenarioName').value || 'scenario').replace(/[^\w-]+/g, '_').slice(0, 60); }
@@ -1108,7 +1353,7 @@ function renderScenarios() {
   $('#scNew').onclick = () => { if (confirm('Clear the current scenario?')) { try { localStorage.removeItem(LAST); } catch { } location.reload(); } };
   $('#scImport').onclick = () => {
     const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
-    inp.onchange = async () => { try { restore(JSON.parse(await inp.files[0].text())); toast('Scenario imported.'); } catch (e) { toast('Could not read file: ' + e.message, true); } };
+    inp.onchange = async () => { try { const j = JSON.parse(await inp.files[0].text()); restore(j); let nf = 0; if (Array.isArray(j.facilities)) { nf = mergeFacilities(S.fac, j.facilities); if (nf) { saveFacilities(S.fac); refreshFacilities(); } } toast(`Scenario imported${nf ? ` with ${nf} facilities` : ''}.`); } catch (e) { toast('Could not read file: ' + e.message, true); } };
     inp.click();
   };
   $$('[data-load]').forEach(b => b.onclick = () => { restore(lsGet(LS, [])[+b.dataset.load]); $('#scenDrawer').classList.add('hidden'); });

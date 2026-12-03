@@ -59,6 +59,14 @@ export const METHODS_HTML = `
 <li>Use the forecast timeline to see how zones change hour by hour — often the largest source of uncertainty in a real incident is the wind, not the model.</li>
 </ul>
 
+<h3>Critical facilities</h3>
+<ul>
+<li>A facility is “in” a threat zone when its point lies inside the drawn contour of that level (the highest level wins). Facilities outside every contour but inside the dashed ± 2σ<sub>θ</sub> sector, within the reach of the outermost zone, are reported as in the <b>wind-shift band</b> — they would be affected if the wind turned within its expected variability.</li>
+<li>For each affected site the threat-at-point calculation gives the arrival time (5 % of peak) and the peak outdoor and indoor concentrations, using the indoor air-change rate under Model options. For fires and explosions the check is by radius from the fire or blast centre.</li>
+<li>ERG checks use the overlay as drawn: inside the initial-isolation circle, or inside the downwind protective-action square.</li>
+<li>Each facility is a single point (an imported polygon is reduced to its centroid), so large campuses can be partly inside a zone while their point is not. Facility data are only as complete as their source; OpenStreetMap coverage varies.</li>
+</ul>
+
 <h3>9 · Limitations</h3>
 <ul>
 <li>Single-point, steady meteorology over the whole domain; no spatially varying wind field, sea breeze, or valley-flow modelling beyond the steering heuristic.</li>
@@ -95,5 +103,5 @@ Turner D.B. (1964) A diffusion model for an urban area. <i>J. Appl. Meteorol.</i
 Wieringa J. (1993) Representative roughness parameters for homogeneous terrain. <i>Boundary-Layer Meteorol.</i> 63:323–363.</p>
 
 <h3>Data sources</h3>
-<p class="cite">Weather: Open-Meteo (CC BY 4.0), ECMWF ERA5 via Open-Meteo, NOAA/NWS api.weather.gov. Geocoding: OpenStreetMap Nominatim. Basemap &amp; buildings: OpenFreeMap / OpenMapTiles, © OpenStreetMap contributors (ODbL). Terrain: AWS Terrain Tiles (Mapzen terrarium; SRTM, NED, ETOPO1 and others). Imagery: Esri World Imagery. Chemical data: PubChem (NCBI), EPA AEGL program, NIOSH NPG, PHMSA ERG 2024.</p>
+<p class="cite">Weather: Open-Meteo (CC BY 4.0), ECMWF ERA5 via Open-Meteo, NOAA/NWS api.weather.gov. Geocoding: OpenStreetMap Nominatim. Basemap &amp; buildings: OpenFreeMap / OpenMapTiles, © OpenStreetMap contributors (ODbL). Terrain: AWS Terrain Tiles (Mapzen terrarium; SRTM, NED, ETOPO1 and others). Imagery: Esri World Imagery. Facilities: OpenStreetMap via the Overpass API (ODbL) or user-supplied files. Chemical data: PubChem (NCBI), EPA AEGL program, NIOSH NPG, PHMSA ERG 2024.</p>
 `;
