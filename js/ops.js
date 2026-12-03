@@ -9,12 +9,13 @@ import { agency, firstPeriodEnd } from './agency.js';
 import { profile } from './shell.js';
 import { loadFacilities } from './facilities.js';
 import { INCIDENT_TYPES, typeOf, tOf, SOURCE } from './fieldlib.js';
+import { ORG, ESF, ORIGINS } from './eoc.js';
 import { FORMS, POSITIONS, buildContext, formStatus, packet, activityPeople, autoSituation, atOf, KINDS, ACT_MODES } from './icsforms.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const H = 3600000;
-const S = { editAsg: null, asgPre: null, incId: null, inc: null, kind: 'update', editId: null, replyTo: null, planPid: null, range: 'cur', personKind: 'person', editPerson: null };
+const S = { orgPid: null, editAsg: null, asgPre: null, incId: null, inc: null, kind: 'update', editId: null, replyTo: null, planPid: null, range: 'cur', personKind: 'person', editPerson: null };
 
 // ── helpers ──────────────────────────────────────────────────────────────
 function toast(msg, err = false) {
@@ -55,8 +56,9 @@ function startNextPeriod() {
   // Carry the plan forward: it is usually revised, not rewritten.
   const carry = last ? { objectives: [...(last.objectives || [])], emphasis: last.emphasis, safetyMessage: last.safetyMessage, sspRequired: last.sspRequired, sspLocation: last.sspLocation, medical: last.medical, radioNotes: last.radioNotes, weather: last.weather, complexity: last.complexity, imt: last.imt } : { objectives: [] };
   const p = store.put('periods', { incidentId: S.incId, n: (last?.n || 0) + 1, start: new Date(start).toISOString(), end: new Date(start + len).toISOString(), ...carry });
-  S.planPid = p.id; S.range = 'cur';
-  toast(`Operational period ${p.n} started. Objectives and safety message carried over: review them on the Plan tab.`);
+  if (last) store.putMany('org', orgOf(last.id).filter(o => o.name).map(o => ({ incidentId: S.incId, periodId: p.id, position: o.position, name: o.name, agency: o.agency, esf: o.esf, exercise: !!S.inc?.exercise })));
+  S.planPid = p.id; S.orgPid = p.id; S.range = 'cur';
+  toast(`Operational period ${p.n} started. Objectives, safety message and the EOC organization carried over: review them on the Plan and Org tabs.`);
   renderAll();
 }
 function selectIncident(id) {
@@ -283,7 +285,7 @@ function renderPeople() {
   const isRes = S.personKind === 'resource', ed = S.editPerson ? store.get('roster', S.editPerson) : null;
   const v = (k) => esc(ed?.[k] ?? '');
   const posOpts = Object.entries(POSITIONS).map(([g, ps]) => `<optgroup label="${g}">${ps.map(p => `<option${ed?.position === p ? ' selected' : ''}>${p}</option>`).join('')}</optgroup>`).join('');
-  const locs = ['Incident Command Post', 'EOC', 'Staging', 'Base', 'Field', 'Other'];
+  const locs = ['EOC', 'Staging area', 'Incident Command Post', 'Base', 'Field', 'Other'];
   $('#tab-people').innerHTML = `
   <div class="sec"><h3>${ed ? `Edit ${esc(ed.name)}` : 'Check in'} <span class="gets">→ ICS 211, 203, 205A, 201</span></h3>
     <div class="seg2"><button data-pk="person" class="${isRes ? '' : 'on'}">Person</button><button data-pk="resource" class="${isRes ? 'on' : ''}">Unit / team</button></div>
@@ -294,6 +296,7 @@ function renderPeople() {
     : `
       <div class="row two"><label>Name<input id="p_name" value="${v('name')}" placeholder="First Last"></label><label>Position<select id="p_position"><option value="">(none yet)</option>${posOpts}</select></label></div>
       <div class="row three"><label>Agency<input id="p_agency" value="${v('agency')}"></label><label>Call sign<input id="p_callSign" value="${v('callSign')}" placeholder="KD5ABC"></label><label>Phone / contact<input id="p_contact" value="${v('contact')}"></label></div>`}
+    <label>Coming from<select id="p_origin"><option value="">(not recorded)</option>${Object.entries(ORIGINS).map(([k, l]) => `<option value="${k}"${ed?.origin === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
     <div class="row two"><label>Checked in at<select id="p_loc">${locs.map(l => `<option${ed?.checkInLocation === l ? ' selected' : ''}>${l}</option>`).join('')}</select></label><label>Time<input id="p_time" type="datetime-local" step="60" value="${localInput(ed ? Date.parse(ed.checkIn) : Date.now())}"></label></div>
     <div class="row btns"><button class="primary" id="p_save">${ed ? 'Save' : 'Check in'}</button>${ed ? '<button id="p_cancel">Cancel</button>' : ''}</div>
   </div>
@@ -301,7 +304,7 @@ function renderPeople() {
     ${ppl.length ? ppl.map(p => `<div class="person ${p.checkOut ? 'out' : ''} ${same(p.name, me()) ? 'me' : ''}">
       <div class="pn">${esc(p.name)}${p.kind === 'resource' ? ` <span class="pill">${esc(p.type || 'unit')}</span>` : ''}${same(p.name, me()) ? ' <span class="pill confirmed">you</span>' : ''}</div>
       <div class="pb">${p.checkOut ? '' : `${p.kind !== 'resource' && !same(p.name, me()) ? `<button class="small" data-pme="${p.id}">That's me</button>` : ''}<button class="small" data-pout="${p.id}">Check out</button>`}<button class="small" data-pedit="${p.id}">Edit</button></div>
-      <div class="pm">${esc([p.position || p.assignment, p.agency, p.callSign, p.contact, p.kind === 'resource' && p.leader ? `leader ${p.leader}` : '', p.personnel ? `${p.personnel} people` : ''].filter(Boolean).join(' · '))}</div>
+      <div class="pm">${esc([p.position || p.assignment, p.agency, p.origin && p.origin !== 'local' ? ORIGINS[p.origin]?.replace(/ \(.*\)$/, '') : '', p.callSign, p.contact, p.kind === 'resource' && p.leader ? `leader ${p.leader}` : '', p.personnel ? `${p.personnel} people` : ''].filter(Boolean).join(' · '))}</div>
       ${!p.checkOut ? (() => { const a = activeFor(p.id); return `<div class="pm">${a ? `<span class="busy">On A${a.n} · ${ST[a.status].label.toLowerCase()}</span>: ${esc(a.work.slice(0, 60))}` : '<span class="free">Available</span>'}</div>`; })() : ''}
       <div class="pm">In ${hm(Date.parse(p.checkIn))} ${p.checkInLocation ? `at ${esc(p.checkInLocation)}` : ''}${p.checkOut ? ` · out ${hm(Date.parse(p.checkOut))}` : ''}</div></div>`).join('') : '<p class="muted">Nobody checked in yet.</p>'}
   </div>`;
@@ -313,17 +316,63 @@ function savePerson() {
   const name = g('#p_name');
   if (!name) { toast('Enter a name or unit ID.', true); return; }
   const t = Date.parse(g('#p_time'));
-  const rec = { incidentId: S.incId, kind: isRes ? 'resource' : 'person', name, agency: g('#p_agency'), contact: g('#p_contact'), checkInLocation: g('#p_loc'),
+  const rec = { incidentId: S.incId, kind: isRes ? 'resource' : 'person', name, agency: g('#p_agency'), contact: g('#p_contact'), checkInLocation: g('#p_loc'), origin: g('#p_origin'),
     checkIn: new Date(isFinite(t) ? t : Date.now()).toISOString(), exercise: !!S.inc?.exercise,
     ...(isRes ? { type: g('#p_type'), leader: g('#p_leader'), personnel: g('#p_personnel'), assignment: g('#p_assignment') } : { position: g('#p_position'), callSign: g('#p_callSign').toUpperCase() }) };
   if (S.editPerson) rec.id = S.editPerson;
+  const prev = S.editPerson ? store.get('roster', S.editPerson) : null;
   store.put('roster', rec);
+  const cp = currentPeriod();
+  if (!isRes && cp && rec.position && !['EOC Staff', 'Dispatcher', 'Volunteer', 'Other'].includes(rec.position)) {
+    const cur = orgOf(cp.id);
+    if (prev?.position && prev.position !== rec.position) { const old = cur.find(o => o.position === prev.position && same(o.name, prev.name)); if (old) store.remove('org', old.id); }
+    if (!cur.some(o => o.position === rec.position && same(o.name, name))) {
+      const open = cur.find(o => o.position === rec.position && !o.name);
+      if (open) store.put('org', { id: open.id, name }); else if (!cur.some(o => o.position === rec.position) || ORG.some(g => g.extra === rec.position)) store.put('org', { incidentId: S.incId, periodId: cp.id, position: rec.position, name, agency: rec.agency, exercise: !!S.inc?.exercise });
+    }
+  }
   if (!isRes && !me()) setMe(name);
   toast(`${esc(name)} ${S.editPerson ? 'updated' : 'checked in'}.`);
   S.editPerson = null;
-  renderPeople(); renderFeed(true); renderForms(); renderComposerHint();
+  renderPeople(); renderOrg(); renderFeed(true); renderForms(); renderComposerHint();
 }
 
+
+// ── EOC organization (per operational period → ICS 207, 203) ─────────────
+const orgOf = (pid) => store.list('org', o => o.incidentId === S.incId && o.periodId === pid);
+function orgPid() { const ps = periods(); return ps.some(p => p.id === S.orgPid) ? S.orgPid : currentPeriod()?.id; }
+/** Make sure someone named on the org chart is checked in; keep their check-in position current. */
+function ensureCheckedIn(name, position) {
+  const r = mine('roster').find(p => p.kind !== 'resource' && same(p.name, name) && !p.checkOut);
+  if (r) { if (orgPid() === currentPeriod()?.id && r.position !== position) store.put('roster', { id: r.id, position }); return false; }
+  store.put('roster', { incidentId: S.incId, kind: 'person', name, position, checkInLocation: 'EOC', checkIn: new Date().toISOString(), exercise: !!S.inc?.exercise });
+  return true;
+}
+function renderOrg() {
+  const el = $('#tab-org'); if (!el) return;
+  if (!S.incId || !periods().length) { el.innerHTML = '<div class="emptyhint">Start an incident first.</div>'; return; }
+  const pid = orgPid(), per = store.get('periods', pid), recs = orgOf(pid);
+  const slot = (pos) => { const r = recs.find(o => o.position === pos); return `<div class="oslot"><span class="ol">${esc(pos)}</span><input class="oin" data-pos="${esc(pos)}" data-oid="${r?.id || ''}" value="${esc(r?.name || '')}" list="meList" placeholder="Unstaffed" autocomplete="off"></div>`; };
+  const extra = (g) => recs.filter(o => o.position === g.extra).map(r => `<div class="oslot ox"><input class="oin" data-pos="${esc(g.extra)}" data-oid="${r.id}" value="${esc(r.name || '')}" list="meList" placeholder="Name" autocomplete="off">
+      <input class="oag" data-oid="${r.id}" value="${esc(r.agency || '')}" placeholder="${esc(g.agencyLabel || 'Agency')}">
+      ${g.id === 'reps' ? `<select class="oesf" data-oid="${r.id}"><option value="">ESF (optional)</option>${ESF.map(x => `<option${r.esf === x ? ' selected' : ''}>${x}</option>`).join('')}</select>` : ''}
+      <button class="small" data-orm="${r.id}" title="Remove">✕</button></div>`).join('') + `<button class="small" data-oadd="${esc(g.extra)}">+ ${esc(g.extra)}</button>`;
+  const staffed = (g) => recs.filter(o => o.name && ([...(g.slots || []), g.extra].includes(o.position))).length;
+  el.innerHTML = `<div class="sec"><h3>EOC organization <span class="gets">→ ICS 207, 203</span></h3>
+    <label>Operational period<select id="orgPer">${periods().map(p => `<option value="${p.id}"${p.id === pid ? ' selected' : ''}>OP ${p.n} · ${fmtRange(pStart(p), pEnd(p))}</option>`).join('')}</select></label>
+    <p class="hint">Who holds each position this period. Starting the next period carries it forward for review. Anyone named here who is not checked in is checked in at the EOC.</p>
+    <div class="row btns"><button class="small" data-oform="207">Org chart (ICS 207)</button><button class="small" data-oform="203">Assignment list (ICS 203)</button></div></div>
+    ${ORG.map(g => g.optional && !per?.intel && !staffed(g) ? `<div class="sec orgg off"><h3>${esc(g.title)}</h3><p class="hint">${esc(g.note)}</p><button class="small" data-ointel="1">Activate this section</button></div>`
+      : `<div class="sec orgg"><h3>${esc(g.title)} <span class="gets">${staffed(g)} staffed</span></h3>${g.note && !g.optional ? `<p class="hint">${esc(g.note)}</p>` : ''}
+      ${(g.slots || []).map(slot).join('')}${g.extra ? extra(g) : ''}</div>`).join('')}`;
+}
+function saveOrgName(t) {
+  const name = t.value.trim(), pos = t.dataset.pos, pid = orgPid();
+  if (t.dataset.oid) { if (name) store.put('org', { id: t.dataset.oid, name }); else if (!t.closest('.ox')) store.remove('org', t.dataset.oid); else store.put('org', { id: t.dataset.oid, name: '' }); }
+  else if (name) store.put('org', { incidentId: S.incId, periodId: pid, position: pos, name, exercise: !!S.inc?.exercise });
+  if (name && ensureCheckedIn(name, pos)) toast(`${esc(name)} checked in at the EOC as ${esc(pos)}.`);
+  renderOrg(); renderPeople(); renderForms();
+}
 
 // ── assignments (resource tracking, ICS 204) ─────────────────────────────
 const STATUS_FLOW = [
@@ -522,7 +571,7 @@ function rangeOf(sel) {
 function ctxFor(sel) {
   const R = rangeOf(sel);
   const rec = meRecord();
-  return buildContext({ incident: S.inc, period: R.period, from: R.from, to: R.to, roster: mine('roster'), log: mine('log'), messages: mine('messages'), assignments: mine('assignments'), channels: mine('channels'), reports: mine('reports'),
+  return buildContext({ incident: S.inc, period: R.period, from: R.from, to: R.to, roster: mine('roster'), org: orgOf((R.period || currentPeriod())?.id), log: mine('log'), messages: mine('messages'), assignments: mine('assignments'), channels: mine('channels'), reports: mine('reports'),
     facilities: loadFacilities(), preparer: { name: me(), position: rec?.position || '', callSign: rec?.callSign || '' } });
 }
 function renderForms() {
@@ -536,7 +585,7 @@ function renderForms() {
     <option value="all"${sel === 'all' ? ' selected' : ''}>Whole incident so far</option><option value="custom"${sel === 'custom' ? ' selected' : ''}>Custom time range…</option></select></label>
     ${sel === 'custom' ? `<div class="row two"><label>From<input id="rFrom" type="datetime-local" step="60" value="${prev.from || localInput(Date.now() - 12 * H)}"></label><label>To<input id="rTo" type="datetime-local" step="60" value="${prev.to || localInput(Date.now())}"></label></div>` : ''}
     <p class="hint">Prepared by <b>${esc(c.preparer.name || '(set "You are")')}</b>${c.preparer.position ? `, ${esc(c.preparer.position)}` : ''}. Green: ready. Yellow: usable, something to add. Hollow: nothing recorded yet (prints blank).</p></div>
-  <div class="row btns" style="margin-bottom:12px"><button class="primary" data-pack="iap">Incident Action Plan (202, 203, 205, 205A, 206, 208)</button><button data-pack="all">Everything</button></div>
+  <div class="row btns" style="margin-bottom:12px"><button class="primary" data-pack="iap">Action Plan (202, 203, 204, 205, 205A, 206, 207, 208)</button><button data-pack="all">Everything</button></div>
   ${FORMS.map(f => `<div class="frm"><span class="dot ${st[f.id].state}"></span><div class="ft">ICS ${f.id} · ${f.title}</div>
     <div class="fb">${f.id === '214' && ppl.length > 1 ? `<select data-who="214"><option value="">Everyone</option>${ppl.map(p => `<option>${esc(p.name)}</option>`).join('')}</select>` : ''}
       ${f.id === '213' && msgs.length > 1 ? `<select data-who="213"><option value="">All messages</option>${msgs.map(m => `<option value="${m.id}">#${m.msgNo || ''} ${esc((m.subject || m.text).slice(0, 30))}</option>`).join('')}</select>` : ''}
@@ -555,12 +604,13 @@ function openForms(ids, opts = {}) {
 // ── layout ───────────────────────────────────────────────────────────────
 function setTab(t) {
   $$('.otabs [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-  for (const p of ['people', 'assign', 'plan', 'radio', 'forms']) $(`#tab-${p}`).classList.toggle('hidden', p !== t);
+  for (const p of ['people', 'org', 'assign', 'plan', 'radio', 'forms']) $(`#tab-${p}`).classList.toggle('hidden', p !== t);
+  if (t === 'org') renderOrg();
   if (t === 'forms') renderForms();
   if (t === 'assign') renderAssign();
 }
 function setMob(m) {
-  document.body.classList.remove('mob-feed', 'mob-people', 'mob-assign', 'mob-plan', 'mob-forms');
+  document.body.classList.remove('mob-feed', 'mob-people', 'mob-org', 'mob-assign', 'mob-plan', 'mob-forms');
   document.body.classList.add(`mob-${m}`);
   $$('.mobtabs [data-mob]').forEach(b => b.classList.toggle('on', b.dataset.mob === m));
   if (m !== 'feed') setTab(m);
@@ -572,7 +622,7 @@ function renderOpChip() {
   $('#opChip').textContent = over ? `OP ${cur.n} ended · start next?` : `OP ${cur.n} · until ${hm(pEnd(cur))}`;
   $('#opChip').style.borderColor = over ? 'rgba(255,59,92,.7)' : '';
 }
-function renderAll(scroll) { renderIncSel(); renderOpChip(); renderFeed(scroll); renderPeople(); renderAssign(); renderPlan(); renderRadio(); renderForms(); renderComposerHint(); }
+function renderAll(scroll) { renderIncSel(); renderOpChip(); renderFeed(scroll); renderPeople(); renderOrg(); renderAssign(); renderPlan(); renderRadio(); renderForms(); renderComposerHint(); }
 
 // ── wire up ──────────────────────────────────────────────────────────────
 function wire() {
@@ -620,7 +670,11 @@ function wire() {
     else if (t.id === 'chAdd') { store.put('channels', { incidentId: S.incId, order: mine('channels').length }); renderRadio(); }
     else if (d.chdel) { store.remove('channels', d.chdel); renderRadio(); renderForms(); }
     else if (d.form) { const who = t.closest('.frm').querySelector('[data-who]'); openForms([d.form], who?.value ? { [d.form]: d.form === '214' ? { person: who.value } : { id: who.value } } : {}); }
-    else if (d.pack) openForms(d.pack === 'iap' ? ['202', '203', '204', '205', '205A', '206', '208'] : FORMS.map(f => f.id));
+    else if (d.pack) openForms(d.pack === 'iap' ? ['202', '203', '204', '205', '205A', '206', '207', '208'] : FORMS.map(f => f.id));
+    else if (d.oform) { const keep = S.range; S.range = orgPid(); openForms([d.oform]); S.range = keep; }
+    else if (d.oadd) { const r = store.put('org', { incidentId: S.incId, periodId: orgPid(), position: d.oadd, name: '', exercise: !!S.inc?.exercise }); renderOrg(); $(`.oin[data-oid="${r.id}"]`)?.focus(); }
+    else if (d.orm) { store.remove('org', d.orm); renderOrg(); renderForms(); }
+    else if (d.ointel) { store.put('periods', { id: orgPid(), intel: true }); renderOrg(); }
     else if (t.id === 'a_save') saveAssignment();
     else if (t.id === 'a_cancel') { S.editAsg = null; S.asgPre = null; renderAssign(); }
     else if (d.astep) stepAssignment(d.astep);
@@ -641,6 +695,10 @@ function wire() {
       if (r && !$('#a_loc').value.trim()) $('#a_loc').value = r.location || '';
     }
     if (t.id === 'planP') { S.planPid = t.value; renderPlan(); }
+    else if (t.id === 'orgPer') { S.orgPid = t.value; renderOrg(); }
+    else if (t.classList.contains('oin')) saveOrgName(t);
+    else if (t.classList.contains('oag')) { store.put('org', { id: t.dataset.oid, agency: t.value.trim() }); renderForms(); }
+    else if (t.classList.contains('oesf')) { store.put('org', { id: t.dataset.oid, esf: t.value }); renderForms(); }
     else if (t.dataset.pf === 'sspRequired') { store.put('periods', { id: S.planPid, sspRequired: t.checked }); renderPlan(); renderForms(); }
     else if (t.id === 'p_position' && t.value === 'Other') { /* free choice kept */ }
     else if (t.id === 'chPreset' && t.value !== '') { store.put('channels', { incidentId: S.incId, order: mine('channels').length, ...PRESETS[+t.value] }); renderRadio(); renderForms(); }
@@ -650,6 +708,7 @@ function wire() {
   store.on('reports', () => { renderFeed(); renderForms(); renderAssign(); });
   store.on('incidents', renderIncSel);
   store.on('messages', () => { renderFeed(); renderForms(); });
+  store.on('org', () => { if (!document.activeElement?.closest('#tab-org')) renderOrg(); });
   store.on('log', () => { renderFeed(); renderForms(); });
   setInterval(renderOpChip, 60000);
 }

@@ -2,6 +2,8 @@
 
 One home for several emergency-management tools, organised by the five mission areas (Prevent, Protect, Prepare, Respond, Recover). It opens on Respond.
 
+It is built for the **EOC and its interface with incident command**, not to run field command: local dispatch keeps managing local resources, and the EOC is activated when outside resources come in (mutual aid, regional, state, federal, other states). Texas law and practice first.
+
 | Page | What it is |
 |---|---|
 | `index.html` | Toolkit home: modules by phase. Incidents show under Respond and Recover; exercises under Prepare |
@@ -9,9 +11,11 @@ One home for several emergency-management tools, organised by the five mission a
 | `ops.html` | **Incident log**: running log, check-in, plan and radio channels, with ICS forms built from them |
 | `field.html` | **Field reports**: 911, responder radio, amateur radio and spotter reports on a map |
 | `wildland.html` | **Wildland Fire** (WFMS), shown inside the toolkit header |
+| `messages.html` | **Messages** between people by name or ICS position; each message and reply is kept as an ICS 213 |
+| `activity.html` | **My activity**: one person's activity, posts and messages for any dates, with their ICS 214 and 213s |
 | `settings.html` | Profile and preferences (you), agency settings, data and backup, accounts (planned) |
 
-Every page shares one header (`js/shell.js`): the EM Toolkit brand (back to home), a switcher between tools, and the profile menu in the upper right (Profile, Preferences, Agency settings, Data and backup, Accounts and sharing).
+Every page shares one header (`js/shell.js`): the EM Toolkit brand (back to home), a switcher between tools, **✎ Log activity** (a call, email, meeting or site visit, day to day or on an incident, from any page), **✉ Messages** with an unread count, and the profile menu in the upper right (Profile, Preferences, Agency settings, Data and backup, Accounts and sharing).
 
 Deep links: `plume.html?open=facilities`, `plume.html?open=warning`, `field.html?incident=<id>`, `field.html?new=1`, `ops.html?incident=<id>`, `ops.html?new=1&exercise=1`, `ops.html#assign`, `ops.html?incident=<id>&assign=<reportId>`, `settings.html#agency`.
 
@@ -45,8 +49,9 @@ There is no login yet. Everything is saved in the browser (localStorage) on one 
 
 Nobody fills in an ICS form. People work in a running log and the forms are built from it.
 
-- **Log.** A chat-style feed. Post an update, an action taken, a decision, a message (start with `@name` to address someone) or radio traffic (from/to call signs, channel). Star key events. Late entries take their own time. Entries are never erased: Strike crosses one out with a reason (the paper-log practice), and edits are shown as edited. Field reports appear in the feed as they arrive.
-- **People.** Check in people (name, ICS position, agency, call sign, contact) and units or teams (type, leader, number of people, assignment). "You are" says who is typing; it is a name, not a login.
+- **Log.** A chat-style feed. `@name` sends a real message (see Messages); "Message (record)" files one sent on paper or by phone. Post an update, an action taken, a decision, a message (start with `@name` to address someone) or radio traffic (from/to call signs, channel). Star key events. Late entries take their own time. Entries are never erased: Strike crosses one out with a reason (the paper-log practice), and edits are shown as edited. Field reports appear in the feed as they arrive.
+- **Org.** The EOC organization for each operational period: policy group (in Texas the county judge or mayor is the emergency management director, Gov. Code §418.1015), EOC director, command staff, agency representatives and ESF desks, the Operations, Planning, Logistics and Finance/Administration sections, Intelligence/Investigations when activated, and the field incident commanders the EOC supports. It carries forward to the next period for review and builds the ICS 207 chart and 203.
+- **People.** Check in people (name, ICS position, agency, call sign, contact) and units or teams (type, leader, number of people, assignment), with where they came from: local, mutual aid, regional, state, federal, another state (EMAC) or a volunteer organization. "You are" says who is typing; it is a name, not a login.
 - **Assign.** Pick open needs from field reports, say what needs doing and where (division or group), and tick who goes: each unit shows whether it is available or already on an assignment. Move it along with one button: en route, on scene, complete. Each step is written to the log under your name, and completing it resolves the field-report need. The Field reports needs list shows the assignment status, or an Assign link.
 - **Plan.** Plain-language boxes per operational period: objectives, command emphasis, situation, weather, safety message, medical procedures, status numbers. Starting the next period carries the plan forward for review.
 - **Radio.** Channel list with national interoperability presets (verify against your state plan).
@@ -58,13 +63,14 @@ Nobody fills in an ICS form. People work in a running log and the forms are buil
 | 202 Incident Objectives | Plan tab |
 | 203 Organization Assignment List | check-in positions |
 | 204 Assignment List | Assign tab: one page per division or group with its supervisor, units, work, special instructions and channel |
+| 207 Incident Organization Chart | Org tab |
 | 205 / 205A | Radio tab; roster contacts and call signs |
 | 206 Medical Plan | nearby hospitals from the facilities library, ambulance units, medical procedures |
 | 208 Safety Message | Plan tab |
 | 209 Incident Status Summary | field-report totals (people, damaged and destroyed structures), key events, status numbers |
 | 211 Check-In List | check-ins |
-| 213 General Message | each message and its reply |
-| 214 Activity Log | one per person: their posts, field reports they entered, check-in and check-out |
+| 213 General Message | each message in Messages and the next reply from someone else; recorded paper or phone messages |
+| 214 Activity Log | one per person: their posts and activities, messages sent, field reports entered, check-in and check-out. Day-to-day 214s come from My activity |
 | 309 Communications Log | radio entries |
 
 Layouts follow the FEMA ICS forms booklet. They are printable pages, not the FEMA fillable PDFs; signatures stay on paper.
@@ -175,7 +181,11 @@ index.html            toolkit home
 settings.html         profile, preferences, agency settings, data and backup
 wildland.html         Wildland Fire inside the toolkit header
 wildland/             vendored WFMS copy (tools/sync-wfms.sh refreshes it)
-js/shell.js, css/shell.css  shared header: brand, tool switcher, profile menu
+js/shell.js, css/shell.css  shared header: brand, tool switcher, Log activity, Messages, profile menu
+js/messaging.js       messages, unread counts, who you are on this device
+messages.html, js/messages.js  Messages
+activity.html, js/activity.js  My activity
+js/eoc.js             EOC organization, ESFs, resource origins
 js/settings.js, js/agency.js  settings pages; agency defaults and operational period rhythm
 plume.html            PlumeScope UI shell
 field.html            Field reports UI shell

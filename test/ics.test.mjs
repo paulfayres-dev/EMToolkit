@@ -47,7 +47,17 @@ const h202 = renderForm('202', c);
 ok(h202.includes('Primary search of all damaged homes') && h202.includes('INCIDENT OBJECTIVES (ICS 202)') && h202.includes('EXERCISE'), '202 has objectives, title, exercise banner');
 ok(/☒ ICS 205/.test(h202) && /☒ ICS 208/.test(h202), '202 IAP checklist ticks forms that have content');
 const h203 = renderForm('203', c);
-ok(/IC\/UCs<\/td><td>Pat Lee/.test(h203), '203 puts IC in command staff');
+ok(/IC \(field\)[^<]*<\/td><td>Pat Lee/.test(h203), '203 lists the field IC');
+const org = [
+  { id: 'o1', position: 'EOC Director', name: 'Dana Cruz' }, { id: 'o2', position: 'Emergency Management Director', name: 'Judge Allen' },
+  { id: 'o3', position: 'Agency Representative', name: 'Lee Park', agency: 'American Red Cross', esf: 'ESF 6 Mass Care, Housing and Human Services' },
+  { id: 'o4', position: 'Planning Section Chief', name: 'Sam Ortiz' }, { id: 'o5', position: 'Incident Commander', name: 'Chief Ray', agency: 'Crandall FD, tornado scene' },
+];
+const co = buildContext({ incident: inc, period: p1, from: Date.parse(p1.start), to: Date.parse(p1.end), roster, org, log });
+const h203o = renderForm('203', co), h207 = renderForm('207', co);
+ok(/EOC Director<\/td><td>Dana Cruz/.test(h203o) && h203o.includes('American Red Cross · ESF 6') && /Chief Ray/.test(h203o), '203 from the EOC organization');
+ok(h207.includes('INCIDENT ORGANIZATION CHART (ICS 207)') && h207.includes('Judge Allen') && h207.includes('Sam Ortiz') && h207.includes('Crandall FD, tornado scene') && !h207.includes('Intelligence/Investigations Section'), '207 chart, intel section hidden until staffed');
+ok(co.ic.name === 'Dana Cruz', 'EOC Director approves forms');
 ok(renderForm('205', c).includes('151.1375'), '205 lists channel');
 ok(renderForm('205A', c).includes('Call sign KD5ABC'), '205A has call sign');
 const h206 = renderForm('206', c);
@@ -84,7 +94,7 @@ ok(st['204'].state === 'ok', '204 status');
 ok(st['202'].state === 'ok' && st['309'].state === 'ok' && st['214'].text.startsWith('2 people'), 'status lines');
 const pk = packet(['202', '203', '205', '205A', '206', '208'], c);
 ok((pk.match(/class="page"/g) || []).length === 6 && pk.startsWith('<!doctype html>'), 'IAP packet has six pages');
-for (const id of ['201', '202', '203', '204', '205', '205A', '206', '208', '209', '211', '213', '214', '309']) {
+for (const id of ['201', '202', '203', '204', '207', '205', '205A', '206', '208', '209', '211', '213', '214', '309']) {
   const empty = buildContext({ incident: { name: 'Empty', startedAt: iso(0) }, period: {}, from: T0, to: T0 + 3600000 });
   let okk = true; try { renderForm(id, empty); } catch (e) { okk = false; console.log(e); }
   ok(okk, `ICS ${id} renders with an empty record`);
