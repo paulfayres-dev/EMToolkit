@@ -11,6 +11,7 @@ It is built for the **EOC and its interface with incident command**, not to run 
 | `ops.html` | **Incident log**: running log, check-in, plan and radio channels, with ICS forms built from them |
 | `field.html` | **Field reports**: 911, responder radio, amateur radio and spotter reports on a map |
 | `planning.html` | **Planning P**: each Operational Period's meetings scheduled automatically, with agendas, attendees from the org chart, notes, decisions and IAP approval |
+| `policy.html` | **Policy room dashboard**: the incident at a glance for the policy room TV |
 | `resources.html` | **Resource requests**: request, approve, order, track to arrival and release outside resources; each prints as an ICS 213RR |
 | `wildland.html` | **Wildland Fire** (WFMS), shown inside the toolkit header |
 | `messages.html` | **Messages** to a person, a position, or a group (a section, command and general staff, a team such as Fire Suppression) in a chosen Operational Period; each message and reply is kept as an ICS 213 |
@@ -62,6 +63,17 @@ Nobody fills in an ICS form. People work in a running log and the forms are buil
 - **Log views.** Filter the log to one Operational Period, the current one, or all. **By section** shows a column each for Command, Operations, Planning, Logistics, Finance/Admin, Intelligence/Investigations, field reports and unassigned entries. An entry goes to its author's section from their seat on that Operational Period's org chart (so someone who moves from Operations to Logistics is filed under each in turn); resource request steps go to Logistics, assignment steps to Operations, Planning P meeting entries to Planning. Hide or show sections with the chips (in either view) or a column's ✕.
 - **Org.** The EOC organization for each Operational Period: policy group (in Texas the county judge or mayor is the emergency management director, Gov. Code §418.1015), EOC director, command staff, agency representatives and ESF desks, the Operations, Planning, Logistics and Finance/Administration sections, Intelligence/Investigations when activated, and the field incident commanders the EOC supports. Sections can hold groups and teams (Fire Suppression, Shelter Team) with a supervisor and members. **Plan OP n** sets up the next period ahead of time, copied from this one, so you can name who is coming on; starting the next period then brings the planned one forward. It carries forward to the next period for review and builds the ICS 207 chart and 203.
 - **Messaging by seat.** In Messages, pick the incident and Operational Period, then address people by name, position or group. Positions and groups follow that period's org chart when the message is read: whoever holds the seat gets it, including someone assigned to a planned period who has not come on yet, and the message is waiting in their inbox. The names it reached at send time are kept with the message.
+
+## Policy room dashboard
+
+`policy.html` is built for a TV in the policy room, so elected officials can see the situation while they decide. It refreshes itself as the EOC works. **TV mode** goes full screen with larger type.
+
+- **Header:** incident, type and county, day of the incident, the current Operational Period and time left, and the clock.
+- **Key numbers:** resources on the incident (and the change since this Operational Period began), people working in the EOC, field reports (and how many are damage), open resource requests (urgent ones flagged), state and federal requests (arrived and pending), open assignments.
+- **Map** of located field reports by type.
+- **Resources by Operational Period:** a stacked bar per Operational Period by category (fire, EMS, search and rescue, law enforcement, aircraft, public works and equipment, other), with a plain sentence on the latest change, such as "Operational Period 3 against 2: up 1 overall. Fire −1, Law enforcement +1." A resource counts in every Operational Period it was on the incident. Table view for exact numbers.
+- **Outside help:** every request that went to mutual aid, the region, the state (STAR), federal or EMAC, or is being escalated, with when it was asked for, approved by the EOC, sent to the source, en route and arrived, and the STAR or mission number.
+- **Objectives** for the current Operational Period and the latest **key events and decisions**.
 
 ## Planning P
 
@@ -227,6 +239,8 @@ js/requests.js        resource requests: status flow, source ladder, arrival che
 js/resources.js       the Resource Requests page
 js/planningp.js       Planning P steps, agendas, schedule, calendar file
 js/planning.js        the Planning P page
+js/analytics.js       resource categories per Operational Period, trends, outside help (used by the policy room)
+js/policy.js          the policy room dashboard
 js/periods.js         Operational Periods: plan the next, retime, line up on a shift change
 messages.html, js/messages.js  Messages
 activity.html, js/activity.js  My activity

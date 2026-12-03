@@ -27,6 +27,8 @@ const MODULES = [
     text: 'Post updates, decisions, messages and radio traffic; check people in. ICS 201–214 and 309 build themselves from the log for any Operational Period.' },
   { id: 'assign', icon: '🚒', title: 'Assignments & resources', href: 'ops.html#assign', phases: ['respond'],
     text: 'Send units and teams to open needs, track en route, on scene and complete, and see who is available. Builds the ICS 204.', note: 'In Incident log' },
+  { id: 'policy', icon: '📺', title: 'Policy room dashboard', href: 'policy.html', phases: ['respond', 'recover'],
+    text: 'The incident at a glance for elected officials on the policy room TV: map, key numbers, resources by Operational Period, state and federal requests, objectives and decisions.' },
   { id: 'planningp', icon: '🅿', title: 'Planning P and meetings', href: 'planning.html', phases: ['respond', 'recover'],
     text: 'Walk the EOC through the planning cycle: each meeting scheduled from the Operational Period, with its agenda, who attends from the org chart, notes, decisions and IAP approval.' },
   { id: 'requests', icon: '📦', title: 'Resource requests', href: 'resources.html', phases: ['respond', 'recover'],

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Policy Room · EM Toolkit</title>
+<meta name="description" content="A dashboard for the policy room TV: the incident at a glance, with a map, resources over each Operational Period, state and federal requests, objectives and key decisions.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='6' width='26' height='17' rx='2' fill='%230d131c' stroke='%234cc9f0' stroke-width='2'/%3E%3Cpath d='M8 19v-4M13 19v-7M18 19v-5M23 19v-9' stroke='%23ff9f1c' stroke-width='2'/%3E%3Cpath d='M12 27h8' stroke='%234cc9f0' stroke-width='2'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/field.css">
+<link rel="stylesheet" href="css/policy.css">
+</head>
+<body class="pol">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="dwrap">
+  <div class="dbar">
+    <label>Incident<select id="inc"></select></label>
+    <span class="hint" id="upd"></span>
+    <button class="ghost" id="bTv" title="Full screen for the policy room TV. Esc to leave.">⛶ TV mode</button>
+  </div>
+  <section class="dhead" id="head"></section>
+  <section class="kpis" id="kpis"></section>
+  <section class="dgrid">
+    <div class="card mapcard"><h3>Field reports</h3><div id="map"></div><div class="mleg" id="mleg"></div></div>
+    <div class="card"><div class="ch"><h3>Resources on the incident, by Operational Period</h3><button class="small ghost" id="bTbl" aria-pressed="false">Table</button></div>
+      <div class="legend" id="leg"></div><div class="bars" id="bars"></div><div id="tbl" class="hidden"></div>
+      <p class="dnote" id="trend"></p></div>
+    <div class="card wide"><h3>Outside help: state, federal and mutual aid requests</h3><div id="help"></div></div>
+    <div class="card"><h3 id="objT">Objectives</h3><ol class="objl" id="obj"></ol></div>
+    <div class="card"><h3>Key events and decisions</h3><ul class="keyl" id="key"></ul></div>
+  </section>
+</main>
+<div class="tip hidden" id="tip" role="tooltip"></div>
+<script src="vendor/maplibre-gl.js"></script>
+<script type="module" src="js/policy.js"></script>
+</body>
+</html>
