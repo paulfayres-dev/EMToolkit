@@ -379,3 +379,4 @@ a.badge:hover { border-color: var(--accent); }
 .wmsg textarea { width: 100%; background: rgba(5,9,14,.6); border: 1px solid var(--line); border-radius: 8px; color: var(--text); padding: 7px 9px; font-family: inherit; font-size: 12.5px; line-height: 1.45; resize: vertical; }
 .wchk { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 5px; font-size: 10.5px; } .wchk .ok { color: #2ee6a6; } .wchk .bad { color: #ff8fa3; }
 #warnBody label { display: block; }
+.ghost.evgo { border-color: rgba(255, 59, 92, .55); color: #ffb3c0; }

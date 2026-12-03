@@ -1,13 +1,14 @@
 # EM Toolkit
 
-One home for several emergency-management tools, organised by the five mission areas (Prevent, Protect, Prepare, Respond, Recover). It opens on Respond.
+One home for several emergency-management tools, organized by **Emergency Support Function** (ESF): you cannot plan for every hazard, but you can plan for the work (evacuation, sheltering, warning, logistics) and the tools that do it. The home page opens grouped by ESF; the five mission areas (Prevent, Protect, Prepare, Respond, Recover) are still one click away.
 
 It is built for the **EOC and its interface with incident command**, not to run field command: local dispatch keeps managing local resources, and the EOC is activated when outside resources come in (mutual aid, regional, state, federal, other states). Texas law and practice first.
 
 | Page | What it is |
 |---|---|
-| `index.html` | Toolkit home: modules by phase. Incidents show under Respond and Recover; exercises under Prepare |
-| `plume.html` | **PlumeScope**, the hazmat release modeller described below (also critical facilities, evacuation routes, public warning) |
+| `index.html` | Toolkit home: tools by ESF (with each open incident's next step), or by phase. Incidents show under Respond and Recover; exercises under Prepare |
+| `plume.html` | **PlumeScope**, the hazmat release modeller described below (also critical facilities). **Evacuate this area** hands its threat zone to Evacuation & Shelter |
+| `evacuation.html` | **Evacuation & Shelter** (ESF 1, 6, 13, 15) for any incident: protective action areas, order and lift, routes, traffic control points and shelters, public warning |
 | `ops.html` | **Incident log**: running log, check-in, plan and radio channels, with ICS forms built from them |
 | `field.html` | **Field reports**: 911, responder radio, amateur radio and spotter reports on a map |
 | `planning.html` | **Planning P**: each Operational Period's meetings scheduled automatically, with agendas, attendees from the org chart, notes, decisions and IAP approval |
@@ -21,7 +22,7 @@ It is built for the **EOC and its interface with incident command**, not to run 
 
 Every page shares one header (`js/shell.js`): the EM Toolkit brand (back to home), a switcher between tools, **✎ Log activity** (a call, email, meeting or site visit, day to day or on an incident, from any page), **✉ Messages** with an unread count, and the profile menu in the upper right (Profile, Preferences, Agency settings, Data and backup, Accounts and sharing).
 
-Deep links: `plume.html?open=facilities`, `plume.html?open=warning`, `field.html?incident=<id>`, `field.html?new=1`, `ops.html?incident=<id>`, `ops.html?new=1&exercise=1`, `ops.html#assign`, `ops.html?incident=<id>&assign=<reportId>`, `settings.html#agency`.
+Deep links: `evacuation.html?incident=<id>&area=<id>`, `plume.html?incident=<id>`, `plume.html?open=facilities`, `plume.html?open=warning`, `field.html?incident=<id>`, `field.html?new=1`, `ops.html?incident=<id>`, `ops.html?new=1&exercise=1`, `ops.html#assign`, `ops.html?incident=<id>&assign=<reportId>`, `settings.html#agency`.
 
 ### Entering things
 
@@ -91,6 +92,21 @@ Nobody fills in an ICS form. People work in a running log and the forms are buil
 - **Print** an agenda with attendance and minutes, or every agenda in the cycle, and download the meetings as a calendar file (.ics) for Outlook, Google or Apple calendars.
 
 The names follow the FEMA planning process, with the EOC director and policy group in the incident commander's and agency administrator's places.
+
+## Incident types and the ESF workflow
+
+An incident's **type** (Hazmat, Wildland fire, Tornado, Flood and so on) decides which ESFs lead and the first steps: what to learn first, and what it feeds. The steps show as a strip on the Incident Log and on Evacuation & Shelter; each links to its tool, done steps are ticked from the incident's own records, and the next one is lit. A new incident can open its first step straight away (**Create and open Hazmat Plume →**).
+
+Hazmat, for example: size up the release (Hazmat Plume, ESF 10) → decide protective actions (ESF 13) → evacuation routes and shelters (ESF 6) → warn the public (ESF 15) → get the resources (Staging, ESF 7) → plan the next Operational Period (ESF 5). Wildland fire, flood and hurricane follow the same path from a different first step; tornado and earthquake start with damage and search and rescue. The playbooks are in `js/esf.js`.
+
+## Evacuation & Shelter
+
+Works from **protective action areas**, whatever made them, so the same steps serve a chemical release, a wildfire or a flood:
+
+- **Areas** come from a research tool (Hazmat Plume: *Evacuate this area →* saves the chosen threat zone, e.g. AEGL-2, as an area on the incident), from a GeoJSON file (a fire perimeter or flood outline), or are drawn on the map. Each is Evacuate, Shelter in place, or Advisory (be ready).
+- **Order and lift**: an area starts as proposed. Ordering and lifting are decisions on the incident log with your name and the time; a lift can carry a note.
+- **Routes and shelters** downloads the roads around the area (OpenStreetMap), routes every road inside it to the nearest road outside, groups the ends into exits (traffic control points) with each one's share of the area, and fills the nearest shelters with room, from the Facilities library. STEER registrants inside the area are counted and sent to accessible shelters first; their names are never shown. The plan is saved on the area.
+- **Warn the public** drafts WEA 90 and 360, Spanish, a full EAS / press message and a social post from the area, its plan and the incident type, checked against warning research as you edit, with a CAP 1.2 file for your IPAWS software (status Exercise by default). **Mark as sent** with the channels used puts it on the log.
 
 ## Operational Period times
 
@@ -259,6 +275,10 @@ wildland.html         Wildland Fire inside the toolkit header
 wildland/             vendored WFMS copy (tools/sync-wfms.sh refreshes it)
 js/shell.js, css/shell.css  shared header: brand, tool switcher, Log activity, Messages, profile menu
 js/messaging.js       messages, unread counts, who you are on this device; addressing by position and group per period
+js/esf.js             ESFs, tools by ESF, incident-type playbooks and the workflow strip
+js/areas.js           Protective action areas: save, order / lift, geometry, hazard field for routing
+js/areawarn.js        Public warning drafts for an area, any hazard
+js/evacuation.js      Evacuation & Shelter page (evacuation.html)
 js/typing.js          Typing checklists: NWCG and TIFMAS minimums, agency lists, meets / below
 js/checkin.js         The typing check on the check-in form
 js/staginglib.js      Staging rules: status, moves, out of service, deploy, ask the EOC

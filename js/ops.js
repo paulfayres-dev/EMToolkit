@@ -20,6 +20,7 @@ import { richHTML } from './richtext.js';
 import { typingState, typingHTML, bindTyping, typingRecord } from './checkin.js';
 import { RESULT, typingLine } from './typing.js';
 import { PLACES, areasOf, statusOf, RSTATUS } from './staginglib.js';
+import { workflowHTML, workflowFor as workflowFor_, playbookOf, TOOLS, toolHref, esfLabel } from './esf.js';
 import { hm, day, localInput, zoneAbbr, full as fullT, when as whenT } from './when.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -113,18 +114,30 @@ function openIncModal(isNew) {
   $('#inc_city').value = i.city || ''; $('#inc_county').value = i.county || ''; $('#inc_state').value = i.state || '';
   $('#inc_start').value = localInput(Date.parse(i.startedAt || i.createdAt) || Date.now()); $('#inc_status').value = i.status === 'closed' ? 'closed' : i.phase === 'recovery' ? 'recovery' : 'response'; $('#inc_ex').checked = !!i.exercise;
   $('#incModal').dataset.mode = isNew ? 'new' : 'edit';
+  incFlowHint();
   $('#incModal').classList.remove('hidden'); setTimeout(() => $('#inc_name').focus(), 30);
 }
-function saveIncident() {
+/** In the incident form: what the type's first step is, and a button to go straight to it. */
+function incFlowHint() {
+  const isNew = $('#incModal').dataset.mode === 'new', pb = playbookOf($('#inc_type').value);
+  const first = pb.steps[0] && workflowStep(pb.steps[0]);
+  $('#inc_flow').innerHTML = `Lead: ${pb.lead.map(n => esc(esfLabel(n))).join(', ')}.${first ? ` First step: <b>${esc(first.title)}</b> in ${esc(TOOLS[first.tool]?.label || '')}.` : ''}`;
+  const go = $('#inc_go'), show = isNew && first && first.tool !== 'ops' && first.tool !== 'assign';
+  go.classList.toggle('hidden', !show);
+  if (show) go.textContent = `Create and open ${TOOLS[first.tool].label} →`;
+}
+const workflowStep = (id) => { const w = workflowFor_({ id: '_', type: $('#inc_type').value }); return w?.steps.find(s => s.id === id); };
+function saveIncident(go) {
   const isNew = $('#incModal').dataset.mode === 'new';
   const st = Date.parse($('#inc_start').value);
   const rec = { ...(isNew ? { nextSeq: 1, nextMsg: 1 } : { id: S.incId }), name: $('#inc_name').value.trim() || `Incident ${new Date().toLocaleDateString()}`,
     number: $('#inc_number').value.trim(), type: $('#inc_type').value, city: $('#inc_city').value.trim(), county: $('#inc_county').value.trim(), state: $('#inc_state').value.trim().toUpperCase(),
     startedAt: new Date(isFinite(st) ? st : Date.now()).toISOString(), status: $('#inc_status').value === 'closed' ? 'closed' : 'active', phase: $('#inc_status').value === 'closed' ? (S.inc?.phase || 'recovery') : $('#inc_status').value, exercise: $('#inc_ex').checked };
   const saved = store.put('incidents', rec);
-  if (!isNew) for (const col of ['log', 'reports', 'messages', 'roster', 'assignments', 'requests', 'org']) { const rs = store.list(col, r => r.incidentId === saved.id && !!r.exercise !== saved.exercise); if (rs.length) store.putMany(col, rs.map(r => ({ id: r.id, exercise: saved.exercise }))); }
+  if (!isNew) for (const col of ['log', 'reports', 'messages', 'roster', 'assignments', 'requests', 'org', 'areas']) { const rs = store.list(col, r => r.incidentId === saved.id && !!r.exercise !== saved.exercise); if (rs.length) store.putMany(col, rs.map(r => ({ id: r.id, exercise: saved.exercise }))); }
   $('#incModal').classList.add('hidden');
   renderIncSel(); selectIncident(saved.id);
+  if (go === true && isNew) { const w = workflowFor_(saved); const t = w?.steps[0]; if (t) location.href = toolHref(t.tool, saved.id); }
 }
 function openOpModal() {
   const ps = periods(), cur = currentPeriod();
@@ -757,7 +770,8 @@ function renderOpChip() {
   $('#opChip').textContent = over ? `OP ${cur.n} ended · start next?` : `OP ${cur.n} · until ${hm(pEnd(cur))} ${zoneAbbr(pEnd(cur))}`;
   $('#opChip').style.borderColor = over ? 'rgba(255,59,92,.7)' : '';
 }
-function renderAll(scroll) { renderIncSel(); renderOpChip(); renderFeed(scroll); renderPeople(); renderOrg(); renderAssign(); renderPlan(); renderRadio(); renderForms(); renderComposerHint(); }
+function renderFlow() { const el = $('#wflow'); if (el) el.innerHTML = S.inc ? workflowHTML(S.inc, { esc, compact: true }) : ''; }
+function renderAll(scroll) { renderFlow(); renderIncSel(); renderOpChip(); renderFeed(scroll); renderPeople(); renderOrg(); renderAssign(); renderPlan(); renderRadio(); renderForms(); renderComposerHint(); }
 
 // ── wire up ──────────────────────────────────────────────────────────────
 function wire() {
@@ -785,7 +799,9 @@ function wire() {
   $('#incSel').addEventListener('change', (e) => selectIncident(e.target.value));
   $('#btnNewInc').addEventListener('click', () => openIncModal(true));
   $('#btnEditInc').addEventListener('click', () => openIncModal(!S.inc));
-  $('#inc_save').addEventListener('click', saveIncident);
+  $('#inc_save').addEventListener('click', () => saveIncident());
+  $('#inc_go').addEventListener('click', () => saveIncident(true));
+  $('#inc_type').addEventListener('change', incFlowHint);
   $('#inc_cancel').addEventListener('click', () => { if (!S.incId) saveIncident(); else $('#incModal').classList.add('hidden'); });
   $('#opChip').addEventListener('click', openOpModal);
   $('#op_close').addEventListener('click', () => $('#opModal').classList.add('hidden'));
@@ -873,7 +889,8 @@ function wire() {
   store.on('incidents', renderIncSel);
   store.on('messages', () => { renderFeed(); renderForms(); });
   store.on('org', () => { if (!document.activeElement?.closest('#tab-org')) renderOrg(); });
-  store.on('log', () => { renderFeed(); renderForms(); });
+  store.on('log', () => { renderFeed(); renderForms(); renderFlow(); });
+  for (const c of ['areas', 'roster', 'assignments', 'meetings']) store.on(c, renderFlow);
   setInterval(renderOpChip, 60000);
 }
 // ── resizable split: drag the line; drag to an edge to collapse that side ──

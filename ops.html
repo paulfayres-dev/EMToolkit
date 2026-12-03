@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="css/shell.css">
 <link rel="stylesheet" href="css/field.css">
 <link rel="stylesheet" href="css/ops.css">
+<link rel="stylesheet" href="css/esf.css">
 </head>
 <body class="field ops mob-feed">
 <header class="topbar">
@@ -37,6 +38,7 @@
 <main class="olayout">
   <section class="feedcol" id="feedCol">
     <button class="rail" id="railFeed" title="Show the log">›<span>Log</span></button>
+    <div id="wflow" class="wfwrap"></div>
     <div class="feedtools">
       <input id="fq" placeholder="Search the log">
       <select id="fPer" title="Show one Operational Period or all of them"></select>
@@ -118,7 +120,8 @@
       <label>Status<select id="inc_status"><option value="response">Active: response</option><option value="recovery">Active: recovery</option><option value="closed">Closed</option></select></label>
     </div>
     <label class="chk" style="margin-top:10px"><input type="checkbox" id="inc_ex"> Exercise or training (every form is marked EXERCISE)</label>
-    <div class="row btns"><button class="primary" id="inc_save">Save</button><button id="inc_cancel">Cancel</button></div>
+    <p class="hint" id="inc_flow"></p>
+    <div class="row btns"><button class="primary" id="inc_save">Save</button><button class="primary-soft hidden" id="inc_go"></button><button id="inc_cancel">Cancel</button></div>
   </div>
 </div>
 

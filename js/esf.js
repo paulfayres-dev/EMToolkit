@@ -1,0 +1,88 @@
+// The toolkit organized by Emergency Support Function: what the work is,
+// not what the hazard is. An incident type only decides which ESFs lead and
+// the order of the first steps: what to learn first, and what it feeds.
+import * as store from './store.js';
+
+/** The 15 federal ESFs (National Response Framework). */
+export const ESFS = [
+  { n: 1, short: 'Transportation', icon: '🚌' },
+  { n: 2, short: 'Communications', icon: '📡' },
+  { n: 3, short: 'Public Works and Engineering', icon: '🏗' },
+  { n: 4, short: 'Firefighting', icon: '🔥' },
+  { n: 5, short: 'Information and Planning', icon: '🅿' },
+  { n: 6, short: 'Mass Care, Housing and Human Services', icon: '⛺' },
+  { n: 7, short: 'Logistics', icon: '📦' },
+  { n: 8, short: 'Public Health and Medical', icon: '⚕' },
+  { n: 9, short: 'Search and Rescue', icon: '🔎' },
+  { n: 10, short: 'Oil and Hazardous Materials', icon: '☣' },
+  { n: 11, short: 'Agriculture and Natural Resources', icon: '🌾' },
+  { n: 12, short: 'Energy', icon: '⚡' },
+  { n: 13, short: 'Public Safety and Security', icon: '🛡' },
+  { n: 14, short: 'Cross-Sector Business and Infrastructure', icon: '🏢' },
+  { n: 15, short: 'External Affairs', icon: '📣' },
+];
+export const esfLabel = (n) => { const e = ESFS.find(x => x.n === n); return e ? `ESF ${n} ${e.short}` : `ESF ${n}`; };
+
+/** Tools, each under the ESFs it serves. `inc` tools take ?incident=. */
+export const TOOLS = {
+  ops: { label: 'Incident Log', href: 'ops.html', icon: '🗂', esf: [5], inc: true },
+  planning: { label: 'Planning P', href: 'planning.html', icon: '🅿', esf: [5], inc: true },
+  policy: { label: 'Policy Room', href: 'policy.html', icon: '📺', esf: [5], inc: true },
+  field: { label: 'Field Reports', href: 'field.html', icon: '📻', esf: [3, 9, 5], inc: true },
+  plume: { label: 'Hazmat Plume', href: 'plume.html', icon: '☁', esf: [10], inc: true },
+  wildland: { label: 'Wildland Fire', href: 'wildland.html', icon: '🔥', esf: [4] },
+  evac: { label: 'Evacuation & Shelter', href: 'evacuation.html', icon: '🚗', esf: [1, 6, 13], inc: true },
+  staging: { label: 'Staging', href: 'staging.html', icon: '🅢', esf: [7], inc: true },
+  resources: { label: 'Resource Requests', href: 'resources.html', icon: '📦', esf: [7], inc: true },
+  assign: { label: 'Assignments', href: 'ops.html#assign', icon: '🚒', esf: [4, 9, 13], inc: true },
+  messages: { label: 'Messages', href: 'messages.html', icon: '✉', esf: [2] },
+  reunify: { label: 'Family Reunification', href: 'reunification.html', icon: '🤝', esf: [6] },
+};
+export const toolHref = (id, incId) => {
+  const t = TOOLS[id]; if (!t) return '#';
+  if (!t.inc || !incId) return t.href;
+  const [p, h] = t.href.split('#');
+  return `${p}?incident=${encodeURIComponent(incId)}${h ? `#${h}` : ''}`;
+};
+
+// Steps reuse these definitions. `done` reads the incident's records.
+const has = (col, incId, f = () => true) => store.list(col, x => x.incidentId === incId && f(x)).length;
+const STEP = {
+  sizeHaz: { title: 'Size up the release', esf: 10, tool: 'plume', why: 'Pick the chemical and the release. The model gives the threat area that drives every protective action.', done: (i) => has('areas', i, a => a.source === 'hazmat') },
+  sizeFire: { title: 'Size up the fire', esf: 4, tool: 'wildland', why: 'Fire behavior, spread and the perimeter. Draw what is threatened as an area.', done: (i) => has('areas', i, a => a.source === 'wildfire') },
+  sizeDamage: { title: 'Find out what is damaged', esf: 3, tool: 'field', why: 'Field reports of damage, trapped people and road closures, on the map.', done: (i) => has('reports', i) },
+  sizeFlood: { title: 'Size up the flooding', esf: 3, tool: 'field', why: 'Field reports of high water and closed roads. Draw what is flooding or will flood as an area.', done: (i) => has('reports', i) || has('areas', i, a => a.source === 'flood') },
+  sizeGen: { title: 'Size up the situation', esf: 5, tool: 'field', why: 'What happened, where, and who is affected.', done: (i) => has('reports', i) || has('log', i) },
+  sar: { title: 'Search and rescue', esf: 9, tool: 'assign', why: 'Send teams to people who need help first, from the field reports.', done: (i) => has('assignments', i) },
+  protect: { title: 'Decide protective actions', esf: 13, tool: 'evac', why: 'Which areas evacuate and which shelter in place. Order it, and the order is logged.', done: (i) => has('areas', i, a => a.status === 'ordered' || a.status === 'lifted') },
+  evac: { title: 'Evacuation routes and shelters', esf: 6, tool: 'evac', why: 'Exits and traffic control points, and which shelters take how many.', done: (i) => has('areas', i, a => !!a.plan) },
+  shelter: { title: 'Open shelters', esf: 6, tool: 'evac', why: 'Shelters for people displaced from damaged homes, with capacity.', done: (i) => has('areas', i, a => !!a.plan) },
+  warn: { title: 'Warn the public', esf: 15, tool: 'evac', why: 'Who must act, what to do, where to go, until when. In English and Spanish.', done: (i) => has('log', i, x => x.kind === 'warning') },
+  resources: { title: 'Get the resources', esf: 7, tool: 'staging', why: 'Check resources in, stage them, and ask the EOC for what is short.', done: (i) => has('roster', i, r => r.kind === 'resource') },
+  plan: { title: 'Plan the next Operational Period', esf: 5, tool: 'planning', why: 'Objectives, the IAP, and the briefing.', done: (i) => has('meetings', i, m => m.status === 'held') },
+};
+/** Incident types (the Incident Log's list), each with its first steps and lead ESFs. */
+export const PLAYBOOKS = {
+  Hazmat: { lead: [10, 13, 6, 15], steps: ['sizeHaz', 'protect', 'evac', 'warn', 'resources', 'plan'] },
+  'Wildland fire': { lead: [4, 13, 6, 15], steps: ['sizeFire', 'protect', 'evac', 'warn', 'resources', 'plan'] },
+  Tornado: { lead: [9, 3, 6, 5], steps: ['sizeDamage', 'sar', 'shelter', 'warn', 'resources', 'plan'] },
+  'Severe weather': { lead: [3, 9, 6, 5], steps: ['sizeDamage', 'sar', 'shelter', 'warn', 'resources', 'plan'] },
+  Flood: { lead: [3, 9, 13, 6], steps: ['sizeFlood', 'protect', 'evac', 'warn', 'sar', 'resources', 'plan'] },
+  'Winter storm': { lead: [12, 3, 6, 8], steps: ['sizeGen', 'shelter', 'warn', 'resources', 'plan'] },
+  'Hurricane / tropical': { lead: [5, 13, 6, 1], steps: ['sizeGen', 'protect', 'evac', 'warn', 'resources', 'plan'] },
+  Earthquake: { lead: [9, 3, 6, 8], steps: ['sizeDamage', 'sar', 'shelter', 'warn', 'resources', 'plan'] },
+  Other: { lead: [5], steps: ['sizeGen', 'protect', 'warn', 'resources', 'plan'] },
+};
+export const playbookOf = (type) => PLAYBOOKS[type] || PLAYBOOKS.Other;
+/** The workflow for an incident: steps with done flags, and the first one not done. */
+export function workflowFor(inc) {
+  if (!inc) return null;
+  const pb = playbookOf(inc.type);
+  const steps = pb.steps.map(id => ({ id, ...STEP[id], href: toolHref(STEP[id].tool, inc.id), done: !!STEP[id].done(inc.id) }));
+  return { type: inc.type || 'Other', lead: pb.lead, steps, next: steps.find(s => !s.done) || null };
+}
+/** Compact HTML strip: numbered steps, done ones ticked, the next one highlighted. */
+export function workflowHTML(inc, { esc = (s) => s, compact = false } = {}) {
+  const w = workflowFor(inc); if (!w) return '';
+  return `<nav class="wflow${compact ? ' compact' : ''}" aria-label="${esc(w.type)} workflow"><span class="wft">${esc(w.type)}</span>${w.steps.map((s, k) => `<a class="wfs${s.done ? ' done' : ''}${w.next?.id === s.id ? ' next' : ''}" href="${s.href}" title="${esc(`${esfLabel(s.esf)}. ${s.why}`)}"><b>${s.done ? '✓' : k + 1}</b><span>${esc(s.title)}</span></a>`).join('<span class="wfa" aria-hidden="true">›</span>')}</nav>`;
+}

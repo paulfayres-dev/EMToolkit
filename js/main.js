@@ -1,5 +1,9 @@
 // PlumeScope — application controller.
 import { mountShell } from './shell.js';
+import * as store from './store.js';
+import { saveArea, polygonOf } from './areas.js';
+import { agency as agencyRec } from './agency.js';
+import { currentUser } from './messaging.js';
 import { phoneInput, readPhone, fmtPhone } from './phone.js';
 import { CHEMICALS, findChemical, customChemical } from './chem/db.js';
 import { pubchemLookup } from './chem/pubchem.js';
@@ -1639,16 +1643,16 @@ function warnPlaceParts() {
   return l.length && /[a-z]/i.test(l[0]) ? l : [`${S.site.lat.toFixed(4)}, ${S.site.lon.toFixed(4)}`];
 }
 /** The threat zone used as the public protective-action boundary (plume results). */
-function protZone() {
+function protZone(idx) {
   const r = S.result; if (r?.kind !== 'plume') return null;
   const zs = [...r.zones].sort((a, b) => b.value - a.value);
-  const i = $('#wZone') ? +$('#wZone').value : (zs.length >= 3 ? 1 : zs.length - 1);
+  const i = idx != null ? idx : $('#wZone') ? +$('#wZone').value : (zs.length >= 3 ? 1 : zs.length - 1);
   return zs[Math.min(i, zs.length - 1)];
 }
-function warnPolygon() {
+function warnPolygon(idx) {
   const r = S.result, pts = [];
   if (r.kind === 'plume') {
-    const outer = protZone();
+    const outer = protZone(idx);
     for (const p of outer?.polys || []) for (const q of p[0]) pts.push(S.frame.toLngLat(q[0], q[1]));
     pts.push([S.frame.lon0, S.frame.lat0]);
   } else {
@@ -1729,6 +1733,56 @@ function renderWarning() {
 }
 function currentMsgs() { const m = { ...WMSG }; for (const [k] of W_KINDS) { const t = $('#wt_' + k); if (t) m[k] = t.value; } return m; }
 $('#btnWarn').addEventListener('click', () => { if ($('#warnDrawer').classList.contains('hidden')) openWarning(); else $('#warnDrawer').classList.add('hidden'); });
+
+// ───────────────────────── hand-off: protective action area ─────────────────────────
+// The model's threat zone becomes an area on an incident; Evacuation & Shelter
+// (evacuation.html) takes it from there, whatever the hazard.
+const qIncident = new URLSearchParams(location.search).get('incident');
+if (qIncident) store.saveSettings({ lastIncident: qIncident });
+function openEvacArea() {
+  if (!S.result) return toast('Run the model first. The threat zone becomes the area.', true);
+  const incs = store.list('incidents').filter(i => i.status !== 'closed').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const cur = qIncident || store.settings().lastIncident;
+  $('#ev_inc').innerHTML = incs.map(i => `<option value="${i.id}"${i.id === cur ? ' selected' : ''}>${i.exercise ? '[EX] ' : ''}${esc(i.name || 'Untitled incident')}${i.type ? ` (${esc(i.type)})` : ''}</option>`).join('') + '<option value="new">+ New hazmat incident</option>';
+  if (!incs.length) $('#ev_inc').value = 'new';
+  const r = S.result, zs = r.kind === 'plume' ? [...r.zones].sort((a, b) => b.value - a.value) : [];
+  $('#ev_zoneL').classList.toggle('hidden', !zs.length);
+  $('#ev_zone').innerHTML = zs.map((z, i) => `<option value="${i}"${i === (zs.length >= 3 ? 1 : zs.length - 1) ? ' selected' : ''}>${esc(z.name)}: ${fmtDistance(z.reach || z.distance, S.units)}</option>`).join('');
+  $('#ev_act').value = r.kind !== 'plume' || ergActive() ? 'evacuate' : 'shelter';
+  $('#ev_newName').value = `${r.chem.name} release${S.site?.label ? `, ${S.site.label.split(',')[0]}` : ''}`;
+  $('#ev_name').value = '';
+  const syncNew = () => $('#ev_newRow').classList.toggle('hidden', $('#ev_inc').value !== 'new');
+  $('#ev_inc').onchange = syncNew; syncNew();
+  $('#evModal').classList.remove('hidden');
+}
+function saveEvacArea() {
+  const r = S.result; if (!r) return;
+  let incId = $('#ev_inc').value;
+  if (incId === 'new') {
+    const ag = agencyRec();
+    const inc = store.put('incidents', { name: $('#ev_newName').value.trim() || `${r.chem.name} release`, type: 'Hazmat', status: 'active', phase: 'response', startedAt: new Date().toISOString(),
+      city: ag.city || '', county: ag.county || '', state: ag.state || '', exercise: $('#ev_ex').checked, nextSeq: 1, nextMsg: 1 });
+    incId = inc.id;
+  }
+  const zs = r.kind === 'plume' ? [...r.zones].sort((a, b) => b.value - a.value) : [];
+  const zi = zs.length ? +$('#ev_zone').value : null;
+  const ring = warnPolygon(zi);
+  if (!ring) return toast('No threat zone to use as the area.', true);
+  const gas = r.chem.tb != null ? r.chem.tb < r.met.tempK : true;
+  const label = (S.site?.label || '').split(',').map(x => x.trim()).filter(Boolean);
+  try {
+    const a = saveArea({ incidentId: incId, action: $('#ev_act').value, source: 'hazmat', name: $('#ev_name').value.trim() || undefined, geometry: polygonOf(ring),
+      detail: { chem: r.chem.name, hazard: r.hazard, gas, airborne: r.kind === 'plume', zone: zi != null ? zs[zi]?.name : '', scenario: $('#scenarioName').value, site: S.site ? { lat: S.site.lat, lon: S.site.lon, label: S.site.label || '' } : null },
+      place: label.length && /[a-z]/i.test(label[0]) ? label.slice(0, 2).join(', ') : '', placeShort: label[1] || '',
+      population: S.planRes?.residents ? { residents: Math.round(S.planRes.residents), pct: S.plan.pct } : undefined }, { by: currentUser() || '' });
+    store.saveSettings({ lastIncident: incId });
+    location.href = `evacuation.html?incident=${encodeURIComponent(incId)}&area=${encodeURIComponent(a.id)}`;
+  } catch (e) { toast(esc(e.message), true); }
+}
+$('#btnEvacArea').addEventListener('click', openEvacArea);
+$('#ev_go').addEventListener('click', saveEvacArea);
+$('#ev_cancel').addEventListener('click', () => $('#evModal').classList.add('hidden'));
+$('#evModal').addEventListener('click', (e) => { if (e.target.id === 'evModal') $('#evModal').classList.add('hidden'); });
 
 // ───────────────────────── forecast timeline ─────────────────────────
 function setupTimeline() {

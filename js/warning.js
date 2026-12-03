@@ -150,12 +150,12 @@ export function checkMessage(text, { kind, agency, agencyShort, place, placeShor
   const has = (re) => re.test(t);
   const items = [
     ['Source named', t.includes(agency) || t.includes(agencyShort)],
-    ['Hazard stated', es ? has(/fuga|gas|vapor|incendio|explosi|químico|derrame/i) : has(/leak|gas|vapor|fire|explos|spill|chemical/i)],
+    ['Hazard stated', es ? has(/fuga|gas|vapor|incendio|explosi|químico|derrame|inundaci|tormenta|terremoto|huracán|hielo|daños|emergencia/i) : has(/leak|gas|vapor|fire|explos|spill|chemical|hazardous|flood|storm|tornado|earthquake|hurricane|ice|damage|emergency/i)],
     ['Location given', t.includes(placeShort) || t.includes(place) || has(es ? /norte|sur|este|oeste/i : /north|south|east|west|within/i)],
-    ['Protective action (what to do)', es ? has(/salga|entre|refúgi|cierre/i) : has(/leave|go inside|go indoors|indoors|shelter|evacuat|close/i)],
+    ['Protective action (what to do)', es ? has(/salga|entre|refúgi|cierre|quédese|esté listo/i) : has(/leave|go inside|go indoors|indoors|stay inside|shelter|evacuat|close/i)],
   ];
   if (kind !== 'wea90') items.push(['Time (in effect until)', es ? has(/hasta/i) : has(/until|\bby \d/i)]);
-  if (kind !== 'wea90') items.push(['How to do it (specific steps)', es ? has(/cierre|vaya hacia|use |apague/i) : has(/close|go (north|south|east|west)|use |turn off/i)]);
+  if (kind !== 'wea90') items.push(['How to do it (specific steps)', es ? has(/cierre|vaya hacia|use |apague|prepare|refugio abierto|no salga|no maneje/i) : has(/close|go (north|south|east|west)|use |turn off|pack |shelter open|stay off/i)]);
   if (limit) items.push([`Length ≤ ${limit} characters (${t.length})`, t.length <= limit]);
   items.push(['Plain language — no acronyms or jargon', !JARGON.test(t.replace(/\b(Info|EMS|OEM|EOC)\b/g, ''))]);
   const letters = t.replace(/[^A-Za-z]/g, ''), upper = t.replace(/[^A-Z]/g, '');

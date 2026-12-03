@@ -54,6 +54,7 @@ export const KINDS = {
   radio: { label: 'Radio', verb: '' },
   system: { label: 'Log', verb: '' },
   activity: { label: 'Activity', verb: '' },
+  warning: { label: 'Public warning', verb: 'Public warning: ' },
 };
 /** What kind of activity an "activity" entry records (Log activity button). */
 export const ACT_MODES = {

@@ -59,3 +59,10 @@ a.mcard:hover { border-color: var(--line-hi); background: var(--card-hi); transf
 .hubhead .phases { margin-left: auto; }
 .iph { margin-left: 7px; font-size: 10.5px; font-weight: 600; border: 1px solid rgba(255, 59, 92, .5); color: #ff8fa3; border-radius: 6px; padding: 0 5px; vertical-align: 1px; }
 .iph.rec { border-color: rgba(6, 214, 160, .5); color: #7ff0cf; }
+.cards.esfmode { display: block; }
+.esfg { margin: 0 0 20px; }
+.esfh { display: flex; align-items: baseline; gap: 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 8px; font-weight: 500; }
+.esfh b { color: var(--text); text-transform: none; letter-spacing: 0; font-size: 15px; font-weight: 600; }
+.esfh span { font-size: 15px; }
+.hside .inc a { color: inherit; }
+.hside .im a { color: var(--accent); }

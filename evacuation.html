@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evacuation & Shelter · EM Toolkit</title>
+<meta name="description" content="Protective action areas for any incident: order and lift evacuations and shelter-in-place, plan exits, traffic control points and shelters on real roads, and warn the public in English and Spanish.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='%230d131c' stroke='%234cc9f0' stroke-width='2'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='Arial' font-weight='700' font-size='14' fill='%23ff3b5c'%3EE%3C/text%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/esf.css">
+<link rel="stylesheet" href="css/evacuation.css">
+</head>
+<body class="evx">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="evgrid">
+  <aside class="evpanel" id="panel">
+    <div class="evbar">
+      <label>Incident<select id="inc"></select></label>
+      <label>You are<input id="me" list="dirNames" placeholder="Your name" autocomplete="off"></label>
+    </div>
+    <div id="flow"></div>
+    <section class="evsec">
+      <div class="evh"><h2>Protective action areas</h2><button class="small" id="bDraw" title="Click points on the map, then Finish">+ Draw an area</button><button class="small" id="bImport" title="A fire perimeter, flood outline or any polygon, as GeoJSON">Import shape</button><input type="file" id="fImport" accept=".geojson,.json,application/geo+json,application/json" hidden></div>
+      <div id="drawBar" class="drawbar hidden"><span id="drawMsg">Click the map to add corners. </span><button class="small primary" id="bDrawDone">Finish</button><button class="small" id="bDrawUndo">Undo point</button><button class="small" id="bDrawCancel">Cancel</button></div>
+      <div id="areas"></div>
+      <p class="hint" id="areasHint">Areas come from a research tool (Hazmat Plume: "Evacuate this area") or are drawn here. Any incident type works the same way.</p>
+    </section>
+    <section class="evsec" id="detail"></section>
+    <details class="rhow"><summary>How this works</summary>
+      <ol>
+        <li><b>An area</b> is where people must act: evacuate, shelter in place, or be ready to leave. A research tool makes it (the hazmat model's threat zone, a fire perimeter) or you draw it.</li>
+        <li><b>Order it</b> when the decision is made. Ordering, lifting and changes go on the incident log with your name and the time.</li>
+        <li><b>Plan routes and shelters</b> downloads the roads around the area (OpenStreetMap), routes every road inside it to the nearest road outside, groups the ends into exits (traffic control points), and fills the nearest shelters with room. Shelters come from the Facilities library (Hazmat Plume, Facilities). STEER registrants inside the area are counted, never named.</li>
+        <li><b>Warn the public</b> drafts the messages from the area: who must act, what to do, where to go, until when, in English and Spanish, with a CAP file for your IPAWS software. Mark it sent when it goes out, and the log records it.</li>
+      </ol>
+    </details>
+  </aside>
+  <div class="evmap"><div id="map"></div><div class="evlegend" id="legend"></div></div>
+</main>
+<datalist id="dirNames"></datalist>
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="vendor/maplibre-gl.js"></script>
+<script type="module" src="js/evacuation.js"></script>
+</body>
+</html>

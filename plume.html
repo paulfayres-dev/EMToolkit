@@ -24,6 +24,7 @@
     <button class="ghost" id="btn3d" title="Toggle 3-D terrain and tilt">3-D</button>
     <button class="ghost" id="btnFacilities" title="Schools, hospitals, emergency services, utilities, shelters, STEER registrants">Facilities</button>
     <button class="ghost" id="btnWarn" title="Draft public warning messages (WEA, EAS, social, Spanish) and a CAP alert">Warning</button>
+    <button class="ghost evgo" id="btnEvacArea" title="Turn the threat zone into a protective action area on an incident, then plan routes, shelters and the public warning">Evacuate this area →</button>
     <button class="ghost" id="btnScenarios">Scenarios</button>
     <button class="ghost" id="btnMethods">Methods</button>
     <button class="ghost" id="btnReference">Reference</button>
@@ -312,5 +313,15 @@
 
 <script src="vendor/maplibre-gl.js"></script>
 <script type="module" src="js/main.js"></script>
+<div class="modal hidden" id="evModal" role="dialog" aria-modal="true" aria-labelledby="evTitle">
+  <div class="modal-card"><h3 id="evTitle">Protective action area</h3>
+    <p class="hint" style="margin-top:0">Saves the threat zone as an area on an incident, then opens Evacuation &amp; Shelter for routes, shelters and the public warning. It starts as proposed; order it there.</p>
+    <label>Incident<select id="ev_inc"></select></label>
+    <div id="ev_newRow" class="row two hidden"><label>New incident name<input id="ev_newName"></label><label class="chk" style="align-self:end"><input type="checkbox" id="ev_ex"> Exercise</label></div>
+    <div class="row two"><label>Action<select id="ev_act"><option value="evacuate">Evacuate</option><option value="shelter">Shelter in place</option><option value="warn">Advisory (be ready)</option></select></label><label>Area name<input id="ev_name" placeholder="Area 1"></label></div>
+    <label id="ev_zoneL">Boundary<select id="ev_zone"></select></label>
+    <div class="row btns"><button class="primary" id="ev_go">Save and open Evacuation &amp; Shelter →</button><button id="ev_cancel">Cancel</button></div>
+  </div>
+</div>
 </body>
 </html>
