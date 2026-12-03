@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Messages · EM Toolkit</title>
+<meta name="description" content="Messages between people on an incident or day to day. Every message and its reply is kept as an ICS 213.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='7' width='26' height='18' rx='4' fill='%230d131c' stroke='%234cc9f0' stroke-width='2'/%3E%3Cpath d='M5 10 L16 18 L27 10' fill='none' stroke='%23ff9f1c' stroke-width='2'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/field.css">
+<link rel="stylesheet" href="css/messages.css">
+</head>
+<body class="msgs">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="mwrap" id="mwrap">
+  <section class="mlist">
+    <div class="mtools">
+      <label class="mme">You are<input id="me" list="dirNames" placeholder="Your name" autocomplete="off"></label>
+      <button class="primary" id="btnNew">New message</button>
+    </div>
+    <div class="mfilters">
+      <div class="seg" role="tablist"><button data-box="inbox" class="on">Inbox</button><button data-box="sent">Sent</button><button data-box="all">All on this device</button></div>
+      <select id="incFilter" aria-label="Incident"><option value="any">Any incident or day-to-day</option><option value="">Day-to-day only</option></select>
+    </div>
+    <div class="threads" id="threads"></div>
+    <p class="mnote">Messages reach people who open Messages under their name in this browser (a shared EOC computer, say). Sending between computers needs agency accounts, which are planned. Every message and its reply is kept as an ICS 213.</p>
+  </section>
+  <section class="mview" id="mview"></section>
+</main>
+<datalist id="dirNames"></datalist><datalist id="dirTo"></datalist>
+<div id="toast" class="toast hidden" role="status"></div>
+<script type="module" src="js/messages.js"></script>
+</body>
+</html>

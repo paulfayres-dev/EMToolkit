@@ -2,6 +2,8 @@
 // and the profile menu. Each page keeps its own tools in the same bar.
 import * as store from './store.js';
 import { esc } from './store.js';
+import { currentUser, setCurrentUser, unreadCount, directory } from './messaging.js';
+import { ACT_MODES } from './icsforms.js';
 
 export const APP_NAME = 'EM Toolkit';
 export const MODULES = [
@@ -10,6 +12,8 @@ export const MODULES = [
   { id: 'field', label: 'Field Reports', href: 'field.html', icon: '📻', incident: true },
   { id: 'plume', label: 'Hazmat Plume', href: 'plume.html', icon: '☁' },
   { id: 'wildland', label: 'Wildland Fire', href: 'wildland.html', icon: '🔥' },
+  { id: 'messages', label: 'Messages', href: 'messages.html', icon: '✉' },
+  { id: 'activity', label: 'My Activity', href: 'activity.html', icon: '✎' },
 ];
 
 const LOGO = `<svg viewBox="0 0 40 40" class="shlogo" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="9" fill="#0d131c" stroke="#4cc9f0" stroke-width="2"/><path d="M11 27 L20 11 L29 27 Z" fill="none" stroke="#ff9f1c" stroke-width="3" stroke-linejoin="round"/><circle cx="20" cy="22" r="2" fill="#ff3b5c"/></svg>`;
@@ -41,13 +45,21 @@ export function mountShell({ module, header = document.querySelector('header'), 
   const old = header.querySelector(brandSel);
   if (old) old.replaceWith(brand); else header.prepend(brand);
 
+  const tools = document.createElement('div');
+  tools.className = 'shtools';
+  tools.innerHTML = `<button class="shlog" title="Log an activity: a call, email, meeting or anything you did. Works any time, with or without an incident."><span class="shi">✎</span><span class="shl">Log activity</span></button>
+    <a class="shmsg${module === 'messages' ? ' on' : ''}" href="messages.html" title="Messages"><span class="shi">✉</span><b class="shbadge hidden"></b></a>`;
   const av = document.createElement('div');
   av.className = 'shav';
   av.innerHTML = `<button class="shavbtn" aria-haspopup="true" aria-expanded="false" title="Profile and settings"></button><div class="shmenu shright hidden" role="menu"></div>`;
   (after ? header.querySelector(after) : null)?.after(av) ?? header.append(av);
-  renderAvatar(av);
-  store.on('settings', () => renderAvatar(av));
-  window.addEventListener('storage', (e) => { if (e.key === 'emt:settings') renderAvatar(av); });
+  av.before(tools);
+  const badge = () => { const n = unreadCount(), b = tools.querySelector('.shbadge'); b.textContent = n > 99 ? '99+' : n; b.classList.toggle('hidden', !n); tools.querySelector('.shmsg').title = n ? `Messages: ${n} unread` : 'Messages'; };
+  renderAvatar(av); badge();
+  store.on('settings', () => { renderAvatar(av); badge(); });
+  store.on('messages', badge); store.on('roster', badge);
+  window.addEventListener('storage', (e) => { if (e.key === 'emt:settings') { renderAvatar(av); badge(); } });
+  tools.querySelector('.shlog').addEventListener('click', () => openActivity({ module }));
 
   const closeAll = () => header.querySelectorAll('.shmenu').forEach(m => { m.classList.add('hidden'); m.previousElementSibling?.setAttribute('aria-expanded', 'false'); });
   header.addEventListener('click', (e) => {
@@ -76,4 +88,79 @@ function renderAvatar(av) {
     <a role="menuitem" href="settings.html#data">Data and backup</a>
     <div class="shgrp">Administration</div>
     <a role="menuitem" href="settings.html#accounts">Accounts and sharing <span class="shsoon">planned</span></a>`;
+}
+
+// ── Log activity: one button in the header, any page, any phase ────────────
+const pad2 = (n) => String(n).padStart(2, '0');
+const localInput = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+let actState = {};
+
+function pageIncident(module) {
+  const q = new URLSearchParams(location.search).get('incident');
+  const id = q || (['ops', 'field'].includes(module) ? store.settings().lastIncident : null);
+  const inc = id ? store.get('incidents', id) : null;
+  return inc && inc.status !== 'closed' ? inc.id : '';
+}
+
+/** Open the activity form. `edit` is a log entry id to change. */
+export function openActivity({ module, edit, incidentId } = {}) {
+  let m = document.getElementById('shAct');
+  if (!m) {
+    m = document.createElement('div');
+    m.id = 'shAct'; m.className = 'modal shactm hidden'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'shActT');
+    document.body.append(m);
+    m.addEventListener('click', (e) => {
+      if (e.target === m || e.target.id === 'sa_cancel') closeActivity();
+      const mb = e.target.closest('[data-mode]');
+      if (mb) { actState.mode = mb.dataset.mode; m.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b === mb)); }
+      if (e.target.id === 'sa_save') saveActivity();
+    });
+    m.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeActivity();
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) saveActivity();
+    });
+  }
+  const x = edit ? store.get('log', edit) : null;
+  actState = { edit: x?.id || null, mode: x?.mode || 'note', module };
+  const incs = store.list('incidents', i => i.status !== 'closed' || i.id === x?.incidentId).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const cur = x ? (x.incidentId || '') : (incidentId ?? pageIncident(module));
+  const who = x ? x.from : currentUser();
+  const dir = directory();
+  m.innerHTML = `<div class="modal-card">
+    <h3 id="shActT">${x ? 'Edit activity' : 'Log an activity'}</h3>
+    <p class="muted shacth">Calls, emails, meetings, site visits: anything you did. It goes on your ICS 214 activity log${cur ? ' for the incident' : ''}, and on the incident log when one is chosen.</p>
+    <div class="shmodes">${Object.entries(ACT_MODES).map(([k, v]) => `<button type="button" data-mode="${k}" class="${k === actState.mode ? 'on' : ''}">${v}</button>`).join('')}</div>
+    <label>What happened<textarea id="sa_text" rows="3" placeholder="e.g. Called TxDOT about the FM 148 closure; crew on site by 1500.">${esc(x?.text || '')}</textarea></label>
+    <div class="row two"><label>With (person or organization)<input id="sa_with" value="${esc(x?.with || '')}" list="saDir" placeholder="optional"></label>
+      <label>When<input id="sa_at" type="datetime-local" step="60" value="${localInput(x ? Date.parse(x.at) : Date.now())}"></label></div>
+    <datalist id="saDir">${dir.names.map(n => `<option>${esc(n)}</option>`).join('')}</datalist>
+    <div class="row two"><label>For<select id="sa_inc"><option value="">Day-to-day (no incident)</option>${incs.map(i => `<option value="${i.id}"${i.id === cur ? ' selected' : ''}>${i.exercise ? 'EXERCISE · ' : ''}${esc(i.name)}</option>`).join('')}</select></label>
+      <label>You are<input id="sa_me" value="${esc(who)}" list="saDir" placeholder="Your name"></label></div>
+    <label class="chk"><input type="checkbox" id="sa_key"${x?.key ? ' checked' : ''}> ★ Key event (shows on the incident briefing and status summary)</label>
+    <div class="row btns"><button class="primary" id="sa_save">${x ? 'Save' : 'Log it'}</button><button id="sa_cancel">Cancel</button></div>
+  </div>`;
+  m.classList.remove('hidden');
+  setTimeout(() => m.querySelector(who ? '#sa_text' : '#sa_me').focus(), 30);
+}
+function closeActivity() { document.getElementById('shAct')?.classList.add('hidden'); }
+function saveActivity() {
+  const m = document.getElementById('shAct'), g = (s) => m.querySelector(s).value.trim();
+  const text = g('#sa_text'), who = g('#sa_me');
+  if (!who) { m.querySelector('#sa_me').focus(); shToast('Say who you are, so it goes on your activity log.', true); return; }
+  if (!text) { m.querySelector('#sa_text').focus(); return; }
+  if (who !== currentUser()) setCurrentUser(who);
+  const incidentId = g('#sa_inc') || null, inc = incidentId ? store.get('incidents', incidentId) : null;
+  const pos = incidentId ? (store.list('roster', r => r.incidentId === incidentId && r.kind !== 'resource' && r.name?.trim().toLowerCase() === who.toLowerCase() && !r.checkOut)[0]?.position || '') : (profile().name.trim().toLowerCase() === who.toLowerCase() ? profile().title : '');
+  const rec = { kind: 'activity', mode: actState.mode, text, with: g('#sa_with'), at: new Date(Date.parse(g('#sa_at')) || Date.now()).toISOString(),
+    incidentId, exercise: !!inc?.exercise, key: m.querySelector('#sa_key').checked };
+  if (actState.edit) store.put('log', { id: actState.edit, ...rec, editedAt: new Date().toISOString() });
+  else store.put('log', { ...rec, from: who, fromPosition: pos });
+  closeActivity();
+  shToast(`${actState.edit ? 'Updated' : 'Logged'}${inc ? ` on ${esc(inc.name)}` : ' as day-to-day'}. <a href="activity.html">My activity</a>`);
+}
+function shToast(msg, err) {
+  let t = document.getElementById('shToast');
+  if (!t) { t = document.createElement('div'); t.id = 'shToast'; t.className = 'toast shtoast hidden'; t.setAttribute('role', 'status'); document.body.append(t); }
+  t.innerHTML = msg; t.classList.toggle('err', !!err); t.classList.remove('hidden');
+  clearTimeout(shToast.h); shToast.h = setTimeout(() => t.classList.add('hidden'), 4500);
 }

@@ -1,5 +1,5 @@
 // ICS form generation from the incident record: node test/ics.test.mjs
-import { buildContext, formStatus, renderForm, packet, activityPeople, activityFor, reportTotals } from '../js/icsforms.js';
+import { entryText,  buildContext, formStatus, renderForm, packet, activityPeople, activityFor, reportTotals } from '../js/icsforms.js';
 let fail = 0;
 const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); if (!c) fail++; };
 const T0 = Date.parse('2026-05-20T07:00:00');
@@ -63,6 +63,22 @@ ok(renderForm('201', c).includes('<svg'), '201 includes report sketch');
 const h204 = renderForm('204', c);
 ok(h204.includes('ASSIGNMENT LIST (ICS 204)') && h204.includes('Div A') && h204.includes('Search collapsed home') && h204.includes('Medic 2') && h204.includes('#1') && h204.includes('Watch for gas') && h204.includes('151.1375'), '204 has division, work, resource, report, instructions, channel');
 ok(c.assignments.length === 2 && !h204.includes('Next period job'), '204 cuts assignments to the period');
+const dms = [
+  { id: 'm1', threadId: 'm1', from: 'Pat Lee', to: ['Sam Ortiz'], subject: 'Generator', text: 'Need a generator at the shelter', at: iso(5) },
+  { id: 'm2', threadId: 'm1', from: 'Sam Ortiz', to: ['Pat Lee'], subject: 'Re: Generator', text: 'On order, ETA 1600', at: iso(5.5) },
+  { id: 'm3', threadId: 'm1', from: 'Pat Lee', to: ['Sam Ortiz'], text: 'Thanks', at: iso(6) },
+];
+const cm = buildContext({ incident: inc, period: p1, from: Date.parse(p1.start), to: Date.parse(p1.end), roster, log, messages: dms });
+ok(cm.msg213.length === 3 && cm.msg213.filter(x => x.digital).length === 2, 'thread of 3 makes 2 forms plus the manual one');
+const pair = cm.msg213.find(x => x.id === 'm1');
+ok(pair.reply === 'On order, ETA 1600' && pair.replyBy === 'Sam Ortiz', 'reply pairs with message');
+const h213d = renderForm('213', cm, { id: 'm1' });
+ok(h213d.includes('Need a generator') && h213d.includes('On order, ETA 1600') && h213d.includes('Sent and answered in EM Toolkit Messages') && (h213d.match(/class="page"/g) || []).length === 2, '213 for a thread');
+ok(activityFor(cm, { name: 'Sam Ortiz' }).some(i => /Message to Pat Lee/.test(i.s)), 'sent messages on the 214');
+const act = { id: 'x1', kind: 'activity', mode: 'call', with: 'TxDOT', text: 'FM 148 closed', from: 'Pat Lee', at: iso(7) };
+ok(entryText(act) === 'Phone call with TxDOT: FM 148 closed', 'activity entry text');
+const day = buildContext({ incident: { name: 'County daily operations' }, period: null, from: T0, to: T0 + 864e5, log: [act] });
+ok(renderForm('214', day, { person: 'Pat Lee' }).includes('Phone call with TxDOT'), 'day-to-day 214');
 const st = formStatus(c);
 ok(st['204'].state === 'ok', '204 status');
 ok(st['202'].state === 'ok' && st['309'].state === 'ok' && st['214'].text.startsWith('2 people'), 'status lines');

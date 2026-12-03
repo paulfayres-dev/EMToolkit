@@ -61,7 +61,7 @@ const SECTIONS = {
     <p class="lead">${esc(store.STORAGE_NOTE)}</p>
     <div class="stcard"><h2>On this device</h2>
       <dl class="kv"><dt>Incidents</dt><dd>${n('incidents')} (${store.list('incidents', i => i.exercise).length} exercises)</dd><dt>Field reports</dt><dd>${n('reports')}</dd><dt>Log entries</dt><dd>${n('log')}</dd>
-      <dt>Check-ins</dt><dd>${n('roster')}</dd><dt>Assignments</dt><dd>${n('assignments')}</dd><dt>Facilities</dt><dd>${fac}</dd><dt>Wildland Fire items</dt><dd>${wf} saved groups</dd>
+      <dt>Messages</dt><dd>${n('messages')}</dd><dt>Day-to-day activity</dt><dd>${store.list('log', x => !x.incidentId).length}</dd><dt>Check-ins</dt><dd>${n('roster')}</dd><dt>Assignments</dt><dd>${n('assignments')}</dd><dt>Facilities</dt><dd>${fac}</dd><dt>Wildland Fire items</dt><dd>${wf} saved groups</dd>
       <dt>Space used</dt><dd>${kb < 1024 ? `${kb.toFixed(0)} KB` : `${(kb / 1024).toFixed(1)} MB`} of about 5 MB</dd></dl></div>
     <div class="stcard"><h2>Backup</h2>
       <p class="hint" style="margin-top:0">One file with every incident, report, log entry, check-in, assignment, facility, scenario and Wildland Fire record. Restoring merges: for each record the most recently edited copy is kept.</p>
@@ -79,7 +79,7 @@ const SECTIONS = {
       <li><b>Agency accounts and sign-in.</b> Each agency's data kept separate in a hosted database (Supabase).</li>
       <li><b>Users and roles.</b> Agency administrators add people and set what they can change; agency settings move here.</li>
       <li><b>Sharing between agencies.</b> An agency chooses which incidents, reports and facilities other agencies can see.</li>
-      <li><b>Live updates.</b> Entries made at the EOC appear on every connected screen.</li></ul>
+      <li><b>Messages between computers.</b> Today a message reaches people using the same browser; with accounts it reaches them wherever they sign in.</li><li><b>Live updates.</b> Entries made at the EOC appear on every connected screen.</li></ul>
       <p class="hint">Records already carry the fields this needs (agency, sharing, timestamps, exercise flag, soft deletes), so nothing entered now will need re-entering.</p></div>`;
   },
 };

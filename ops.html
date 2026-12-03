@@ -47,7 +47,7 @@
         <button type="button" data-kind="update" class="on">Update</button>
         <button type="button" data-kind="action">Action taken</button>
         <button type="button" data-kind="decision">Decision</button>
-        <button type="button" data-kind="message">Message</button>
+        <button type="button" data-kind="message" title="Record a message sent on paper, by phone or in person. To send one, start with @name or use Messages.">Message (record)</button>
         <button type="button" data-kind="radio">Radio</button>
         <label class="chk keychk" title="Shows on the incident briefing and status summary"><input type="checkbox" id="cKey"> ★ Key event</label>
       </div>
@@ -107,7 +107,7 @@
     </div>
     <div class="row two">
       <label>Started<input id="inc_start" type="datetime-local" step="60"></label>
-      <label>Status<select id="inc_status"><option value="active">Active</option><option value="closed">Closed</option></select></label>
+      <label>Status<select id="inc_status"><option value="response">Active: response</option><option value="recovery">Active: recovery</option><option value="closed">Closed</option></select></label>
     </div>
     <label class="chk" style="margin-top:10px"><input type="checkbox" id="inc_ex"> Exercise or training (every form is marked EXERCISE)</label>
     <div class="row btns"><button class="primary" id="inc_save">Save</button><button id="inc_cancel">Cancel</button></div>

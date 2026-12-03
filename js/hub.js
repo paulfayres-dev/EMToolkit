@@ -17,7 +17,12 @@ const PHASES = {
 };
 
 // href null = planned, not built yet.
+const ALL = ['prevent', 'protect', 'prepare', 'respond', 'recover'];
 const MODULES = [
+  { id: 'activity', icon: '✎', title: 'My activity', href: 'activity.html', phases: ALL,
+    text: 'Calls, emails, meetings and site visits, day to day or on an incident. Log one from the ✎ button in the header on any page; print your ICS 214 for any dates.' },
+  { id: 'messages', icon: '✉', title: 'Messages', href: 'messages.html', phases: ALL,
+    text: 'Message people by name or ICS position. Every message and its reply is kept as an ICS 213 for the incident or for day-to-day work.' },
   { id: 'ops', icon: '🗂', title: 'Incident log & ICS forms', href: 'ops.html', phases: ['respond', 'recover'],
     text: 'Post updates, decisions, messages and radio traffic; check people in. ICS 201–214 and 309 build themselves from the log for any operational period.' },
   { id: 'assign', icon: '🚒', title: 'Assignments & resources', href: 'ops.html#assign', phases: ['respond'],
@@ -51,7 +56,7 @@ function incidentRows(list) {
     const needs = rs.filter(r => r.needsResponse && !r.resolved && r.status !== 'false' && r.status !== 'duplicate').length;
     const asg = store.list('assignments', a => a.incidentId === i.id && !['complete', 'cancelled'].includes(a.status)).length;
     return `<a class="inc ${i.status === 'closed' ? 'closed' : ''}" href="ops.html?incident=${encodeURIComponent(i.id)}">
-      <div class="in">${i.exercise ? '<span class="ex">EX</span>' : ''}${esc(i.name)}</div>
+      <div class="in">${i.exercise ? '<span class="ex">EX</span>' : ''}${esc(i.name)}${i.status !== 'closed' ? `<span class="iph ${i.phase === 'recovery' ? 'rec' : ''}">${i.phase === 'recovery' ? 'Recovery' : 'Response'}</span>` : ''}</div>
       <div class="im">${esc(i.type || '')} · ${rs.length} report${rs.length === 1 ? '' : 's'}${needs ? ` · <span class="needs">${needs} need a response</span>` : ''}${asg ? ` · ${asg} active assignment${asg === 1 ? '' : 's'}` : ''}${i.status === 'closed' ? ' · closed' : ''}</div></a>`;
   }).join('') + (list.length > 8 ? `<p class="hint">${list.length - 8} more in the Incident log.</p>` : '');
 }
@@ -60,7 +65,9 @@ function renderSide(phase) {
   const real = all.filter(i => !i.exercise), ex = all.filter(i => i.exercise);
   let html = '';
   if (phase === 'respond' || phase === 'recover') {
-    const list = phase === 'respond' ? real.filter(i => i.status !== 'closed') : real;
+    // An open incident is reachable from both Respond and Recover; Recover also lists closed ones.
+    const open = real.filter(i => i.status !== 'closed');
+    const list = phase === 'respond' ? open : [...open.filter(i => i.phase === 'recovery'), ...open.filter(i => i.phase !== 'recovery'), ...real.filter(i => i.status === 'closed')];
     html = `<div class="hbox"><div class="hboxhead"><h3>${phase === 'respond' ? 'Active incidents' : 'Incidents'}</h3><a class="small btnlink" href="ops.html?new=1">+ New incident</a></div>
       ${list.length ? incidentRows(list) : `<p class="muted">${phase === 'respond' ? 'No active incidents.' : 'No incidents yet.'}</p>`}
       ${ex.some(i => i.status !== 'closed') ? `<p class="hint">Exercises in progress are under <a href="#" data-goto="prepare">Prepare</a>.</p>` : ''}</div>`;

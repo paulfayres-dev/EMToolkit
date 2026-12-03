@@ -1,14 +1,15 @@
 // Incident Log: a running log of updates, actions, decisions, messages and
 // radio traffic, plus check-in, the period plan and radio channels. ICS forms
 // are produced from this record (see icsforms.js); nobody fills a form in.
-import { mountShell } from './shell.js';
+import { mountShell, openActivity } from './shell.js';
+import { sendMessage } from './messaging.js';
 import * as store from './store.js';
 import { esc } from './store.js';
 import { agency, firstPeriodEnd } from './agency.js';
 import { profile } from './shell.js';
 import { loadFacilities } from './facilities.js';
 import { INCIDENT_TYPES, typeOf, tOf, SOURCE } from './fieldlib.js';
-import { FORMS, POSITIONS, buildContext, formStatus, packet, activityPeople, autoSituation, atOf, KINDS } from './icsforms.js';
+import { FORMS, POSITIONS, buildContext, formStatus, packet, activityPeople, autoSituation, atOf, KINDS, ACT_MODES } from './icsforms.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -81,7 +82,7 @@ function openIncModal(isNew) {
   $('#inc_type').innerHTML = INCIDENT_TYPES.map(t => `<option>${t}</option>`).join('');
   $('#inc_name').value = i.name || ''; $('#inc_number').value = i.number || ''; $('#inc_type').value = i.type || 'Other';
   $('#inc_city').value = i.city || ''; $('#inc_county').value = i.county || ''; $('#inc_state').value = i.state || '';
-  $('#inc_start').value = localInput(Date.parse(i.startedAt || i.createdAt) || Date.now()); $('#inc_status').value = i.status || 'active'; $('#inc_ex').checked = !!i.exercise;
+  $('#inc_start').value = localInput(Date.parse(i.startedAt || i.createdAt) || Date.now()); $('#inc_status').value = i.status === 'closed' ? 'closed' : i.phase === 'recovery' ? 'recovery' : 'response'; $('#inc_ex').checked = !!i.exercise;
   $('#incModal').dataset.mode = isNew ? 'new' : 'edit';
   $('#incModal').classList.remove('hidden'); setTimeout(() => $('#inc_name').focus(), 30);
 }
@@ -90,9 +91,9 @@ function saveIncident() {
   const st = Date.parse($('#inc_start').value);
   const rec = { ...(isNew ? { nextSeq: 1, nextMsg: 1 } : { id: S.incId }), name: $('#inc_name').value.trim() || `Incident ${new Date().toLocaleDateString()}`,
     number: $('#inc_number').value.trim(), type: $('#inc_type').value, city: $('#inc_city').value.trim(), county: $('#inc_county').value.trim(), state: $('#inc_state').value.trim().toUpperCase(),
-    startedAt: new Date(isFinite(st) ? st : Date.now()).toISOString(), status: $('#inc_status').value, exercise: $('#inc_ex').checked };
+    startedAt: new Date(isFinite(st) ? st : Date.now()).toISOString(), status: $('#inc_status').value === 'closed' ? 'closed' : 'active', phase: $('#inc_status').value === 'closed' ? (S.inc?.phase || 'recovery') : $('#inc_status').value, exercise: $('#inc_ex').checked };
   const saved = store.put('incidents', rec);
-  if (!isNew) for (const col of ['log', 'reports']) { const rs = store.list(col, r => r.incidentId === saved.id && !!r.exercise !== saved.exercise); if (rs.length) store.putMany(col, rs.map(r => ({ id: r.id, exercise: saved.exercise }))); }
+  if (!isNew) for (const col of ['log', 'reports', 'messages', 'roster', 'assignments']) { const rs = store.list(col, r => r.incidentId === saved.id && !!r.exercise !== saved.exercise); if (rs.length) store.putMany(col, rs.map(r => ({ id: r.id, exercise: saved.exercise }))); }
   $('#incModal').classList.add('hidden');
   renderIncSel(); selectIncident(saved.id);
 }
@@ -122,7 +123,8 @@ function feedItems() {
     if (p.checkOut) items.push({ t: Date.parse(p.checkOut), kind: 'sys', icon: '⇤', text: `${p.name} checked out` });
   }
   if ($('#showReports').checked && !onlyKey) for (const r of mine('reports')) items.push({ t: tOf(r), kind: 'rep', r });
-  const txt = (i) => i.kind === 'log' ? `${i.x.text} ${i.x.from} ${i.x.to} ${i.x.subject} ${i.x.reply}` : i.kind === 'rep' ? `${typeOf(i.r.type).label} ${i.r.location} ${i.r.narrative} #${i.r.seq}` : i.text;
+  if (!onlyKey) for (const m of mine('messages')) items.push({ t: atOf(m), kind: 'dm', m });
+  const txt = (i) => i.kind === 'dm' ? `${i.m.text} ${i.m.from} ${(i.m.to || []).join(' ')} ${i.m.subject}` : i.kind === 'log' ? `${i.x.text} ${i.x.from} ${i.x.to} ${i.x.subject} ${i.x.reply}` : i.kind === 'rep' ? `${typeOf(i.r.type).label} ${i.r.location} ${i.r.narrative} #${i.r.seq}` : i.text;
   return items.filter(i => (!onlyKey || (i.kind === 'log' && (i.x.key || i.x.kind === 'decision'))) && (!q || txt(i).toLowerCase().includes(q))).sort((a, b) => a.t - b.t);
 }
 function renderFeed(scroll) {
@@ -145,6 +147,12 @@ function renderFeed(scroll) {
       const r = i.r, t = typeOf(r.type);
       html += `<div class="ent sys rep"><div class="av">${t.icon}</div><div class="eh"><span class="tm">${hm(i.t)}</span><b>Field report #${r.seq}</b><span class="pos">${esc(SOURCE[r.source]?.label || '')}${r.sourceDetail ? ` ${esc(r.sourceDetail)}` : ''}${r.enteredBy ? ` · entered by ${esc(r.enteredBy)}` : ''}</span></div>
         <div class="eb"><a href="field.html?incident=${encodeURIComponent(S.incId)}">${esc(t.label)}${r.location ? ` · ${esc(r.location)}` : ''}</a>${r.narrative ? ` · ${esc(r.narrative)}` : ''}${r.status === 'confirmed' ? ' · confirmed' : ''}</div></div>`;
+    } else if (i.kind === 'dm') {
+      const m = i.m;
+      html += `<div class="ent dm"><div class="av" style="background:${colorFor(m.from)}">${initials(m.from)}</div>
+        <div class="eh"><b>${esc(m.from)}</b>${m.fromPosition ? `<span class="pos">${esc(m.fromPosition)}</span>` : ''} <span class="to">→ ${esc((m.to || []).join(', '))}</span><span class="tm">${hm(i.t)}</span><span class="kb message">Message</span>${m.subject ? `<span class="pos"><b>${esc(m.subject)}</b>${m.msgNo ? ` · #${m.msgNo}` : ''}</span>` : ''}</div>
+        <div class="eb">${esc(m.text)}</div>
+        <div class="acts" style="display:flex"><a class="btnlink2" href="messages.html#t=${encodeURIComponent(m.threadId || m.id)}">Open conversation</a></div></div>`;
     } else html += entryHTML(i.x);
   }
   f.innerHTML = html;
@@ -159,7 +167,7 @@ function entryHTML(x) {
   return `<div class="ent ${x.struck ? 'struck' : ''}" data-id="${x.id}">
     <div class="av" style="background:${colorFor(x.from)}">${initials(x.from)}</div>
     <div class="eh"><b>${esc(x.from || 'Unknown')}</b>${x.fromPosition ? `<span class="pos">${esc(x.fromPosition)}</span>` : ''}${k === 'radio' && x.fromCall ? `<span class="pos">${esc(x.fromCall)}</span>` : ''}${to}
-      <span class="tm">${hm(atOf(x))}</span>${k !== 'update' ? `<span class="kb ${k}">${KINDS[k]?.label || k}</span>` : ''}${x.key ? '<span class="star" title="Key event">★</span>' : ''}${meta ? `<span class="pos">${meta}</span>` : ''}${edited}</div>
+      <span class="tm">${hm(atOf(x))}</span>${k !== 'update' ? `<span class="kb ${k}">${k === 'activity' ? ACT_MODES[x.mode] || 'Activity' : KINDS[k]?.label || k}</span>` : ''}${k === 'activity' && x.with ? `<span class="pos">with ${esc(x.with)}</span>` : ''}${x.key ? '<span class="star" title="Key event">★</span>' : ''}${meta ? `<span class="pos">${meta}</span>` : ''}${edited}</div>
     <div class="eb">${esc(x.text)}${x.struck ? `  [struck${x.strikeReason ? `: ${esc(x.strikeReason)}` : ''}]` : ''}</div>
     ${x.reply && !replies.length ? `<div class="reply"><b>${esc(x.replyBy || '')}</b> replied: ${esc(x.reply)}</div>` : ''}
     <div class="acts">${comm ? '<button data-a="reply">Reply</button>' : ''}<button data-a="key">${x.key ? '☆ Unmark' : '★ Key'}</button><button data-a="edit">Edit</button><button data-a="strike">${x.struck ? 'Unstrike' : 'Strike'}</button></div>
@@ -175,7 +183,7 @@ function setKind(k) {
     update: "What's happening? (Enter posts, Shift+Enter for a new line. Start with @name to send a message.)",
     action: 'What was done? e.g. Requested two ambulances from Kaufman EMS to staging.',
     decision: 'What was decided, and why? e.g. Open the high school as a shelter: middle school has no power.',
-    message: 'Message text. It is filed as an ICS 213 general message.',
+    message: 'Record a message sent some other way (paper, phone, in person). It is filed as an ICS 213. To send one, start with @name or use Messages.',
     radio: 'What was said on the radio. Logged on the ICS 309 communications log.',
   }[k];
   if (k === 'radio' && !$('#cFromCall').value) $('#cFromCall').value = meRecord()?.callSign || '';
@@ -210,7 +218,14 @@ function post(e) {
   const at = $('#cAt').value ? Date.parse($('#cAt').value) : Date.now();
   if (!S.editId) {
     const pa = parseAt(text);
-    if (pa) { to = pa.to; text = pa.text || text; if (kind === 'update' || kind === 'action' || kind === 'decision') kind = 'message'; }
+    if (pa && kind !== 'message' && kind !== 'radio' && !S.replyTo) {
+      try {
+        sendMessage({ from: me(), to: [pa.to], text: pa.text || text, incidentId: S.incId, subject: $('#cSubject').value.trim() });
+        toast(`Sent to ${esc(pa.to)}. It shows in their Messages and is filed as an ICS 213. <a href="messages.html">Messages</a>`);
+      } catch (err) { toast(esc(err.message), true); return; }
+      cancelCompose(true); renderFeed(true); renderForms(); return;
+    }
+    if (pa) { to = pa.to; text = pa.text || text; }
   }
   const rec = meRecord();
   const base = { incidentId: S.incId, kind, text, at: new Date(at).toISOString(), key: $('#cKey').checked, exercise: !!S.inc?.exercise };
@@ -247,6 +262,8 @@ function entryAction(id, a) {
     if (x.struck) store.put('log', { id, struck: false, strikeReason: '' });
     else { const why = prompt('Strike this entry? It stays in the record, crossed out (the paper-log practice). Reason (optional):', ''); if (why === null) return; store.put('log', { id, struck: true, strikeReason: why.trim(), struckBy: me() }); }
     renderFeed(); renderForms();
+  } else if (a === 'edit' && x.kind === 'activity') {
+    openActivity({ module: 'ops', edit: id });
   } else if (a === 'edit') {
     S.editId = id; S.replyTo = null; setKind(x.kind);
     $('#cText').value = x.text; $('#cTo').value = x.to || ''; $('#cSubject').value = x.subject || ''; $('#cVia').value = x.via && x.kind === 'message' ? x.via : '';
@@ -505,14 +522,14 @@ function rangeOf(sel) {
 function ctxFor(sel) {
   const R = rangeOf(sel);
   const rec = meRecord();
-  return buildContext({ incident: S.inc, period: R.period, from: R.from, to: R.to, roster: mine('roster'), log: mine('log'), assignments: mine('assignments'), channels: mine('channels'), reports: mine('reports'),
+  return buildContext({ incident: S.inc, period: R.period, from: R.from, to: R.to, roster: mine('roster'), log: mine('log'), messages: mine('messages'), assignments: mine('assignments'), channels: mine('channels'), reports: mine('reports'),
     facilities: loadFacilities(), preparer: { name: me(), position: rec?.position || '', callSign: rec?.callSign || '' } });
 }
 function renderForms() {
   if (!S.incId || !periods().length) { $('#tab-forms').innerHTML = '<div class="emptyhint">Start an incident first.</div>'; return; }
   const sel = S.range === 'cur' ? currentPeriod().id : S.range;
   const c = ctxFor(sel), st = formStatus(c);
-  const ppl = activityPeople(c), msgs = c.entries.filter(x => x.kind === 'message');
+  const ppl = activityPeople(c), msgs = c.msg213;
   const prev = { from: $('#rFrom')?.value, to: $('#rTo')?.value };
   $('#tab-forms').innerHTML = `
   <div class="sec"><label>Forms for<select id="rangeSel">${periods().map(p => `<option value="${p.id}"${p.id === sel ? ' selected' : ''}>Operational period ${p.n} · ${fmtRange(pStart(p), pEnd(p))}</option>`).join('')}
@@ -632,6 +649,8 @@ function wire() {
   });
   store.on('reports', () => { renderFeed(); renderForms(); renderAssign(); });
   store.on('incidents', renderIncSel);
+  store.on('messages', () => { renderFeed(); renderForms(); });
+  store.on('log', () => { renderFeed(); renderForms(); });
   setInterval(renderOpChip, 60000);
 }
 const chPending = new Map();

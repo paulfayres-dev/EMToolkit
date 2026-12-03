@@ -26,3 +26,19 @@
 body.shelled .topbar { gap: 12px; }
 @media (max-width: 1250px) { body.shelled .shname { display: none; } }
 @media (max-width: 900px) { .shml { display: none; } .shmodbtn { padding: 6px 4px; } .shmenu.shright { position: fixed; top: 60px; right: 8px; } }
+.shtools { display: flex; align-items: center; gap: 6px; flex: none; margin-left: auto; }
+.shtools + .shav { margin-left: 4px; }
+.shlog { display: flex; align-items: center; gap: 6px; background: rgba(255, 159, 28, .12); border: 1px solid rgba(255, 159, 28, .45); color: #ffd29a; border-radius: 9px; padding: 6px 11px; font-weight: 600; font-size: 13px; white-space: nowrap; }
+.shlog:hover { background: rgba(255, 159, 28, .22); }
+.shmsg { position: relative; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; border: 1px solid var(--line); color: var(--text) !important; text-decoration: none !important; font-size: 17px; }
+.shmsg:hover, .shmsg.on { background: var(--card-hi); border-color: var(--line-hi); }
+.shbadge { position: absolute; top: -6px; right: -7px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #ff3b5c; color: #fff; font-size: 11px; line-height: 18px; text-align: center; font-weight: 700; }
+.shbadge.hidden { display: none; }
+.shactm .modal-card { max-width: 560px; }
+.shacth { margin: -4px 0 10px; font-size: 12.5px; }
+.shmodes { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+.shmodes button { padding: 4px 10px; font-size: 12px; border-radius: 20px; border: 1px solid var(--line); background: transparent; color: var(--muted); }
+.shmodes button.on { border-color: var(--accent); color: var(--text); background: rgba(76, 201, 240, .12); }
+.shtoast { z-index: 3000; }
+.shtoast a { color: var(--accent); }
+@media (max-width: 900px) { .shlog .shl { display: none; } .shlog { padding: 6px 9px; } }

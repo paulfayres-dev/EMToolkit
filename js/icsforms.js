@@ -40,7 +40,32 @@ export const KINDS = {
   message: { label: 'Message', verb: '' },
   radio: { label: 'Radio', verb: '' },
   system: { label: 'Log', verb: '' },
+  activity: { label: 'Activity', verb: '' },
 };
+/** What kind of activity an "activity" entry records (Log activity button). */
+export const ACT_MODES = {
+  note: 'Note', call: 'Phone call', email: 'Email', meeting: 'Meeting', visit: 'Site visit', training: 'Training', admin: 'Planning / admin',
+};
+
+/**
+ * Turn digital messages into ICS 213s: a message and the next message in its
+ * thread from someone else make one form (message and reply). Anything left
+ * unanswered is a form on its own.
+ */
+export function pairMessages(msgs) {
+  const byThread = new Map();
+  for (const m of [...msgs].sort((a, b) => atOf(a) - atOf(b))) { const k = m.threadId || m.id; if (!byThread.has(k)) byThread.set(k, []); byThread.get(k).push(m); }
+  const out = [];
+  for (const list of byThread.values()) {
+    for (let i = 0; i < list.length; i++) {
+      const m = list[i], n = list[i + 1];
+      const f = { ...m, kind: 'message', digital: true, to: (m.to || []).join(', '), via: 'Messages' };
+      if (n && !same(n.from, m.from)) { Object.assign(f, { reply: n.text, replyBy: n.from, replyPosition: n.fromPosition || '', replyAt: n.at }); i++; }
+      out.push(f);
+    }
+  }
+  return out.sort((a, b) => atOf(a) - atOf(b));
+}
 
 const e = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nl = (s) => e(s).replace(/\n/g, '<br>');
@@ -55,9 +80,13 @@ export const atOf = (x) => Date.parse(x.at || x.createdAt) || 0;
  * Gather everything the forms need for one time window.
  * from/to are ms. Entries are in the window when from <= time < to.
  */
-export function buildContext({ incident, period, from, to, roster = [], log = [], assignments = [], channels = [], reports = [], facilities = [], preparer = {}, now = Date.now() }) {
+export function buildContext({ incident, period, from, to, roster = [], log = [], messages = [], assignments = [], channels = [], reports = [], facilities = [], preparer = {}, now = Date.now() }) {
   const inW = (t) => t >= from && t < to;
-  const entries = log.filter(x => !x.deletedAt && inW(atOf(x))).sort((a, b) => atOf(a) - atOf(b));
+  const dms = messages.filter(m => !m.deletedAt && inW(atOf(m)));
+  // Each digital message is also an entry for the sender's 214.
+  const entries = [...log.filter(x => !x.deletedAt && inW(atOf(x))),
+    ...dms.map(m => ({ ...m, kind: 'message', digital: true, to: (m.to || []).join(', '), via: 'Messages' }))].sort((a, b) => atOf(a) - atOf(b));
+  const msg213 = [...entries.filter(x => x.kind === 'message' && !x.digital), ...pairMessages(dms)].sort((a, b) => atOf(a) - atOf(b));
   const reps = reports.filter(r => !r.deletedAt && inW(tOf(r))).sort((a, b) => tOf(a) - tOf(b));
   const allReps = reports.filter(r => !r.deletedAt && tOf(r) < to);
   const onDuty = roster.filter(p => !p.deletedAt && Date.parse(p.checkIn) < to && (!p.checkOut || Date.parse(p.checkOut) >= from));
@@ -68,7 +97,7 @@ export function buildContext({ incident, period, from, to, roster = [], log = []
     .map(f => ({ f, d: haversine(center.lat, center.lon, f.lat, f.lon) })).filter(h => h.d < 80000).sort((a, b) => a.d - b.d).slice(0, 6) : [];
   const ic = onDuty.find(p => p.position === 'Incident Commander');
   const asg = assignments.filter(a => !a.deletedAt && (Date.parse(a.at || a.createdAt) || 0) < to && (!a.closedAt || Date.parse(a.closedAt) >= from)).sort((a, b) => (a.n || 0) - (b.n || 0));
-  return { assignments: asg, allRoster: roster.filter(p => !p.deletedAt), inc: incident, period, from, to, entries, reports: reps, allReports: allReps, roster: onDuty, channels: channels.filter(c => !c.deletedAt), center, hospitals,
+  return { msg213, assignments: asg, allRoster: roster.filter(p => !p.deletedAt), inc: incident, period, from, to, entries, reports: reps, allReports: allReps, roster: onDuty, channels: channels.filter(c => !c.deletedAt), center, hospitals,
     plan: period || {}, preparer, ic, now, exercise: !!incident.exercise };
 }
 
@@ -99,6 +128,8 @@ const page = (html) => `<section class="page">${html}</section>`;
 
 // What an entry says, written for a log.
 export function entryText(x, { withTo = true } = {}) {
+  if (x.kind === 'activity') return `${ACT_MODES[x.mode] || 'Activity'}${x.with ? ` with ${x.with}` : ''}: ${x.text}`;
+  if (x.kind === 'message' && x.digital) return `Message to ${x.to}${x.subject ? ` (${x.subject})` : ''}: ${x.text}`;
   if (x.kind === 'message' || x.kind === 'radio') {
     const to = withTo && x.to ? ` to ${x.to}` : '';
     return `${x.kind === 'radio' ? 'Radio' : 'Message'}${x.msgNo ? ` #${x.msgNo}` : ''}${to}${x.subject ? ` (${x.subject})` : ''}: ${x.text}${x.reply ? ` | Reply${x.replyBy ? ` from ${x.replyBy}` : ''}: ${x.reply}` : ''}`;
@@ -303,17 +334,17 @@ function f211(c) {
 function f213one(c, x) {
   const at = atOf(x);
   return page(`${c.exercise ? '<div class="exb">EXERCISE · EXERCISE · EXERCISE</div>' : ''}<table class="ics"><tr><th class="title" colspan="2">GENERAL MESSAGE (ICS 213)</th></tr>
-    <tr><td class="b" colspan="2"><span class="n">1.</span> Incident Name (Optional): ${e(c.inc.name)}</td></tr>
+    <tr><td class="b" colspan="2"><span class="n">1.</span> Incident Name (Optional): ${e(x.incidentName ?? c.inc.name)}</td></tr>
     <tr><td class="b"><span class="n">2.</span> To (Name and Position): ${e(x.to)}</td><td class="b"><span class="n">3.</span> From (Name and Position): ${e([x.from, x.fromPosition].filter(Boolean).join(', '))}</td></tr>
     <tr><td class="b"><span class="n">4.</span> Subject: ${e(x.subject || (x.text || '').slice(0, 60))}</td><td class="b"><span class="n">5.</span> Date: ${dOnly(at)} &nbsp; <span class="n">6.</span> Time: ${tOnly(at)}${x.msgNo ? ` &nbsp; Msg #${x.msgNo}` : ''}</td></tr>
     <tr><td class="b" colspan="2"><span class="n">7.</span> Message:<div class="body msg">${struck(x, nl(x.text))}</div></td></tr>
     <tr><td class="b" colspan="2"><span class="n">8.</span> Approved by: Name: ${e(x.approvedBy || '')} &nbsp; Signature: __________ &nbsp; Position/Title: ________</td></tr>
     <tr><td class="b" colspan="2"><span class="n">9.</span> Reply:<div class="body msg" style="min-height:90px">${nl(x.reply)}</div></td></tr>
     <tr><td class="b" colspan="2"><span class="n">10.</span> Replied by: Name: ${e(x.replyBy || '')} &nbsp; Position/Title: ${e(x.replyPosition || '')} &nbsp; Signature: ________ &nbsp; Date/Time: ${x.replyAt ? dt(Date.parse(x.replyAt)) : ''}</td></tr></table>
-    <div class="foot"><b>ICS 213</b>${c.exercise ? ' · EXERCISE' : ''}</div>`);
+    <div class="foot"><b>ICS 213</b>${c.exercise ? ' · EXERCISE' : ''}${x.digital ? ' · Sent and answered in EM Toolkit Messages' : ''}</div>`);
 }
 function f213(c, opts = {}) {
-  const msgs = c.entries.filter(x => x.kind === 'message' && (!opts.id || x.id === opts.id));
+  const msgs = c.msg213.filter(x => !opts.id || x.id === opts.id || x.threadId === opts.id);
   return msgs.length ? msgs.map(x => f213one(c, x)).join('') : f213one(c, { to: '', from: c.preparer?.name, text: '' });
 }
 /** People who did something in the window: roster plus anyone named as "from" or "entered by". */
@@ -364,7 +395,7 @@ export function formStatus(c) {
   const P = c.plan, nObj = (P.objectives || []).length;
   const ppl = activityPeople(c);
   const radio = c.entries.filter(x => x.kind === 'radio' || (x.kind === 'message' && x.via === 'radio')).length;
-  const msgs = c.entries.filter(x => x.kind === 'message').length;
+  const msgs = c.msg213.length, dig = c.msg213.filter(x => x.digital).length;
   const res = c.roster.filter(p => p.kind === 'resource').length;
   const S = (state, text) => ({ state, text });
   return {
@@ -378,7 +409,7 @@ export function formStatus(c) {
     208: S(P.safetyMessage ? 'ok' : 'empty', P.safetyMessage ? 'Safety message written' : 'No safety message yet (Plan tab)'),
     209: S(c.allReports.length || P.situation ? 'ok' : 'part', `${reportTotals(c.allReports).n} field reports to date, ${c.entries.filter(x => x.key || x.kind === 'decision').length} significant events`),
     211: S(c.roster.length ? 'ok' : 'empty', `${c.roster.length} checked in`),
-    213: S(msgs ? 'ok' : 'empty', msgs ? `${msgs} message${msgs === 1 ? '' : 's'} (one form each)` : 'No messages in this period'),
+    213: S(msgs ? 'ok' : 'empty', msgs ? `${msgs} message${msgs === 1 ? '' : 's'} with replies, one form each${dig ? ` (${dig} sent in Messages)` : ''}` : 'No messages in this period'),
     214: S(ppl.length ? 'ok' : 'empty', ppl.length ? `${ppl.length} ${ppl.length === 1 ? 'person' : 'people'} (one log each)` : 'No activity in this period'),
     309: S(radio ? 'ok' : 'empty', radio ? `${radio} radio contacts` : 'No radio traffic logged'),
   };

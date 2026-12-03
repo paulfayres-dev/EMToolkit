@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Activity · EM Toolkit</title>
+<meta name="description" content="Everything you logged and sent, day to day or on an incident, with the ICS 214 and 213 for any date range.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='5' y='4' width='22' height='24' rx='4' fill='%230d131c' stroke='%234cc9f0' stroke-width='2'/%3E%3Cpath d='M10 11h12M10 16h12M10 21h8' stroke='%23ff9f1c' stroke-width='2'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/field.css">
+<link rel="stylesheet" href="css/activity.css">
+</head>
+<body class="acts">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="awrap">
+  <div class="abar">
+    <label>Person<input id="who" list="dirNames" placeholder="Your name"></label>
+    <label>Showing<select id="scope"></select></label>
+    <label>From<input id="from" type="date"></label>
+    <label>To<input id="to" type="date"></label>
+    <div class="seg quick"><button data-q="today">Today</button><button data-q="week">7 days</button><button data-q="month">30 days</button></div>
+  </div>
+  <div class="abtns">
+    <button class="primary" id="b214">ICS 214 activity log</button><button class="ghost" id="b213">ICS 213 messages</button>
+    <span class="hint" id="sum"></span>
+  </div>
+  <div id="items" class="items"></div>
+</main>
+<datalist id="dirNames"></datalist>
+<div id="toast" class="toast hidden" role="status"></div>
+<script type="module" src="js/activity.js"></script>
+</body>
+</html>
