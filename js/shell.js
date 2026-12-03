@@ -10,6 +10,7 @@ export const MODULES = [
   { id: 'home', label: 'Home', href: './', icon: '⌂' },
   { id: 'ops', label: 'Incident Log', href: 'ops.html', icon: '🗂', incident: true },
   { id: 'field', label: 'Field Reports', href: 'field.html', icon: '📻', incident: true },
+  { id: 'planning', label: 'Planning P', href: 'planning.html', icon: '🅿', incident: true },
   { id: 'resources', label: 'Resource Requests', href: 'resources.html', icon: '📦', incident: true },
   { id: 'plume', label: 'Hazmat Plume', href: 'plume.html', icon: '☁' },
   { id: 'wildland', label: 'Wildland Fire', href: 'wildland.html', icon: '🔥' },

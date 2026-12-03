@@ -23,7 +23,7 @@ export function saveAgency(patch) {
   return { ...DEFAULTS, ...rec };
 }
 
-/** End of the first operational period: the next shift change, or start + length. */
+/** End of the first Operational Period: the next shift change, or start + length. */
 export function firstPeriodEnd(startMs, a = agency()) {
   const len = Math.max(1, +a.opHours || 12) * 3600000;
   const m = String(a.opShift || '').match(/^(\d{1,2}):?(\d{2})$/);

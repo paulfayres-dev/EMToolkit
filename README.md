@@ -10,9 +10,10 @@ It is built for the **EOC and its interface with incident command**, not to run 
 | `plume.html` | **PlumeScope**, the hazmat release modeller described below (also critical facilities, evacuation routes, public warning) |
 | `ops.html` | **Incident log**: running log, check-in, plan and radio channels, with ICS forms built from them |
 | `field.html` | **Field reports**: 911, responder radio, amateur radio and spotter reports on a map |
+| `planning.html` | **Planning P**: each Operational Period's meetings scheduled automatically, with agendas, attendees from the org chart, notes, decisions and IAP approval |
 | `resources.html` | **Resource requests**: request, approve, order, track to arrival and release outside resources; each prints as an ICS 213RR |
 | `wildland.html` | **Wildland Fire** (WFMS), shown inside the toolkit header |
-| `messages.html` | **Messages** to a person, a position, or a group (a section, command and general staff, a team such as Fire Suppression) in a chosen operational period; each message and reply is kept as an ICS 213 |
+| `messages.html` | **Messages** to a person, a position, or a group (a section, command and general staff, a team such as Fire Suppression) in a chosen Operational Period; each message and reply is kept as an ICS 213 |
 | `activity.html` | **My activity**: one person's activity, posts and messages for any dates, with their ICS 214 and 213s |
 | `reunification.html` | **Family reunification** (planned): the workflow design for reunification centers, for review before it is built |
 | `settings.html` | Profile and preferences (you), agency settings, data and backup, accounts (planned) |
@@ -29,7 +30,7 @@ Deep links: `plume.html?open=facilities`, `plume.html?open=warning`, `field.html
 ### Settings
 
 - **You:** profile (name, usual ICS position, agency, call sign, phone, email) and preferences (units, whether the log starts with your name). Your name fills "You are" and the "Prepared by" lines. It is not a sign-in.
-- **Agency-wide:** agency name and public-warning sender details, the home city, county, state and NWS office that new incidents start with, and the operational period length and shift change. Saved on this device until accounts exist, then shared across the agency and set by an administrator.
+- **Agency-wide:** agency name and public-warning sender details, the home city, county, state and NWS office that new incidents start with, and the Operational Period length and shift change. Saved on this device until accounts exist, then shared across the agency and set by an administrator.
 
 ### Wildland Fire
 
@@ -57,8 +58,24 @@ There is no login yet. Everything is saved in the browser (localStorage) on one 
 Nobody fills in an ICS form. People work in a running log and the forms are built from it.
 
 - **Log.** A chat-style feed. `@name` sends a real message (see Messages); "Message (record)" files one sent on paper or by phone. Post an update, an action taken, a decision, a message (start with `@name` to address someone) or radio traffic (from/to call signs, channel). Star key events. Late entries take their own time. Entries are never erased: Strike crosses one out with a reason (the paper-log practice), and edits are shown as edited. Field reports appear in the feed as they arrive.
-- **Org.** The EOC organization for each operational period: policy group (in Texas the county judge or mayor is the emergency management director, Gov. Code §418.1015), EOC director, command staff, agency representatives and ESF desks, the Operations, Planning, Logistics and Finance/Administration sections, Intelligence/Investigations when activated, and the field incident commanders the EOC supports. Sections can hold groups and teams (Fire Suppression, Shelter Team) with a supervisor and members. **Plan OP n** sets up the next period ahead of time, copied from this one, so you can name who is coming on; starting the next period then brings the planned one forward. It carries forward to the next period for review and builds the ICS 207 chart and 203.
-- **Messaging by seat.** In Messages, pick the incident and operational period, then address people by name, position or group. Positions and groups follow that period's org chart when the message is read: whoever holds the seat gets it, including someone assigned to a planned period who has not come on yet, and the message is waiting in their inbox. The names it reached at send time are kept with the message.
+- **Org.** The EOC organization for each Operational Period: policy group (in Texas the county judge or mayor is the emergency management director, Gov. Code §418.1015), EOC director, command staff, agency representatives and ESF desks, the Operations, Planning, Logistics and Finance/Administration sections, Intelligence/Investigations when activated, and the field incident commanders the EOC supports. Sections can hold groups and teams (Fire Suppression, Shelter Team) with a supervisor and members. **Plan OP n** sets up the next period ahead of time, copied from this one, so you can name who is coming on; starting the next period then brings the planned one forward. It carries forward to the next period for review and builds the ICS 207 chart and 203.
+- **Messaging by seat.** In Messages, pick the incident and Operational Period, then address people by name, position or group. Positions and groups follow that period's org chart when the message is read: whoever holds the seat gets it, including someone assigned to a planned period who has not come on yet, and the message is waiting in their inbox. The names it reached at send time are kept with the message.
+
+## Planning P
+
+`planning.html` walks the EOC through the planning cycle for an incident, drawn as the P. Meetings held during Operational Period N plan Operational Period N+1, and the cycle ends with the briefing at the start of N+1.
+
+- **Schedule.** Each Operational Period gets its meetings automatically from its start and end: objectives meeting, command and general staff meeting, tactics meeting, planning meeting and the Operational Period briefing, with the work periods between them (preparing for tactics, preparing for planning, IAP preparation and approval). The first Operational Period also gets the initial response leg: notifications, initial assessment, policy group briefing, the ICS 201 incident briefing and the initial EOC command meeting. Times follow the Operational Period if it changes, until you set a meeting's time yourself.
+- **Each meeting** has its chair, who attends (taken from the org chart, with unstaffed seats shown), a standard agenda with who presents each item, a place, notes and decisions. Decisions go to the incident log.
+- **Notify attendees** sends the time, place and agenda through Messages, addressed by position, so whoever holds the seat gets it. The briefing goes to everyone coming on in the next Operational Period.
+- **Step extras:** the objectives meeting edits the next Operational Period's objectives (it can set that period up); the tactics and preparation steps show open assignments and resource requests; IAP preparation shows each IAP form's status and records the EOC director's approval, which then appears on the ICS 202.
+- **Print** an agenda with attendance and minutes, or every agenda in the cycle, and download the meetings as a calendar file (.ics) for Outlook, Google or Apple calendars.
+
+The names follow the FEMA planning process, with the EOC director and policy group in the incident commander's and agency administrator's places.
+
+## Operational Period times
+
+The OP chip in the Incident Log opens every Operational Period's start and end for editing. Periods stay back to back: moving an end moves the next start. **Shift change** ends the current Operational Period at a set time (Midnight, 07:00, 19:00 and others are one click) and runs every later period the same length. That length is kept on the incident for periods added later.
 
 ## Resource requests
 
@@ -73,9 +90,9 @@ Nobody fills in an ICS form. People work in a running log and the forms are buil
 Every step is written to the incident log and credited to "You are". Each request prints as an ICS 213RR, the board downloads as CSV, and requests are in the backup with everything else. The 213RR is also on the Incident Log's ICS forms tab.
 - **People.** Check in people (name, ICS position, agency, call sign, contact) and units or teams (type, leader, number of people, assignment), with where they came from: local, mutual aid, regional, state, federal, another state (EMAC) or a volunteer organization. "You are" says who is typing; it is a name, not a login.
 - **Assign.** Pick open needs from field reports, say what needs doing and where (division or group), and tick who goes: each unit shows whether it is available or already on an assignment. Move it along with one button: en route, on scene, complete. Each step is written to the log under your name, and completing it resolves the field-report need. The Field reports needs list shows the assignment status, or an Assign link.
-- **Plan.** Plain-language boxes per operational period: objectives, command emphasis, situation, weather, safety message, medical procedures, status numbers. Starting the next period carries the plan forward for review.
+- **Plan.** Plain-language boxes per Operational Period: objectives, command emphasis, situation, weather, safety message, medical procedures, status numbers. Starting the next period carries the plan forward for review.
 - **Radio.** Channel list with national interoperability presets (verify against your state plan).
-- **ICS forms.** Pick an operational period, the whole incident or a custom time range, and open any form ready to print or save as PDF. Each form shows whether the record already holds enough for it.
+- **ICS forms.** Pick an Operational Period, the whole incident or a custom time range, and open any form ready to print or save as PDF. Each form shows whether the record already holds enough for it.
 
 | Form | Built from |
 |---|---|
@@ -206,12 +223,15 @@ js/shell.js, css/shell.css  shared header: brand, tool switcher, Log activity, M
 js/messaging.js       messages, unread counts, who you are on this device; addressing by position and group per period
 js/requests.js        resource requests: status flow, source ladder, arrival check-in, release, CSV
 js/resources.js       the Resource Requests page
+js/planningp.js       Planning P steps, agendas, schedule, calendar file
+js/planning.js        the Planning P page
+js/periods.js         Operational Periods: plan the next, retime, line up on a shift change
 messages.html, js/messages.js  Messages
 activity.html, js/activity.js  My activity
 js/eoc.js             EOC organization, ESFs, resource origins
 js/phone.js           phone entry: country code, digits only, E.164
 js/lists.js           type-or-pick lists (Texas counties, NWS offices, resource types)
-js/settings.js, js/agency.js  settings pages; agency defaults and operational period rhythm
+js/settings.js, js/agency.js  settings pages; agency defaults and Operational Period rhythm
 plume.html            PlumeScope UI shell
 field.html            Field reports UI shell
 css/app.css           shared styles (PlumeScope)

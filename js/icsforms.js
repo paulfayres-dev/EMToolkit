@@ -130,7 +130,7 @@ function prep(no, c, n, role, approve) {
   return `<table class="ics"><tr><td class="b" style="width:22%"><b>ICS ${no}</b></td>
     <td class="b"><span class="n">${n}.</span> Prepared by: <span class="sub">Name:</span> ${e(p.name)} <span class="sub">Position/Title:</span> ${e(p.position || role || '')} <span class="sub">Signature:</span> ____________</td>
     <td class="b" style="width:24%"><span class="sub">Date/Time:</span> ${dt(c.now)}</td></tr>
-    ${approve ? `<tr><td></td><td class="b" colspan="2"><span class="n">${n + 1}.</span> Approved by ${approve}: <span class="sub">Name:</span> ${e(c.ic?.name || '')} <span class="sub">Signature:</span> ____________ <span class="sub">Date/Time:</span> ________</td></tr>` : ''}</table>
+    ${approve ? `<tr><td></td><td class="b" colspan="2"><span class="n">${n + 1}.</span> Approved by ${approve}: <span class="sub">Name:</span> ${e(c.plan?.iapApprovedBy || c.ic?.name || '')} <span class="sub">Signature:</span> ____________ <span class="sub">Date/Time:</span> ${c.plan?.iapApprovedAt ? dt(Date.parse(c.plan.iapApprovedAt)) : '________'}</td></tr>` : ''}</table>
     ${c.exercise ? '<div class="exb">EXERCISE · EXERCISE · EXERCISE</div>' : ''}`;
 }
 const blk = (n, label, body, cls = '') => `<table class="ics ${cls}"><tr><td class="b"><span class="n">${n}.</span> ${label}<div class="body">${body || '<span class="blank">&nbsp;</span>'}</div></td></tr></table>`;
@@ -365,7 +365,7 @@ function f209(c) {
       <div class="note">Counts add up field reports and may include duplicates until reconciled.</div></td></tr></table>
     ${blk(33, 'Life, Safety, and Health Status/Threat Remarks:', nl(P.lifeSafety || (T.needs ? `${T.needs} field reports still need a response.` : '')))}
     ${blk(35, 'Weather Concerns (synopsis of current and predicted weather; discuss related factors that may cause concern):', nl(P.weather))}
-    ${blk(36, 'Projected Incident Activity, Potential, Movement, Escalation, or Spread and influencing factors during the next operational period:', nl(P.projected))}
+    ${blk(36, 'Projected Incident Activity, Potential, Movement, Escalation, or Spread and influencing factors during the next Operational Period:', nl(P.projected))}
     ${blk(37, 'Strategic Objectives (define planned end-state for incident):', (P.objectives || []).length ? `<ol>${P.objectives.map(o => `<li>${e(o)}</li>`).join('')}</ol>` : '')}
     ${prep('209', c, 12, '', 'Incident Commander')}`);
 }

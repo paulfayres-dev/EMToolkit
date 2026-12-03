@@ -40,7 +40,7 @@ const SECTIONS = {
   agency() {
     const a = agency();
     return `<h1>Agency settings <span class="scope agency">Agency-wide</span><span class="saved">Saved</span></h1>
-    <p class="lead">Settings for the whole agency: who issues public warnings, the home jurisdiction new incidents start with, and the operational period rhythm. Once accounts exist these are shared by everyone in your agency and changed by an administrator. For now they are saved on this device.</p>
+    <p class="lead">Settings for the whole agency: who issues public warnings, the home jurisdiction new incidents start with, and the Operational Period rhythm. Once accounts exist these are shared by everyone in your agency and changed by an administrator. For now they are saved on this device.</p>
     <div class="stcard"><h2>Agency</h2>
       <div class="row two">${field('ag_name', 'Agency name', a.name, 'placeholder="Kaufman County Office of Emergency Management"')}${field('ag_short', 'Short name', a.short, 'placeholder="Kaufman County OEM"')}</div>
       <div class="row two">${field('ag_url', 'Public website', a.url, 'placeholder="https://..."')}<label>Public information phone${phoneInput('ag_phone', a.phone)}</label></div>
@@ -51,7 +51,7 @@ const SECTIONS = {
       <div class="row three">${field('ag_nwsOffice', 'NWS office', a.nwsOffice, 'maxlength="4" placeholder="FWD" list="nwsList"')}</div>
       ${datalist('txCounties', TX_COUNTIES)}${datalist('usStates', US_STATES)}${datalist('nwsList', NWS_OFFICES)}
       <p class="hint">New incidents start with these filled in. The NWS office goes on storm-report exports.</p></div>
-    <div class="stcard"><h2>Operational periods</h2>
+    <div class="stcard"><h2>Operational Periods</h2>
       <div class="row three"><label>Length (hours)<input id="ag_opHours" type="number" min="1" max="72" value="${esc(a.opHours)}"></label>${field('ag_opShift', 'Shift change (optional)', a.opShift, 'placeholder="07:00"')}</div>
       <p class="hint">With a shift change of 07:00 and 12-hour periods, the first period of a new incident runs to the next 07:00 or 19:00, then 12 hours at a time.</p></div>`;
   },

@@ -1,0 +1,20 @@
+// Planning P: the schedule falls in order inside the period, and every meeting has an agenda.
+import { STEPS, CYCLE, INITIAL, scheduleTimes, dueOf, currentStep, toICS } from '../js/planningp.js';
+let fail = 0;
+const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); if (!c) fail++; };
+const H = 3600000;
+const p = { start: '2026-05-01T12:00:00.000Z', end: '2026-05-02T00:00:00.000Z' };
+const t = scheduleTimes(p);
+const cyc = CYCLE.map(s => t[s.id]);
+ok(cyc.every((x, i) => i === 0 || x >= cyc[i - 1]), 'cycle steps in order');
+ok(t.objectives > Date.parse(p.start) && t.planning < Date.parse(p.end) && t.briefing === Date.parse(p.end), 'inside the period; briefing at the next start');
+ok(Object.values(t).every(x => x % (15 * 60000) === 0), 'times on the quarter hour');
+ok(INITIAL.every(s => t[s.id] == null), 'no initial leg after the first period');
+const f = scheduleTimes(p, { first: true, incidentStart: Date.parse(p.start) });
+ok(INITIAL.every(s => f[s.id] != null) && f.objectives >= f.initial + 30 * 60000, 'first period: initial leg, then the cycle after it');
+ok(dueOf('prepTactics', t) === t.tactics && dueOf('iap', t) === t.briefing, 'work periods due at the next meeting');
+ok(STEPS.filter(s => s.kind === 'meeting').every(s => s.agenda.length >= 3 && s.attend.length && s.chair), 'every meeting has agenda, attendees and a chair');
+ok(currentStep([{ step: 'objectives', status: 'held' }, { step: 'cgs', status: 'scheduled' }]) === 'cgs' && currentStep([{ step: 'briefing', status: 'held' }]) === 'execute', 'current step');
+const ics = toICS([{ id: 'm1', step: 'planning', at: '2026-05-01T19:00:00.000Z', status: 'scheduled' }], { incName: 'Test, Inc' });
+ok(ics.includes('DTSTART:20260501T190000Z') && ics.includes('DTEND:20260501T194500Z') && ics.includes('SUMMARY:Test\\, Inc: Planning meeting'), 'calendar file');
+console.log(fail ? `${fail} FAILED` : 'ALL PASS'); process.exit(fail ? 1 : 0);

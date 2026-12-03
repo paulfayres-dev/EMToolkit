@@ -10,6 +10,7 @@ import { profile } from './shell.js';
 import { loadFacilities } from './facilities.js';
 import { INCIDENT_TYPES, typeOf, tOf, SOURCE } from './fieldlib.js';
 import { ORG, ESF, ORIGINS, seatOf } from './eoc.js';
+import { carryOf, copyOrg as copyOrgP, planNext, periodLen, retime, lineUp } from './periods.js';
 import { phoneInput, readPhone, fmtPhone } from './phone.js';
 import { TX_COUNTIES, US_STATES, RESOURCE_TYPES, CHECKIN_PLACES, datalist, used, knownAgencies } from './lists.js';
 // An old free-text contact that is really a phone number moves into the phone field.
@@ -52,33 +53,24 @@ function ensurePeriods() {
 const pStart = (p) => Date.parse(p.start), pEnd = (p) => Date.parse(p.end);
 function periodAt(t) { return periods().find(p => t >= pStart(p) && t < pEnd(p)) || null; }
 function currentPeriod() { const ps = periods(); return periodAt(Date.now()) || ps[ps.length - 1] || null; }
-/** Plan fields that carry from one period to the next: usually revised, not rewritten. */
-const carryOf = (p) => p ? { objectives: [...(p.objectives || [])], emphasis: p.emphasis, safetyMessage: p.safetyMessage, sspRequired: p.sspRequired, sspLocation: p.sspLocation, medical: p.medical, radioNotes: p.radioNotes, weather: p.weather, complexity: p.complexity, imt: p.imt, intel: p.intel } : { objectives: [] };
-function copyOrg(fromPid, toPid) {
-  store.putMany('org', orgOf(fromPid).filter(o => o.name || o.unit).map(o => ({ incidentId: S.incId, periodId: toPid, position: o.position, name: o.name || '', agency: o.agency, esf: o.esf, unit: o.unit, section: o.section, exercise: !!S.inc?.exercise })));
-}
+function copyOrg(fromPid, toPid) { copyOrgP(S.incId, fromPid, toPid, S.inc?.exercise); }
 /** Set up the next period ahead of time, starting when this one ends, so people can be assigned and messaged before it begins. */
 function planNextPeriod() {
-  const ps = periods(), last = ps[ps.length - 1];
-  if (!last) return;
-  const len = Math.max(1, +agency().opHours || 12) * H;
-  const start = Math.max(pEnd(last), Date.now());
-  const p = store.put('periods', { incidentId: S.incId, n: last.n + 1, start: new Date(start).toISOString(), end: new Date(start + len).toISOString(), ...carryOf(last) });
-  copyOrg(last.id, p.id);
+  const p = planNext(S.incId); if (!p) return;
   S.orgPid = p.id; S.planPid = p.id;
-  toast(`Operational period ${p.n} planned, starting ${dayLabel(start)} ${hm(start)}. The organization was copied from OP ${last.n}: change who is coming on.`);
+  toast(`Operational Period ${p.n} planned, starting ${dayLabel(pStart(p))} ${hm(pStart(p))}. The organization was copied from OP ${p.n - 1}: change who is coming on.`);
   renderAll();
 }
 function startNextPeriod() {
   const ps = periods(), cur = currentPeriod(), now = Date.now();
   const next = cur && ps.find(p => p.n === cur.n + 1);
-  const len = Math.max(1, +agency().opHours || 12) * H;
+  const len = periodLen(S.incId);
   if (next) {
     // Already planned: bring it forward to now. Its organization stays as planned.
     if (pEnd(cur) > now) store.put('periods', { id: cur.id, end: new Date(now).toISOString() });
     if (pStart(next) > now) store.put('periods', { id: next.id, start: new Date(now).toISOString(), end: new Date(Math.max(pEnd(next), now + H)).toISOString() });
     S.planPid = next.id; S.orgPid = next.id; S.range = 'cur';
-    toast(`Operational period ${next.n} started, with the organization and plan as planned.`);
+    toast(`Operational Period ${next.n} started, with the organization and plan as planned.`);
     renderAll(); return;
   }
   const last = ps[ps.length - 1];
@@ -87,7 +79,7 @@ function startNextPeriod() {
   const p = store.put('periods', { incidentId: S.incId, n: (last?.n || 0) + 1, start: new Date(start).toISOString(), end: new Date(start + len).toISOString(), ...carryOf(last) });
   if (last) copyOrg(last.id, p.id);
   S.planPid = p.id; S.orgPid = p.id; S.range = 'cur';
-  toast(`Operational period ${p.n} started. Objectives, safety message and the EOC organization carried over: review them on the Plan and Org tabs.`);
+  toast(`Operational Period ${p.n} started. Objectives, safety message and the EOC organization carried over: review them on the Plan and Org tabs.`);
   renderAll();
 }
 function selectIncident(id) {
@@ -133,10 +125,21 @@ function saveIncident() {
 }
 function openOpModal() {
   const ps = periods(), cur = currentPeriod();
-  $('#opList').innerHTML = ps.map(p => `<div>${p.id === cur?.id ? '▶ ' : ''}<b>OP ${p.n}</b> · ${fmtRange(pStart(p), pEnd(p))}</div>`).join('');
-  $('#opTitle').textContent = `Operational period ${cur?.n || ''}`;
-  $('#op_start').value = cur ? localInput(pStart(cur)) : ''; $('#op_end').value = cur ? localInput(pEnd(cur)) : '';
+  $('#opList').innerHTML = ps.map(p => `<div class="opr ${p.id === cur?.id ? 'cur' : ''}" data-p="${p.id}"><b>${p.id === cur?.id ? '▶ ' : ''}Operational Period ${p.n}</b>
+    <label>Starts<input type="datetime-local" step="60" data-ps value="${localInput(pStart(p))}"></label><label>Ends<input type="datetime-local" step="60" data-pe value="${localInput(pEnd(p))}"></label>
+    <span class="oplen">${(m => m < 60 ? `${m} min` : `${+(m / 60).toFixed(1)} h`)(Math.round((pEnd(p) - pStart(p)) / 6e4))}${pStart(p) > Date.now() ? ' · planned' : ''}</span></div>`).join('');
+  $('#opCurN').textContent = cur ? `Operational Period ${cur.n}` : 'this period';
+  $('#op_hours').value = Math.round(periodLen(S.incId) / H);
+  if (!$('#opModal').classList.contains('hidden')) return;
+  $('#op_change').value = cur ? localInput(pEnd(cur)) : '';
   $('#opModal').classList.remove('hidden');
+}
+/** Next time the clock reads h:00 after this period starts (at least an hour in). */
+function nextClock(h) {
+  const cur = currentPeriod(); if (!cur) return null;
+  const d = new Date(pStart(cur) + H); d.setMinutes(0, 0, 0);
+  while (d.getHours() !== h) d.setTime(d.getTime() + H);
+  return d.getTime();
 }
 function nextMsgNo() {
   const inc = store.get('incidents', S.incId);
@@ -167,13 +170,13 @@ function renderFeed(scroll) {
   if (!S.incId) { f.innerHTML = '<div class="emptyhint">Start an incident to begin the log.</div>'; return; }
   const items = feedItems();
   if (!items.length) {
-    f.innerHTML = `<div class="emptyhint"><b>Just start typing below.</b><br>Post what is happening, what you did and what you decided. Message someone with @name. Check people in on the People tab.<br><br>Every entry is filed under the right operational period and person, and the ICS forms (201, 202, 203, 205, 205A, 206, 208, 209, 211, 213, 214, 309) are ready on the ICS forms tab.</div>`;
+    f.innerHTML = `<div class="emptyhint"><b>Just start typing below.</b><br>Post what is happening, what you did and what you decided. Message someone with @name. Check people in on the People tab.<br><br>Every entry is filed under the right Operational Period and person, and the ICS forms (201, 202, 203, 205, 205A, 206, 208, 209, 211, 213, 214, 309) are ready on the ICS forms tab.</div>`;
     return;
   }
   let html = '', lastP = undefined, lastDay = '';
   for (const i of items) {
     const p = periodAt(i.t);
-    if (p?.id !== lastP) { lastP = p?.id; html += `<div class="phead">${p ? `Operational period ${p.n} · ${fmtRange(pStart(p), pEnd(p))}` : 'Outside any operational period'}</div>`; lastDay = ''; }
+    if (p?.id !== lastP) { lastP = p?.id; html += `<div class="phead">${p ? `Operational Period ${p.n} · ${fmtRange(pStart(p), pEnd(p))}` : 'Outside any Operational Period'}</div>`; lastDay = ''; }
     const day = new Date(i.t).toDateString();
     if (day !== lastDay) { lastDay = day; html += `<div class="dayhead">${dayLabel(i.t)}</div>`; }
     if (i.kind === 'sys') html += `<div class="ent sys"><div class="av">${i.icon}</div><div class="eh"><span class="tm">${hm(i.t)}</span><span>${esc(i.text)}</span></div></div>`;
@@ -374,7 +377,7 @@ function savePerson() {
 }
 
 
-// ── EOC organization (per operational period → ICS 207, 203) ─────────────
+// ── EOC organization (per Operational Period → ICS 207, 203) ─────────────
 const orgOf = (pid) => store.list('org', o => o.incidentId === S.incId && o.periodId === pid);
 const recs0 = () => orgOf(orgPid());
 function orgPid() { const ps = periods(); return ps.some(p => p.id === S.orgPid) ? S.orgPid : currentPeriod()?.id; }
@@ -404,7 +407,7 @@ function renderOrg() {
   const staffed = (g) => recs.filter(o => o.name && (o.section === g.id || [...(g.slots || []), g.extra].includes(o.position))).length;
   const ps = periods(), lastP = ps[ps.length - 1], planned = lastP && pStart(lastP) > Date.now();
   el.innerHTML = `<div class="sec"><h3>EOC organization <span class="gets">→ ICS 207, 203</span></h3>
-    <label>Operational period<select id="orgPer">${ps.map(p => `<option value="${p.id}"${p.id === pid ? ' selected' : ''}>OP ${p.n} · ${fmtRange(pStart(p), pEnd(p))}${pStart(p) > Date.now() ? ' · planned' : p.id === currentPeriod()?.id ? ' · current' : ''}</option>`).join('')}</select></label>
+    <label>Operational Period<select id="orgPer">${ps.map(p => `<option value="${p.id}"${p.id === pid ? ' selected' : ''}>OP ${p.n} · ${fmtRange(pStart(p), pEnd(p))}${pStart(p) > Date.now() ? ' · planned' : p.id === currentPeriod()?.id ? ' · current' : ''}</option>`).join('')}</select></label>
     <p class="hint">Who holds each position this period. Plan the next period ahead to name who is coming on: messages to a position or group in that period wait in their inbox. Anyone named in the current period who is not checked in is checked in at the EOC.</p>
     <div class="row btns"><button class="small" data-oform="207">Org chart (ICS 207)</button><button class="small" data-oform="203">Assignment list (ICS 203)</button>${planned ? '' : `<button class="small" data-oplan="1">Plan OP ${(lastP?.n || 0) + 1}</button>`}</div></div>
     ${ORG.map(g => g.optional && !per?.intel && !staffed(g) ? `<div class="sec orgg off"><h3>${esc(g.title)}</h3><p class="hint">${esc(g.note)}</p><button class="small" data-ointel="1">Activate this section</button></div>`
@@ -542,7 +545,8 @@ function renderPlan() {
   const ta = (k, rows, ph) => `<textarea data-pf="${k}" rows="${rows}" placeholder="${ph}">${esc(p[k] || '')}</textarea>`;
   const inp = (k, ph, type = 'text') => `<input data-pf="${k}" type="${type}" value="${esc(p[k] ?? '')}" placeholder="${ph}">`;
   $('#tab-plan').innerHTML = `
-  <div class="sec"><label>Plan for<select id="planP">${ps.map(x => `<option value="${x.id}"${x.id === p.id ? ' selected' : ''}>Operational period ${x.n} · ${fmtRange(pStart(x), pEnd(x))}</option>`).join('')}</select></label></div>
+  <div class="sec"><label>Plan for<select id="planP">${ps.map(x => `<option value="${x.id}"${x.id === p.id ? ' selected' : ''}>Operational Period ${x.n} · ${fmtRange(pStart(x), pEnd(x))}</option>`).join('')}</select></label></div>
+  <div class="sec pplink"><a href="planning.html?incident=${encodeURIComponent(S.incId)}">🅿 Planning P: meeting schedule, agendas and IAP approval →</a></div>
   <div class="sec"><h3>What are we trying to accomplish? <span class="gets">→ ICS 202, 201, 209</span></h3>
     <ul class="objs" id="objs">${(p.objectives || []).map((o, i) => `<li><span>${i + 1}. ${esc(o)}</span><button data-delobj="${i}" title="Remove">✕</button></li>`).join('')}</ul>
     <div class="addline"><input id="newObj" placeholder="Add an objective, e.g. Complete primary search of all damaged homes by 1800"><button class="small" id="addObj">Add</button></div></div>
@@ -626,7 +630,7 @@ function renderForms() {
   const ppl = activityPeople(c), msgs = c.msg213;
   const prev = { from: $('#rFrom')?.value, to: $('#rTo')?.value };
   $('#tab-forms').innerHTML = `
-  <div class="sec"><label>Forms for<select id="rangeSel">${periods().map(p => `<option value="${p.id}"${p.id === sel ? ' selected' : ''}>Operational period ${p.n} · ${fmtRange(pStart(p), pEnd(p))}</option>`).join('')}
+  <div class="sec"><label>Forms for<select id="rangeSel">${periods().map(p => `<option value="${p.id}"${p.id === sel ? ' selected' : ''}>Operational Period ${p.n} · ${fmtRange(pStart(p), pEnd(p))}</option>`).join('')}
     <option value="all"${sel === 'all' ? ' selected' : ''}>Whole incident so far</option><option value="custom"${sel === 'custom' ? ' selected' : ''}>Custom time range…</option></select></label>
     ${sel === 'custom' ? `<div class="row two"><label>From<input id="rFrom" type="datetime-local" step="60" value="${prev.from || localInput(Date.now() - 12 * H)}"></label><label>To<input id="rTo" type="datetime-local" step="60" value="${prev.to || localInput(Date.now())}"></label></div>` : ''}
     <p class="hint">Prepared by <b>${esc(c.preparer.name || '(set "You are")')}</b>${c.preparer.position ? `, ${esc(c.preparer.position)}` : ''}. Green: ready. Yellow: usable, something to add. Hollow: nothing recorded yet (prints blank).</p></div>
@@ -689,12 +693,20 @@ function wire() {
   $('#inc_cancel').addEventListener('click', () => { if (!S.incId) saveIncident(); else $('#incModal').classList.add('hidden'); });
   $('#opChip').addEventListener('click', openOpModal);
   $('#op_close').addEventListener('click', () => $('#opModal').classList.add('hidden'));
+  $('#opModal').addEventListener('click', (e) => { if (e.target.id === 'opModal') $('#opModal').classList.add('hidden'); });
   $('#op_next').addEventListener('click', () => { $('#opModal').classList.add('hidden'); startNextPeriod(); });
-  $('#op_save').addEventListener('click', () => {
-    const a = Date.parse($('#op_start').value), b = Date.parse($('#op_end').value);
-    if (!(b > a)) { toast('The period must end after it starts.', true); return; }
-    store.put('periods', { id: currentPeriod().id, start: new Date(a).toISOString(), end: new Date(b).toISOString() });
-    $('#opModal').classList.add('hidden'); renderAll();
+  $('#opList').addEventListener('change', (e) => {
+    const row = e.target.closest('[data-p]'), t = Date.parse(e.target.value); if (!row || !isFinite(t)) return;
+    try { const n = retime(S.incId, row.dataset.p, 'ps' in e.target.dataset ? { start: t } : { end: t }); if (n > 1) toast('Neighboring Operational Periods moved to stay back to back.'); }
+    catch (err) { toast(esc(err.message), true); }
+    openOpModal(); renderAll();
+  });
+  $('#opQuick').addEventListener('click', (e) => { const b = e.target.closest('[data-at]'); if (b) { const t = nextClock(+b.dataset.at); if (t) $('#op_change').value = localInput(t); } });
+  $('#op_lineup').addEventListener('click', () => {
+    const t = Date.parse($('#op_change').value), cur = currentPeriod();
+    try { lineUp(S.incId, cur.id, t, +$('#op_hours').value); toast(`Operational Period ${cur.n} now ends ${dayLabel(t)} ${hm(t)}; each period after runs ${+$('#op_hours').value || 12} hours.`); }
+    catch (err) { toast(esc(err.message), true); }
+    openOpModal(); renderAll();
   });
 
   $$('.otabs [data-tab]').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
@@ -786,7 +798,8 @@ setKind('update');
   if (pick) selectIncident(pick.id); else { renderAll(); openIncModal(true); }
   const q = new URL(location.href).searchParams;
   if (q.get('new') === '1') { S.newExercise = q.get('exercise') === '1'; openIncModal(true); S.newExercise = false; }
-  if (location.hash === '#assign') { setTab('assign'); setMob('assign'); }
+  const ht = location.hash.slice(1);
+  if (['assign', 'org', 'plan', 'forms'].includes(ht)) { setTab(ht); setMob(ht); }
   const need = q.get('assign');
   if (need && S.incId) { const r = store.get('reports', need); if (r) { S.asgPre = { needs: [r.id], work: `${typeOf(r.type).label}${r.narrative ? `: ${r.narrative}` : ''} (field report #${r.seq})`, location: r.location || '' }; setTab('assign'); setMob('assign'); renderAssign(); } }
 }

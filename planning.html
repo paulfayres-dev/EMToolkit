@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planning P · EM Toolkit</title>
+<meta name="description" content="Walk the EOC through the Planning P: the meeting schedule for each Operational Period, agendas, attendees from the org chart, notes, decisions and IAP approval.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='17' cy='12' r='8' fill='none' stroke='%234cc9f0' stroke-width='3'/%3E%3Cpath d='M9 12v16' stroke='%23ff9f1c' stroke-width='3'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/field.css">
+<link rel="stylesheet" href="css/planning.css">
+</head>
+<body class="pps">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="pwrap">
+  <div class="pbar">
+    <label>Incident<select id="inc"></select></label>
+    <label>Planning cycle<select id="per"></select></label>
+    <label>You are<input id="me" list="dirNames" placeholder="Your name" autocomplete="off"></label>
+    <label>Meetings held in<input id="place" list="places" placeholder="EOC conference room"></label>
+    <div class="pbtns"><button class="ghost" id="bIcs" title="Download this cycle's meetings for Outlook, Google or Apple calendars">Calendar</button><button class="ghost" id="bAll" title="Print every agenda in this cycle">Print agendas</button></div>
+  </div>
+  <div class="pgrid">
+    <section class="pleft">
+      <div class="pnow" id="now"></div>
+      <div id="psvg"></div>
+      <ol class="sched" id="sched"></ol>
+    </section>
+    <section class="pdetail" id="detail"></section>
+  </div>
+</main>
+<datalist id="dirNames"></datalist>
+<datalist id="places"><option>EOC conference room</option><option>EOC floor</option><option>Policy room</option><option>Virtual (Teams)</option><option>Virtual (Zoom)</option></datalist>
+<div id="toast" class="toast hidden" role="status"></div>
+<script type="module" src="js/planning.js"></script>
+</body>
+</html>

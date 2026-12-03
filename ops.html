@@ -26,7 +26,7 @@
     <button class="ghost" id="btnNewInc">+ Incident</button>
   </div>
   <div class="top-actions">
-    <button class="opchip" id="opChip" title="Operational period: click to change times or start the next one">OP 1</button>
+    <button class="opchip" id="opChip" title="Operational Period: click to change times or start the next one">OP 1</button>
     <label class="me" title="Who is typing. Not a login: entries are attributed to this name.">You are
       <input id="me" list="meList" placeholder="Your name" autocomplete="off"><datalist id="meList"></datalist></label>
     <a class="ghost btnlink2" id="lnkField" href="field.html">Field reports</a>
@@ -117,15 +117,16 @@
 </div>
 
 <div class="modal hidden" id="opModal" role="dialog" aria-modal="true" aria-labelledby="opTitle">
-  <div class="modal-card">
-    <h3 id="opTitle">Operational period</h3>
-    <p class="muted">Forms are cut by operational period. Entries belong to whichever period their time falls in.</p>
+  <div class="modal-card opcard">
+    <h3 id="opTitle">Operational Periods</h3>
+    <p class="muted">Change when any Operational Period starts or ends. They stay back to back: moving an end moves the next start. Forms are cut by Operational Period, and log entries belong to whichever period their time falls in.</p>
     <div id="opList" class="oplist"></div>
-    <div class="row two">
-      <label>Starts<input id="op_start" type="datetime-local" step="60"></label>
-      <label>Ends<input id="op_end" type="datetime-local" step="60"></label>
-    </div>
-    <div class="row btns"><button class="primary" id="op_save">Save times</button><button id="op_next">Start next period</button><button id="op_close">Close</button></div>
+    <div class="opshift"><b>Shift change</b>
+      <p class="muted">End <span id="opCurN">this period</span> at a shift change, then run every period the same length.</p>
+      <div class="row two"><label>Change at<input id="op_change" type="datetime-local" step="60"></label><label>Then every (hours)<input id="op_hours" type="number" min="1" max="72"></label></div>
+      <div class="quick" id="opQuick"><button type="button" data-at="0">Midnight</button><button type="button" data-at="7">07:00</button><button type="button" data-at="19">19:00</button><button type="button" data-at="6">06:00</button><button type="button" data-at="18">18:00</button></div>
+      <button id="op_lineup">Line up the schedule</button></div>
+    <div class="row btns"><button id="op_next">Start next Operational Period</button><button id="op_close">Close</button></div>
   </div>
 </div>
 

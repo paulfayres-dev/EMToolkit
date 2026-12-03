@@ -64,7 +64,7 @@ function renderCompose(v) {
   v.innerHTML = `<div class="vhead"><button class="ghost small back" data-back>‹ Back</button><div class="vt"><h2>New message</h2></div></div>
     <form class="cform" id="newForm">
       <label>About<select id="nInc"><option value="">Day-to-day (no incident)</option>${activeIncs().map(i => `<option value="${i.id}"${i.id === inc ? ' selected' : ''}>${esc(incName(i.id))}</option>`).join('')}</select></label>
-      <label id="perWrap" class="${inc ? '' : 'hidden'}">Operational period<select id="nPer"></select></label>
+      <label id="perWrap" class="${inc ? '' : 'hidden'}">Operational Period<select id="nPer"></select></label>
       <div class="tofld"><span class="flab">To</span><div class="chips" id="chips"></div>
         <input id="nTo" list="dirTo" placeholder="Name, position or group; Enter adds" autocomplete="off"></div>
       <div class="reach" id="reach"></div>

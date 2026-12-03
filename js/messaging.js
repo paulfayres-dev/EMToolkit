@@ -29,7 +29,7 @@ export function aliases(name = currentUser()) {
   return [...out];
 }
 
-// ── Addressing by position, group and operational period ────────────────
+// ── Addressing by position, group and Operational Period ────────────────
 // A recipient is {k:'person'|'position'|'group', v, inc, per}. Positions and
 // groups are looked up on the org chart for that incident and period when
 // the message is read, so whoever holds the seat in that period gets it,
@@ -43,7 +43,7 @@ function orgFor(inc, per) {
   if (!orgCache) { orgCache = new Map(); for (const o of store.list('org')) { const k = `${o.incidentId}|${o.periodId}`; if (!orgCache.has(k)) orgCache.set(k, []); orgCache.get(k).push(o); } }
   return orgCache.get(`${inc}|${per}`) || [];
 }
-/** Operational periods of an incident, in order, each marked past, current or planned. */
+/** Operational Periods of an incident, in order, each marked past, current or planned. */
 export function periodsOf(inc, now = Date.now()) {
   if (!perCache) perCache = store.list('periods');
   const ps = perCache.filter(p => p.incidentId === inc).sort((a, b) => a.n - b.n);
@@ -194,7 +194,7 @@ export function sendMessage({ from = currentUser(), to = [], recipients = [], su
   if (!rs.length) throw new Error('Who is it to?');
   const inc = incidentId ? store.get('incidents', incidentId) : null;
   const now = new Date().toISOString();
-  const toNames = [...new Set(rs.flatMap(membersOf))];
+  const toNames = [...new Set(rs.flatMap(membersOf))].filter(n => !same(n, from));
   const rec = store.put('messages', {
     from: from.trim(), fromPosition: positionOf(from, incidentId), to: rs.map(recipientLabel), recipients: rs, toNames, subject: subject.trim(), text: text.trim(), at: now,
     incidentId: inc ? inc.id : null, exercise: !!inc?.exercise, msgNo: inc ? nextMsgNo(inc.id) : null, readBy: { [lc(from)]: now },
