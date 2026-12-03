@@ -9,7 +9,7 @@ import { agency, firstPeriodEnd } from './agency.js';
 import { profile } from './shell.js';
 import { loadFacilities } from './facilities.js';
 import { INCIDENT_TYPES, typeOf, tOf, SOURCE } from './fieldlib.js';
-import { ORG, ESF, ORIGINS } from './eoc.js';
+import { ORG, ESF, ORIGINS, seatOf } from './eoc.js';
 import { phoneInput, readPhone, fmtPhone } from './phone.js';
 import { TX_COUNTIES, US_STATES, RESOURCE_TYPES, CHECKIN_PLACES, datalist, used, knownAgencies } from './lists.js';
 // An old free-text contact that is really a phone number moves into the phone field.
@@ -52,15 +52,40 @@ function ensurePeriods() {
 const pStart = (p) => Date.parse(p.start), pEnd = (p) => Date.parse(p.end);
 function periodAt(t) { return periods().find(p => t >= pStart(p) && t < pEnd(p)) || null; }
 function currentPeriod() { const ps = periods(); return periodAt(Date.now()) || ps[ps.length - 1] || null; }
-function startNextPeriod() {
+/** Plan fields that carry from one period to the next: usually revised, not rewritten. */
+const carryOf = (p) => p ? { objectives: [...(p.objectives || [])], emphasis: p.emphasis, safetyMessage: p.safetyMessage, sspRequired: p.sspRequired, sspLocation: p.sspLocation, medical: p.medical, radioNotes: p.radioNotes, weather: p.weather, complexity: p.complexity, imt: p.imt, intel: p.intel } : { objectives: [] };
+function copyOrg(fromPid, toPid) {
+  store.putMany('org', orgOf(fromPid).filter(o => o.name || o.unit).map(o => ({ incidentId: S.incId, periodId: toPid, position: o.position, name: o.name || '', agency: o.agency, esf: o.esf, unit: o.unit, section: o.section, exercise: !!S.inc?.exercise })));
+}
+/** Set up the next period ahead of time, starting when this one ends, so people can be assigned and messaged before it begins. */
+function planNextPeriod() {
   const ps = periods(), last = ps[ps.length - 1];
+  if (!last) return;
   const len = Math.max(1, +agency().opHours || 12) * H;
-  const start = last ? Math.min(pEnd(last), Math.max(pStart(last) + 1000, Date.now())) : Date.now();
+  const start = Math.max(pEnd(last), Date.now());
+  const p = store.put('periods', { incidentId: S.incId, n: last.n + 1, start: new Date(start).toISOString(), end: new Date(start + len).toISOString(), ...carryOf(last) });
+  copyOrg(last.id, p.id);
+  S.orgPid = p.id; S.planPid = p.id;
+  toast(`Operational period ${p.n} planned, starting ${dayLabel(start)} ${hm(start)}. The organization was copied from OP ${last.n}: change who is coming on.`);
+  renderAll();
+}
+function startNextPeriod() {
+  const ps = periods(), cur = currentPeriod(), now = Date.now();
+  const next = cur && ps.find(p => p.n === cur.n + 1);
+  const len = Math.max(1, +agency().opHours || 12) * H;
+  if (next) {
+    // Already planned: bring it forward to now. Its organization stays as planned.
+    if (pEnd(cur) > now) store.put('periods', { id: cur.id, end: new Date(now).toISOString() });
+    if (pStart(next) > now) store.put('periods', { id: next.id, start: new Date(now).toISOString(), end: new Date(Math.max(pEnd(next), now + H)).toISOString() });
+    S.planPid = next.id; S.orgPid = next.id; S.range = 'cur';
+    toast(`Operational period ${next.n} started, with the organization and plan as planned.`);
+    renderAll(); return;
+  }
+  const last = ps[ps.length - 1];
+  const start = last ? Math.min(pEnd(last), Math.max(pStart(last) + 1000, now)) : now;
   if (last && start < pEnd(last)) store.put('periods', { id: last.id, end: new Date(start).toISOString() });
-  // Carry the plan forward: it is usually revised, not rewritten.
-  const carry = last ? { objectives: [...(last.objectives || [])], emphasis: last.emphasis, safetyMessage: last.safetyMessage, sspRequired: last.sspRequired, sspLocation: last.sspLocation, medical: last.medical, radioNotes: last.radioNotes, weather: last.weather, complexity: last.complexity, imt: last.imt } : { objectives: [] };
-  const p = store.put('periods', { incidentId: S.incId, n: (last?.n || 0) + 1, start: new Date(start).toISOString(), end: new Date(start + len).toISOString(), ...carry });
-  if (last) store.putMany('org', orgOf(last.id).filter(o => o.name).map(o => ({ incidentId: S.incId, periodId: p.id, position: o.position, name: o.name, agency: o.agency, esf: o.esf, exercise: !!S.inc?.exercise })));
+  const p = store.put('periods', { incidentId: S.incId, n: (last?.n || 0) + 1, start: new Date(start).toISOString(), end: new Date(start + len).toISOString(), ...carryOf(last) });
+  if (last) copyOrg(last.id, p.id);
   S.planPid = p.id; S.orgPid = p.id; S.range = 'cur';
   toast(`Operational period ${p.n} started. Objectives, safety message and the EOC organization carried over: review them on the Plan and Org tabs.`);
   renderAll();
@@ -351,6 +376,7 @@ function savePerson() {
 
 // ── EOC organization (per operational period → ICS 207, 203) ─────────────
 const orgOf = (pid) => store.list('org', o => o.incidentId === S.incId && o.periodId === pid);
+const recs0 = () => orgOf(orgPid());
 function orgPid() { const ps = periods(); return ps.some(p => p.id === S.orgPid) ? S.orgPid : currentPeriod()?.id; }
 /** Make sure someone named on the org chart is checked in; keep their check-in position current. */
 function ensureCheckedIn(name, position) {
@@ -368,20 +394,28 @@ function renderOrg() {
       <input class="oag" data-oid="${r.id}" value="${esc(r.agency || '')}" placeholder="${esc(g.agencyLabel || 'Agency')}">
       ${g.id === 'reps' ? `<select class="oesf" data-oid="${r.id}"><option value="">ESF (optional)</option>${ESF.map(x => `<option${r.esf === x ? ' selected' : ''}>${x}</option>`).join('')}</select>` : ''}
       <button class="small" data-orm="${r.id}" title="Remove">✕</button></div>`).join('') + `<button class="small" data-oadd="${esc(g.extra)}">+ ${esc(g.extra)}</button>`;
-  const staffed = (g) => recs.filter(o => o.name && ([...(g.slots || []), g.extra].includes(o.position))).length;
+  const units = (g) => [...new Set(recs.filter(o => o.unit && o.section === g.id).map(o => o.unit))];
+  const grp = (g, u) => { const rs = recs.filter(o => o.section === g.id && o.unit === u), lead = rs.find(o => o.position === 'Group Supervisor'), mem = rs.filter(o => o.position !== 'Group Supervisor');
+    return `<div class="ogrp"><div class="ogh"><input class="ogn" data-unit="${esc(u)}" data-sec="${g.id}" value="${esc(u)}" title="Group or team name" autocomplete="off"><button class="small" data-grm="${esc(u)}" data-sec="${g.id}" title="Remove this group">✕</button></div>
+      ${lead ? `<div class="oslot ox og"><span class="ol">${esc(seatOf(lead))}</span><input class="oin" data-pos="${esc(seatOf(lead))}" data-oid="${lead.id}" value="${esc(lead.name || '')}" list="meList" placeholder="Unstaffed" autocomplete="off"></div>` : ''}
+      ${mem.map(r => `<div class="oslot ox og"><input class="oin" data-pos="${esc(seatOf(r))}" data-oid="${r.id}" value="${esc(r.name || '')}" list="meList" placeholder="Name" autocomplete="off"><button class="small" data-orm="${r.id}" title="Remove">✕</button></div>`).join('')}
+      <button class="small" data-gmem="${esc(u)}" data-sec="${g.id}">+ Member</button></div>`; };
+  const groups = (g) => !['ops', 'plans', 'log', 'fin', 'intel'].includes(g.id) ? '' : units(g).map(u => grp(g, u)).join('') + `<button class="small" data-gnew="${g.id}" title="A group, team or desk in this section, such as Fire Suppression or Shelter Team">+ Group or team</button>`;
+  const staffed = (g) => recs.filter(o => o.name && (o.section === g.id || [...(g.slots || []), g.extra].includes(o.position))).length;
+  const ps = periods(), lastP = ps[ps.length - 1], planned = lastP && pStart(lastP) > Date.now();
   el.innerHTML = `<div class="sec"><h3>EOC organization <span class="gets">→ ICS 207, 203</span></h3>
-    <label>Operational period<select id="orgPer">${periods().map(p => `<option value="${p.id}"${p.id === pid ? ' selected' : ''}>OP ${p.n} · ${fmtRange(pStart(p), pEnd(p))}</option>`).join('')}</select></label>
-    <p class="hint">Who holds each position this period. Starting the next period carries it forward for review. Anyone named here who is not checked in is checked in at the EOC.</p>
-    <div class="row btns"><button class="small" data-oform="207">Org chart (ICS 207)</button><button class="small" data-oform="203">Assignment list (ICS 203)</button></div></div>
+    <label>Operational period<select id="orgPer">${ps.map(p => `<option value="${p.id}"${p.id === pid ? ' selected' : ''}>OP ${p.n} · ${fmtRange(pStart(p), pEnd(p))}${pStart(p) > Date.now() ? ' · planned' : p.id === currentPeriod()?.id ? ' · current' : ''}</option>`).join('')}</select></label>
+    <p class="hint">Who holds each position this period. Plan the next period ahead to name who is coming on: messages to a position or group in that period wait in their inbox. Anyone named in the current period who is not checked in is checked in at the EOC.</p>
+    <div class="row btns"><button class="small" data-oform="207">Org chart (ICS 207)</button><button class="small" data-oform="203">Assignment list (ICS 203)</button>${planned ? '' : `<button class="small" data-oplan="1">Plan OP ${(lastP?.n || 0) + 1}</button>`}</div></div>
     ${ORG.map(g => g.optional && !per?.intel && !staffed(g) ? `<div class="sec orgg off"><h3>${esc(g.title)}</h3><p class="hint">${esc(g.note)}</p><button class="small" data-ointel="1">Activate this section</button></div>`
       : `<div class="sec orgg"><h3>${esc(g.title)} <span class="gets">${staffed(g)} staffed</span></h3>${g.note && !g.optional ? `<p class="hint">${esc(g.note)}</p>` : ''}
-      ${(g.slots || []).map(slot).join('')}${g.extra ? extra(g) : ''}</div>`).join('')}`;
+      ${(g.slots || []).map(slot).join('')}${g.extra ? extra(g) : ''}${groups(g)}</div>`).join('')}`;
 }
 function saveOrgName(t) {
   const name = t.value.trim(), pos = t.dataset.pos, pid = orgPid();
   if (t.dataset.oid) { if (name) store.put('org', { id: t.dataset.oid, name }); else if (!t.closest('.ox')) store.remove('org', t.dataset.oid); else store.put('org', { id: t.dataset.oid, name: '' }); }
   else if (name) store.put('org', { incidentId: S.incId, periodId: pid, position: pos, name, exercise: !!S.inc?.exercise });
-  if (name && ensureCheckedIn(name, pos)) toast(`${esc(name)} checked in at the EOC as ${esc(pos)}.`);
+  if (name && pid === currentPeriod()?.id && ensureCheckedIn(name, pos)) toast(`${esc(name)} checked in at the EOC as ${esc(pos)}.`);
   renderOrg(); renderPeople(); renderForms();
 }
 
@@ -685,6 +719,10 @@ function wire() {
     else if (d.oform) { const keep = S.range; S.range = orgPid(); openForms([d.oform]); S.range = keep; }
     else if (d.oadd) { const r = store.put('org', { incidentId: S.incId, periodId: orgPid(), position: d.oadd, name: '', exercise: !!S.inc?.exercise }); renderOrg(); $(`.oin[data-oid="${r.id}"]`)?.focus(); }
     else if (d.orm) { store.remove('org', d.orm); renderOrg(); renderForms(); }
+    else if (d.oplan) planNextPeriod();
+    else if (d.gnew) { const n = recs0().filter(o => o.section === d.gnew && o.unit).length; const r = store.put('org', { incidentId: S.incId, periodId: orgPid(), position: 'Group Supervisor', name: '', unit: n ? `New group ${n + 1}` : 'New group', section: d.gnew, exercise: !!S.inc?.exercise }); renderOrg(); const i = $(`.ogn[data-unit="${CSS.escape(r.unit)}"]`); i?.focus(); i?.select(); }
+    else if (d.gmem) { const r = store.put('org', { incidentId: S.incId, periodId: orgPid(), position: 'Group Member', name: '', unit: d.gmem, section: d.sec, exercise: !!S.inc?.exercise }); renderOrg(); $(`.oin[data-oid="${r.id}"]`)?.focus(); }
+    else if (d.grm) { const rs = recs0().filter(o => o.section === d.sec && o.unit === d.grm); if (!rs.some(o => o.name) || confirm(`Remove ${d.grm} and its ${rs.filter(o => o.name).length} people from this period's chart?`)) { for (const o of rs) store.remove('org', o.id); renderOrg(); renderForms(); } }
     else if (d.ointel) { store.put('periods', { id: orgPid(), intel: true }); renderOrg(); }
     else if (t.id === 'a_save') saveAssignment();
     else if (t.id === 'a_cancel') { S.editAsg = null; S.asgPre = null; renderAssign(); }
@@ -708,6 +746,7 @@ function wire() {
     if (t.id === 'planP') { S.planPid = t.value; renderPlan(); }
     else if (t.id === 'orgPer') { S.orgPid = t.value; renderOrg(); }
     else if (t.classList.contains('oin')) saveOrgName(t);
+    else if (t.classList.contains('ogn')) { const nu = t.value.trim(); if (nu && nu !== t.dataset.unit) { store.putMany('org', recs0().filter(o => o.section === t.dataset.sec && o.unit === t.dataset.unit).map(o => ({ ...o, unit: nu }))); } renderOrg(); renderForms(); }
     else if (t.classList.contains('oag')) { store.put('org', { id: t.dataset.oid, agency: t.value.trim() }); renderForms(); }
     else if (t.classList.contains('oesf')) { store.put('org', { id: t.dataset.oid, esf: t.value }); renderForms(); }
     else if (t.dataset.pf === 'sspRequired') { store.put('periods', { id: S.planPid, sspRequired: t.checked }); renderPlan(); renderForms(); }

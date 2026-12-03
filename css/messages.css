@@ -52,3 +52,14 @@ body.msgs { overflow: hidden; }
   .mtools { flex-wrap: wrap; }
 }
 .mfilters select { width: 100%; background-color: rgba(5, 9, 14, .6); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; color: var(--text); }
+.tofld { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: rgba(5, 9, 14, .6); }
+.tofld .flab { font-size: 12px; color: var(--muted); margin-right: 2px; }
+.tofld .chips { display: contents; }
+.tofld input { flex: 1; min-width: 180px; border: 0; background: transparent; padding: 4px 2px; color: var(--text); outline: none; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 9px; border-radius: 999px; font-size: 12.5px; background: rgba(120, 170, 255, .16); border: 1px solid rgba(120, 170, 255, .4); }
+.chip.k-group { background: rgba(120, 220, 160, .14); border-color: rgba(120, 220, 160, .45); }
+.chip.k-position { background: rgba(255, 190, 90, .13); border-color: rgba(255, 190, 90, .45); }
+.chip button { border: 0; background: transparent; color: var(--muted); padding: 0 4px; font-size: 11px; cursor: pointer; }
+.reach { font-size: 12.5px; color: var(--muted); display: flex; flex-direction: column; gap: 2px; }
+.reach b { color: var(--text); font-weight: 600; }
+.reach .hint { margin: 4px 0 0; }

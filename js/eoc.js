@@ -20,6 +20,17 @@ export const ORG = [
   { id: 'field', title: 'Field incident command the EOC supports', extra: 'Incident Commander', withAgency: true, agencyLabel: 'Incident or location',
     note: 'On-scene incident commanders. The EOC supports them with outside resources, information and coordination; it does not run the scene.' },
 ];
+// Groups and teams inside a section (Fire Suppression, Shelter Team) are org
+// records with `unit` and `section`; the lead is 'Group Supervisor'.
+const GROUP_END = /\b(group|team|unit|branch|task force|strike team|division)$/i;
+/** What an org record's seat is called: a group lead or member reads "Fire Suppression Group Supervisor". */
+export function seatOf(o) {
+  if (!o.unit) return o.position;
+  const u = o.unit.trim();
+  if (o.position === 'Group Supervisor') return GROUP_END.test(u) ? `${u} Leader` : `${u} Group Supervisor`;
+  return `${GROUP_END.test(u) ? u : `${u} Group`} member`;
+}
+export const groupName = (unit) => GROUP_END.test(unit.trim()) ? unit.trim() : `${unit.trim()} Group`;
 export const SECTION_OF = Object.fromEntries(ORG.flatMap(g => [...(g.slots || []), g.extra].filter(Boolean).map(p => [p, g.id])));
 
 /** Emergency Support Functions (National Response Framework numbering). */

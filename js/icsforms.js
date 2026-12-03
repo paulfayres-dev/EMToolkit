@@ -6,7 +6,7 @@
 import { haversine } from './geo.js';
 import { toUSNG } from './usng.js';
 import { typeOf, counts, tOf, DAMAGE, SOURCE } from './fieldlib.js';
-import { ORG, ORIGINS } from './eoc.js';
+import { ORG, ORIGINS, seatOf, groupName } from './eoc.js';
 import { fmtPhone } from './phone.js';
 /** How to reach someone: phone first, then any other contact text. */
 const reach = (p) => (p ? [fmtPhone(p.phone), p.contact, p.callSign].filter(Boolean).join(' · ') : '');
@@ -231,7 +231,11 @@ function f207(c) {
   const nm = (pos, short) => { const h = holders(c, pos); return `<div class="r"><span>${e(short || pos)}</span><b>${h.map(p => e(p.name)).join(', ') || '&nbsp;'}</b></div>`; };
   const list = (pos, lab) => holders(c, pos).map(p => `<div class="r"><span>${e(lab(p))}</span><b>${e(p.name)}</b></div>`).join('');
   const box = (title, inner, cls = '') => `<div class="bx ${cls}"><div class="bt">${title}</div>${inner || '<div class="r"><b>&nbsp;</b></div>'}</div>`;
-  const sec = (g) => box(e(g.title), [...(g.slots || []).map(p => nm(p)), g.extra ? list(g.extra, () => g.extra) : ''].join(''));
+  const units = (g) => [...new Set(c.org.filter(o => o.section === g.id && o.unit).map(o => o.unit))].map(u => {
+    const rs = c.org.filter(o => o.section === g.id && o.unit === u), lead = rs.find(o => o.position === 'Group Supervisor');
+    return `<div class="r ug"><span>${e(groupName(u))}</span><b>${e(lead?.name || '')}</b></div>${rs.filter(o => o !== lead && o.name).map(o => `<div class="r"><span>&nbsp;&nbsp;Member</span><b>${e(o.name)}</b></div>`).join('')}`;
+  }).join('');
+  const sec = (g) => box(e(g.title), [...(g.slots || []).map(p => nm(p)), g.extra ? list(g.extra, () => g.extra) : '', units(g)].join(''));
   const G = Object.fromEntries(ORG.map(g => [g.id, g]));
   const intelOn = holders(c, 'Intelligence/Investigations Section Chief').length || c.plan?.intel;
   return page(`${head('207', 'Incident Organization Chart', c)}
@@ -247,7 +251,8 @@ function f207(c) {
 }
 function f203(c) {
   const who = (pos) => holders(c, pos).map(p => e(p.name)).join(', ');
-  const sec = (n, title, list) => `<td class="b" style="vertical-align:top"><span class="n">${n}.</span> ${title}<table class="grid">${list.map(([l, pos]) => `<tr><td style="width:48%">${l}</td><td>${who(pos)}</td></tr>`).join('')}</table></td>`;
+  const unitRows = (sec) => c.org.filter(o => o.section === sec && o.unit && (o.name || o.position === 'Group Supervisor')).map(o => `<tr><td>${e(seatOf(o))}</td><td>${e(o.name || '')}</td></tr>`).join('');
+  const sec = (n, title, list, id) => `<td class="b" style="vertical-align:top"><span class="n">${n}.</span> ${title}<table class="grid">${list.map(([l, pos]) => `<tr><td style="width:48%">${l}</td><td>${who(pos)}</td></tr>`).join('')}${id ? unitRows(id) : ''}</table></td>`;
   const reps = holders(c, 'Agency Representative');
   const tech = holders(c, 'Technical Specialist');
   const branches = ['Emergency Services Branch Director', 'Human Services Branch Director', 'Infrastructure Branch Director', 'Branch Director', 'Division/Group Supervisor', 'Strike Team/Task Force Leader', 'Single Resource Leader'].flatMap(pos => holders(c, pos).map(p => ({ ...p, position: pos })));
@@ -255,11 +260,11 @@ function f203(c) {
   return page(`${head('203', 'Organization Assignment List', c)}
   <table class="ics"><tr>${sec(3, 'Incident Commander(s) and Command Staff:', [['Emergency Mgmt. Director', 'Emergency Management Director'], ['EOC Director', 'EOC Director'], ['Deputy', 'Deputy EOC Director'], ['Safety Officer', 'Safety Officer'], ['Public Info. Officer', 'Public Information Officer'], ['Liaison Officer', 'Liaison Officer'], ['Legal Advisor', 'Legal Advisor']]).replace('</table></td>', `${fieldIC.map(p => `<tr><td>IC (field)${p.agency ? `: ${e(p.agency)}` : ''}</td><td>${e(p.name)}</td></tr>`).join('')}</table></td>`)}
     <td class="b" style="vertical-align:top"><span class="n">7.</span> Operations Section:<table class="grid">${[['Chief', 'Operations Section Chief'], ['Deputy', 'Deputy Operations Section Chief'], ['Staging Area', 'Staging Area Manager'], ['Air Operations Branch Director', 'Air Operations Branch Director']].map(([l, p]) => `<tr><td style="width:48%">${l}</td><td>${who(p)}</td></tr>`).join('')}
-    ${branches.map(p => `<tr><td>${e(p.position)}${p.assignment ? ` (${e(p.assignment)})` : ''}</td><td>${e(p.name)}</td></tr>`).join('')}</table></td></tr>
+    ${branches.map(p => `<tr><td>${e(p.position)}${p.assignment ? ` (${e(p.assignment)})` : ''}</td><td>${e(p.name)}</td></tr>`).join('')}${unitRows('ops')}</table></td></tr>
   <tr><td class="b" style="vertical-align:top"><span class="n">4.</span> Agency/Organization Representatives:<table class="grid"><tr><th>Agency/Organization</th><th>Name</th></tr>${(reps.length ? reps : [{}, {}]).map(p => `<tr><td>${e([p.agency, p.esf].filter(Boolean).join(' · '))}&nbsp;</td><td>${e(p.name || '')}</td></tr>`).join('')}</table></td>
-    ${sec(8, 'Finance/Administration Section:', [['Chief', 'Finance/Admin Section Chief'], ['Deputy', 'Deputy Finance/Admin Section Chief'], ['Time Unit Leader', 'Time Unit Leader'], ['Procurement Unit Leader', 'Procurement Unit Leader'], ['Comp/Claims Unit Leader', 'Comp/Claims Unit Leader'], ['Cost Unit Leader', 'Cost Unit Leader']])}</tr>
-  <tr>${sec(5, 'Planning Section:', [['Chief', 'Planning Section Chief'], ['Deputy', 'Deputy Planning Section Chief'], ['Resources Unit', 'Resources Unit Leader'], ['Situation Unit', 'Situation Unit Leader'], ['Documentation Unit', 'Documentation Unit Leader'], ['Demobilization Unit', 'Demobilization Unit Leader']]).replace('</table></td>', `${tech.map(p => `<tr><td>Technical Specialist</td><td>${e(p.name)}</td></tr>`).join('')}</table></td>`)}
-    ${sec(6, 'Logistics Section:', [['Chief', 'Logistics Section Chief'], ['Deputy', 'Deputy Logistics Section Chief'], ['Support Branch Director', 'Support Branch Director'], ['Supply Unit', 'Supply Unit Leader'], ['Facilities Unit', 'Facilities Unit Leader'], ['Ground Support Unit', 'Ground Support Unit Leader'], ['Service Branch Director', 'Service Branch Director'], ['Communications Unit', 'Communications Unit Leader'], ['Medical Unit', 'Medical Unit Leader'], ['Food Unit', 'Food Unit Leader']])}</tr></table>
+    ${sec(8, 'Finance/Administration Section:', [['Chief', 'Finance/Admin Section Chief'], ['Deputy', 'Deputy Finance/Admin Section Chief'], ['Time Unit Leader', 'Time Unit Leader'], ['Procurement Unit Leader', 'Procurement Unit Leader'], ['Comp/Claims Unit Leader', 'Comp/Claims Unit Leader'], ['Cost Unit Leader', 'Cost Unit Leader']], 'fin')}</tr>
+  <tr>${sec(5, 'Planning Section:', [['Chief', 'Planning Section Chief'], ['Deputy', 'Deputy Planning Section Chief'], ['Resources Unit', 'Resources Unit Leader'], ['Situation Unit', 'Situation Unit Leader'], ['Documentation Unit', 'Documentation Unit Leader'], ['Demobilization Unit', 'Demobilization Unit Leader']], 'plans').replace('</table></td>', `${tech.map(p => `<tr><td>Technical Specialist</td><td>${e(p.name)}</td></tr>`).join('')}</table></td>`)}
+    ${sec(6, 'Logistics Section:', [['Chief', 'Logistics Section Chief'], ['Deputy', 'Deputy Logistics Section Chief'], ['Support Branch Director', 'Support Branch Director'], ['Supply Unit', 'Supply Unit Leader'], ['Facilities Unit', 'Facilities Unit Leader'], ['Ground Support Unit', 'Ground Support Unit Leader'], ['Service Branch Director', 'Service Branch Director'], ['Communications Unit', 'Communications Unit Leader'], ['Medical Unit', 'Medical Unit Leader'], ['Food Unit', 'Food Unit Leader']], 'log')}</tr></table>
   ${prep('203', c, 9, 'Resources Unit Leader')}`);
 }
 
