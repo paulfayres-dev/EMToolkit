@@ -17,7 +17,6 @@
     <svg viewBox="0 0 40 40" class="logo" aria-hidden="true"><defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#ff3b5c"/><stop offset=".55" stop-color="#ff9f1c"/><stop offset="1" stop-color="#ffd60a" stop-opacity=".2"/></linearGradient></defs><circle cx="9" cy="29" r="4.5" fill="#ff3b5c"/><path d="M9 29 C 16 20, 22 26, 37 9" stroke="url(#lg)" stroke-width="6" fill="none" stroke-linecap="round" opacity=".9"/><path d="M9 29 C 16 20, 22 26, 37 9" stroke="#fff" stroke-width="1" fill="none" stroke-dasharray="2 3" opacity=".6"/></svg>
     <div><div class="brand-name">PlumeScope</div><div class="brand-sub">Hazmat release modelling &amp; response reference</div></div>
   </div>
-  <div class="scenario-name"><input id="scenarioName" value="Untitled scenario" spellcheck="false" aria-label="Scenario name"></div>
   <div class="top-actions">
     <div class="seg" role="group" aria-label="Units"><button data-units="imperial" class="on">US</button><button data-units="metric">Metric</button></div>
     <div class="seg" role="group" aria-label="Basemap"><button data-style="dark" class="on">Dark</button><button data-style="light">Light</button><button data-style="satellite">Satellite</button></div>
@@ -34,6 +33,7 @@
     <button class="rail" data-expand="left" title="Show scenario setup"><span class="rail-chev">›</span><span class="rail-lbl">Setup</span></button>
     <div class="ph"><h2>Scenario setup</h2><div class="ph-actions"><button class="icon collapse" data-collapse="left" title="Collapse to the side">‹</button></div></div>
     <div id="inputPanel">
+    <label class="scen-name">Scenario name<input id="scenarioName" value="Untitled scenario" spellcheck="false"></label>
     <section class="card open" data-step="1">
       <h2><span class="num">1</span> Site &amp; time <span class="summary" id="sumSite"></span></h2>
       <div class="body">
@@ -262,16 +262,26 @@
   <button data-export="json">Scenario file (JSON)</button>
 </div>
 <div class="modal hidden" id="ergModal"><div class="modal-card">
-  <h3>ERG isolation &amp; protective-action overlay</h3>
-  <p class="hint">Enter distances from ERG Table 1 (or Table 3) for the material. The protective-action zone is drawn as a square downwind of the source, as in the guidebook figure.</p>
+  <h3>ERG initial isolation &amp; protective-action distances</h3>
   <div class="row three">
-    <label>Initial isolation (m)<input id="ergIso" type="number" value="100"></label>
-    <label>Protect downwind (km)<input id="ergPad" type="number" step="0.1" value="0.5"></label>
-    <label>Period<select id="ergPeriod"><option value="day">Day</option><option value="night">Night</option></select></label>
+    <label>UN / NA number<input id="ergUN" placeholder="e.g. 1017" inputmode="numeric"></label>
+    <label>Spill size<select id="ergSpill"><option value="small">Small spill</option><option value="large">Large spill</option></select></label>
+    <label>Time<select id="ergPeriod"><option value="day">Day</option><option value="night">Night</option></select></label>
   </div>
-  <p class="hint" id="ergHint"></p>
-  <p class="hint">Look up Table 1 distances in the <a href="https://wwwapps.tc.gc.ca/saf-sec-sur/3/erg-gmu-web/" target="_blank" rel="noopener">ERG web version (Transport Canada) ↗</a>.</p>
-  <div class="row btns"><button id="ergApply" class="primary-soft">Draw</button><button id="ergClear">Clear</button><button data-close="ergModal">Close</button></div>
+  <label id="ergNameWrap" class="hidden">Material (Table 1 entry)<select id="ergName"></select></label>
+  <div class="row two hidden" id="ergT3Row">
+    <label>Transport container (Table 3)<select id="ergCont"></select></label>
+    <label>Wind speed<select id="ergWind"></select></label>
+  </div>
+  <div id="ergLookup" class="ergbox"></div>
+  <details class="advanced"><summary>Override distances</summary>
+    <div class="row two">
+      <label>Initial isolation (m)<input id="ergIso" type="number" min="0"></label>
+      <label>Protect downwind (km)<input id="ergPad" type="number" step="0.1" min="0"></label>
+    </div>
+  </details>
+  <p class="hint">Distances from ERG 2024 (Transport Canada web edition). Small spill: a single small package (≤ 208 L / 55 US gal) or a small leak from a large package. Large spill: a single large package or many small ones. Check the <a href="https://wwwapps.tc.gc.ca/saf-sec-sur/3/erg-gmu-web/Table1" target="_blank" rel="noopener">ERG web version ↗</a> and the orange guide before acting on these.</p>
+  <div class="row btns"><button id="ergApply" class="primary-soft">Draw on map</button><button id="ergClear">Clear</button><button data-close="ergModal">Close</button></div>
 </div></div>
 <div class="toast hidden" id="toast"></div>
 

@@ -36,7 +36,7 @@ Stability class is computed (Pasquill–Turner) from wind, solar altitude and cl
 
 **Reference library** — per-chemical deep links (CAMEO, NIOSH NPG, PubChem, AEGL, ERG via Transport Canada's web ERG, eCFR, ECHA), ERG guide index, hazard classes, IMDG segregation terms and EmS fire schedules, and links into 49 CFR 171–177, IMDG/EmS/MFAG, IBC/IGC/IMSBC, 46 CFR, RMP, PSM, HAZWOPER, NFPA 921 and CSB.
 
-**ERG overlay** — draw the initial-isolation circle and downwind protective-action square from Table 1/3 values.
+**ERG overlay** — built-in ERG 2024 Table 1 (all TIH and water-reactive entries) and Table 3 (six common TIH gases by container and wind speed). The overlay looks up the selected chemical's UN number, picks small or large spill from the container size, day or night from the sun, and the Table 3 container and wind band from the scenario, then draws the initial-isolation circle and downwind protective-action square. The Reference library has a searchable Table 1. Data are taken from Transport Canada's web ERG by `tools/build_erg_tables.py`; re-run it when a new edition is published.
 
 **Exports** — printable report (PDF via the browser), PNG map, GeoJSON, KML (Google Earth) and scenario JSON. Scenarios can be saved in the browser and reloaded.
 
@@ -95,7 +95,7 @@ test/model.test.mjs   physics checks
 
 ## Roadmap ideas
 
-- Full 49 CFR 172.101 Hazardous Materials Table and ERG 2024 Table 1/2/3 import (UN lookup → isolation & PAD auto-drawn)
+- Full 49 CFR 172.101 Hazardous Materials Table; ERG Table 2 (water-reactive gas produced)
 - IMDG segregation-table checker for two UN numbers; stowage category lookup
 - Shipboard scenarios: release into a hold or tank with ventilation, release from a vessel at a berth, evaporation and spreading on water
 - Time-varying source (multi-step rates) and gas-pipeline rupture source

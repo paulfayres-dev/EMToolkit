@@ -5,6 +5,7 @@ import { runScenario, HAZARDS } from './model/engine.js';
 import { pasquillStability, solarAltitude, defaultMixingHeight, STABILITY_LABEL, ppmToMgm3 } from './model/atmosphere.js';
 import { tankGeometry } from './model/source.js';
 import { CONTAINERS, BREACHES, containerById, waterCapacity } from './containers.js';
+import { table1, table3, searchTable1, ergDistances, windBand, t3ContainerFor, T3_WIND, ERG_TABLES_META } from './erg.js';
 import { vaporPressure, gasDensity } from './model/thermo.js';
 import { fetchWeather, fetchNWS, geocode, reverseGeocode } from './weather.js';
 import { buildTerrain } from './terrain.js';
@@ -375,6 +376,7 @@ function renderChemCard() {
       ${c.verify ? '<span class="badge orange">verify data</span>' : ''}
     </div>
     ${g ? `<div class="hint">ERG ${esc(c.erg)}: ${esc(g)}</div>` : ''}
+    ${t1Summary(c)}
     <dl class="kv">
       <dt>State at ambient</dt><dd>${state}${relD > 1.05 ? ` · vapour ${relD.toFixed(2)}× air` : relD < 0.95 ? ` · vapour ${relD.toFixed(2)}× air (buoyant)` : ''}</dd>
       <dt>Boiling point</dt><dd>${fmtTemp(c.tb, S.units)}</dd>
@@ -735,7 +737,7 @@ function renderResults() {
   const iso = ergIsolation(c.erg);
   const ref = `<div class="res-section"><h3>Response references</h3>
     ${c.erg ? `<div class="hint"><b>ERG Guide ${esc(c.erg)}</b> — ${esc(g || '')}${iso ? `<br>Typical guide-page precaution: isolate ≥ ${iso.spill} m for spill/leak${iso.fire ? `; ${iso.fire} m all directions if a tank, rail car or tank truck is involved in fire` : ''}. Confirm against the guide and Table 1.` : ''}</div>` : ''}
-    ${c.tih ? '<div class="hint" style="color:#ff8fa3">Toxic-inhalation hazard: ERG Table 1 isolation and protective-action distances apply (use ERG overlay).</div>' : ''}
+    ${t1Summary(c)}
     ${c.imdg?.cls ? `<div class="hint">IMDG class ${esc(c.imdg.cls)}${c.imdg.sub ? ` (${esc(c.imdg.sub)})` : ''}${c.imdg.ems ? ` · EmS ${esc(c.imdg.ems)}` : ' · EmS: see Dangerous Goods List'}</div>` : ''}
   </div>`;
   const notes = `<div class="res-section"><h3>Calculation notes</h3><ul class="notes">${r.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>`;
@@ -823,18 +825,81 @@ $('#btnVolume').addEventListener('click', (e) => {
 });
 
 // ───────────────────────── ERG overlay ─────────────────────────
+function t1Summary(c) {
+  const rows = c?.un ? table1(c.un) : [];
+  if (!rows.length) return '';
+  const r = rows.find(x => !/water/i.test(x[2])) || rows[0];
+  const us = S.units === 'imperial';
+  const iso = (d) => us ? `${d[1]} ft` : `${d[0]} m`, pd = (a, b) => us ? `${b} mi` : `${a} km`;
+  const sm = r[3], lg = r[4];
+  return `<div class="hint" style="color:#ff8fa3">ERG Table 1 (UN${esc(r[0])}): small spill — isolate ${iso(sm)}, protect ${pd(sm[2], sm[3])} day / ${pd(sm[4], sm[5])} night; large spill — ${lg === 'T3' ? 'see Table 3 (by container and wind)' : `isolate ${iso(lg)}, protect ${pd(lg[2], lg[3])} day / ${pd(lg[4], lg[5])} night`}. Use <b>ERG overlay</b> to draw them.</div>`;
+}
+const ERG = { row: null };
+{
+  $('#ergWind').innerHTML = T3_WIND.map(w => `<option value="${w.key}">${esc(w.label)}</option>`).join('');
+}
+function autoSpillSize() {
+  const src = sourceParams();
+  if (S.srcType === 'tank') { const p = containerById($('#t_preset').value); const v = p ? waterCapacity(p) : tankGeometry(src).volume; return v > 0.208 ? 'large' : 'small'; }
+  if (S.srcType === 'direct') { const m = src.instantaneous ? src.mass : (src.rate || 0) * (src.duration || 0); return m > 200 ? 'large' : 'small'; }
+  if (S.srcType === 'puddle') return (src.mass || 0) > 200 ? 'large' : 'small';
+  return 'large';
+}
 $('#btnERG').addEventListener('click', () => {
   if (!S.site) return toast('Set the release location first.', true);
   const c = S.chem;
-  const iso = c ? ergIsolation(c.erg) : null;
-  const alt = solarAltitude(incidentTime(), S.site.lat, S.site.lon);
-  $('#ergPeriod').value = alt > 0 ? 'day' : 'night';
-  $('#ergHint').innerHTML = c ? `${esc(c.name)} — ERG Guide ${esc(c.erg || '?')}${c.tih ? ' · <b>TIH: look up UN' + esc(c.un) + ' in Table 1</b> (small/large spill, day/night).' : ''}${iso ? ` Guide-page default isolation ≈ ${iso.spill} m.` : ''}` : '';
-  if (iso && !c.tih) $('#ergIso').value = iso.spill;
+  $('#ergUN').value = c?.un || '';
+  $('#ergPeriod').value = solarAltitude(incidentTime(), S.site.lat, S.site.lon) > 0 ? 'day' : 'night';
+  $('#ergSpill').value = autoSpillSize();
+  $('#ergWind').value = windBand(getQ('q_u10') ?? 3);
+  ergLookup(true);
   $('#ergModal').classList.remove('hidden');
 });
+['#ergSpill', '#ergPeriod', '#ergName', '#ergCont', '#ergWind'].forEach(id => $(id).addEventListener('change', () => ergLookup(false)));
+$('#ergUN').addEventListener('input', () => ergLookup(true));
+function fmtD(d, unit) { return `${d.plus ? 'more than ' : ''}${d.v.toLocaleString()} ${unit}`; }
+function ergLookup(resetName) {
+  const un = $('#ergUN').value.trim().replace(/^(un|na)\s*/i, '');
+  const rows = un ? table1(un) : [];
+  const box = $('#ergLookup');
+  $('#ergNameWrap').classList.toggle('hidden', rows.length < 2);
+  if (resetName) {
+    $('#ergName').innerHTML = rows.map((r, i) => `<option value="${i}">${esc(r[2])} (Guide ${esc(r[1])})</option>`).join('');
+    // prefer the entry that matches the selected chemical's name
+    const k = rows.findIndex(r => S.chem && r[2].toLowerCase().includes(S.chem.name.toLowerCase().split(',')[0]));
+    if (k > 0) $('#ergName').value = k;
+  }
+  ERG.row = rows[+$('#ergName').value || 0] || null;
+  const t3 = ERG.row && ERG.row[4] === 'T3' && $('#ergSpill').value === 'large' ? table3(ERG.row[0]) : null;
+  $('#ergT3Row').classList.toggle('hidden', !t3);
+  if (t3 && (resetName || !$('#ergCont').options.length || $('#ergCont').dataset.un !== ERG.row[0])) {
+    $('#ergCont').innerHTML = t3.rows.map((r, i) => `<option value="${i}">${esc(r[0])}</option>`).join('');
+    $('#ergCont').dataset.un = ERG.row[0];
+    $('#ergCont').value = t3ContainerFor(t3, S.srcType === 'tank' ? $('#t_preset').value : '');
+  }
+  ERG.dist = null;
+  if (!un) { box.className = 'ergbox none'; box.innerHTML = 'Enter a UN number to look up ERG Table 1.'; return; }
+  if (!ERG.row) {
+    const g = S.chem?.un === un ? S.chem.erg : null;
+    const iso = g ? ergIsolation(g) : null;
+    box.className = 'ergbox none';
+    box.innerHTML = `UN${esc(un)} is not in ERG Table 1 (it is not a toxic-inhalation hazard or water-reactive TIH producer). Use the isolation distance in its orange guide${g ? ` (Guide ${esc(g)}${iso ? `: isolate at least ${iso.spill} m / ${Math.round(iso.spill * 3.28084 / 10) * 10} ft for a spill or leak` : ''})` : ''}; there is no Table 1 protective-action distance.`;
+    if (iso) { $('#ergIso').value = iso.spill; $('#ergPad').value = 0; }
+    return;
+  }
+  const d = ergDistances({ row: ERG.row, spill: $('#ergSpill').value, period: $('#ergPeriod').value, t3Container: +$('#ergCont').value || 0, wind: $('#ergWind').value });
+  ERG.dist = d;
+  $('#ergIso').value = d.iso.m.v; $('#ergPad').value = d.pad.km.v;
+  const us = S.units === 'imperial';
+  const water = /when spilled in water/i.test(ERG.row[2]) ? '<div class="hint" style="margin-top:6px">This entry applies when the material is spilled into water (it releases a toxic gas — see Table 2).</div>' : '';
+  box.className = 'ergbox';
+  box.innerHTML = `<b>UN${esc(ERG.row[0])} ${esc(ERG.row[2])}</b> · Guide ${esc(ERG.row[1])}
+    <div class="ergd"><div class="iso"><div class="k">First isolate — all directions</div><div class="v">${us ? fmtD(d.iso.ft, 'ft') : fmtD(d.iso.m, 'm')}</div><div class="hint">${us ? fmtD(d.iso.m, 'm') : fmtD(d.iso.ft, 'ft')}</div></div>
+    <div class="pad"><div class="k">Then protect — downwind, ${esc($('#ergPeriod').value)}</div><div class="v">${us ? fmtD(d.pad.mi, 'mi') : fmtD(d.pad.km, 'km')}</div><div class="hint">${us ? fmtD(d.pad.km, 'km') : fmtD(d.pad.mi, 'mi')}</div></div></div>
+    <div class="hint" style="margin-top:6px">${esc(d.source)}${d.pad.km.plus ? ' — “+” means the distance can be larger in some weather; the map shows the stated value.' : ''}</div>${water}`;
+}
 $('#ergApply').addEventListener('click', () => {
-  const iso = +$('#ergIso').value, pad = +$('#ergPad').value * 1000;
+  const iso = +$('#ergIso').value || 0, pad = (+$('#ergPad').value || 0) * 1000;
   const f = makeLocalFrame(S.site.lat, S.site.lon);
   const dirTo = ((+$('#windDir').value + 180) % 360) * Math.PI / 180;
   const w = [Math.sin(dirTo), Math.cos(dirTo)], cw = [-w[1], w[0]];
@@ -845,9 +910,11 @@ $('#ergApply').addEventListener('click', () => {
     ...(pad > 0 ? [{ type: 'Feature', properties: { color: '#b18cff' }, geometry: { type: 'Polygon', coordinates: [[P(0, pad / 2), P(pad, pad / 2), P(pad, -pad / 2), P(0, -pad / 2), P(0, pad / 2)]] } }] : []),
   ] };
   mv.setERG(fc);
+  S.ergOverlay = ERG.dist ? { ...ERG.dist, isoM: iso, padKm: pad / 1000 } : { isoM: iso, padKm: pad / 1000, source: 'manual entry' };
   $('#btnERG').classList.add('on');
   $('#ergModal').classList.add('hidden');
-  toast(`ERG overlay: isolate ${iso} m (red), protect ${pad / 1000} km downwind (${$('#ergPeriod').value}, violet).`);
+  const us = S.units === 'imperial';
+  toast(`ERG overlay: isolate ${us ? `${Math.round(iso * 3.28084)} ft` : `${iso} m`} (red), protect ${us ? `${(pad / 1609.344).toFixed(1)} mi` : `${pad / 1000} km`} downwind (${$('#ergPeriod').value}, violet).`, false, 6000);
 });
 $('#ergClear').addEventListener('click', () => { mv.setERG({ type: 'FeatureCollection', features: [] }); $('#btnERG').classList.remove('on'); $('#ergModal').classList.add('hidden'); });
 
@@ -986,6 +1053,10 @@ function renderReference() {
       <h3>Unit converter</h3>
       <div class="row three"><label>ppm<input id="cvPpm" type="number" value="1"></label><label>mg/m³<input id="cvMg" type="number"></label><label>at °C<input id="cvT" type="number" value="25"></label></div>`;
   } else h += '<p class="hint">Select a chemical to see its identifiers, classifications and datasheet links.</p>';
+  h += `<h3>ERG Table 1 — initial isolation &amp; protective action distances</h3>
+    <input id="t1Filter" placeholder="UN number or material name…" style="width:100%;margin-bottom:6px;background:rgba(5,9,14,.6);border:1px solid var(--line);border-radius:8px;padding:7px 9px">
+    <div id="t1Out"></div>
+    <p class="hint">${esc(ERG_TABLES_META.edition)}, Tables 1 &amp; 3, from Transport Canada's web ERG (retrieved ${esc(ERG_TABLES_META.retrieved)}). Distances: isolate (all directions) / protect downwind day / night.</p>`;
   h += `<h3>ERG guide index</h3><input id="ergFilter" placeholder="Filter guides…" style="width:100%;margin-bottom:6px;background:rgba(5,9,14,.6);border:1px solid var(--line);border-radius:8px;padding:7px 9px">
     <table class="tbl" id="ergTable">${Object.entries(ERG_GUIDES).map(([k, v]) => `<tr><td class="mono">${k}</td><td>${esc(v)}</td></tr>`).join('')}</table>
     <h3>Hazard classes (UN / DOT / IMDG)</h3><table class="tbl">${HAZARD_CLASSES.map(([k, n, d]) => `<tr><td class="mono">${k}</td><td><b>${esc(n)}</b>${d ? `<br><span class="hint">${esc(d)}</span>` : ''}</td></tr>`).join('')}</table>
@@ -995,6 +1066,18 @@ function renderReference() {
     <p class="hint">Spillage schedules S-A … S-Z are matched to the substance in the DGL; read the full schedule text in the EmS Guide.</p>
     ${REG_LIBRARY.map(g => `<h3>${esc(g.group)}</h3><div class="reflist">${g.items.map(([t, u, d]) => `<a href="${u}" target="_blank" rel="noopener">${esc(t)} ↗${d ? `<small>${esc(d)}</small>` : ''}</a>`).join('')}</div>`).join('')}`;
   $('#refBody').innerHTML = h;
+  const t1render = () => {
+    const q = $('#t1Filter').value;
+    const rows = q.trim() ? searchTable1(q).slice(0, 60) : [];
+    const us = S.units === 'imperial';
+    const fmt = (d) => d === 'T3' ? 'see Table 3' : (us ? `${d[1]} ft · ${d[3]} / ${d[5]} mi` : `${d[0]} m · ${d[2]} / ${d[4]} km`);
+    $('#t1Out').innerHTML = !q.trim() ? '<p class="hint">Type a UN number (e.g. 1017) or a name (e.g. chlorine).</p>'
+      : rows.length ? `<table class="tbl t1tbl"><tr><th>UN</th><th>Material · guide</th><th>Small spill</th><th>Large spill</th></tr>${rows.map(r => `<tr><td class="num">${esc(r[0])}</td><td>${esc(r[2])} <span class="hint">· ${esc(r[1])}</span></td><td class="num">${fmt(r[3])}</td><td class="num">${fmt(r[4])}</td></tr>`).join('')}</table>`
+      : '<p class="hint">Not in Table 1 — the material is not a TIH; use its orange-guide isolation distance.</p>';
+  };
+  $('#t1Filter').oninput = t1render;
+  if (c?.un) $('#t1Filter').value = c.un;
+  t1render();
   $('#ergFilter').oninput = (e) => { const q = e.target.value.toLowerCase(); $$('#ergTable tr').forEach(tr => tr.classList.toggle('hidden', !tr.textContent.toLowerCase().includes(q))); };
   if (c) {
     const conv = (from) => {
