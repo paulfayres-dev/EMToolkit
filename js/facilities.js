@@ -93,6 +93,8 @@ const F_CAT = /^(category|cat|type|facility_?type|kind|class|naicsdescr|naics_?d
 const F_ADDR = /^(address|addr|street|street_?address|location|full_?address|address_?1|address1|residence_?address)$/i;
 const F_CITY = /^(city|town|municipality)$/i;
 const F_POP = /^(population|enrollment|enrolment|occupants|capacity|shelter_?capacity|beds|students|pop|staff|household_?size|household|persons|people)$/i;
+const F_AFN = /^(ada|afn|accessible|accessibility|functional_?needs|fnss|medical_?shelter|special_?needs)$/i, F_PETS = /^(pets?|pet_?friendly|pets_?allowed|animals)$/i;
+const yes = (v) => v != null && /^(y|yes|true|1|x|si|sí)$/i.test(String(v).trim());
 const F_NOTE = /^(notes?|comments?|contact|phone|telephone|needs|medical_?needs|functional_?needs|transportation|assistance)$/i;
 const pick = (obj, re) => { for (const k of Object.keys(obj)) if (re.test(k.trim()) && obj[k] != null && obj[k] !== '') return obj[k]; return null; };
 
@@ -103,6 +105,7 @@ function fromProps(p, lat, lon, defaultCat, src) {
   const pop = parseFloat(String(pick(p, F_POP) ?? '').replace(/,/g, ''));
   const cat = classify(typ, name) || defaultCat || 'other';
   return { id: newId('i'), name: name || `${catOf(cat).label} (unnamed)`, cat, lat: +lat, lon: +lon, addr: addr || undefined,
+    afn: yes(pick(p, F_AFN)) || undefined, pets: yes(pick(p, F_PETS)) || undefined,
     pop: Number.isFinite(pop) && pop > 0 ? pop : undefined, notes: pick(p, F_NOTE) ? String(pick(p, F_NOTE)) : undefined, src };
 }
 

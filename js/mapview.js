@@ -237,6 +237,16 @@ export class MapView {
     m.addLayer({ id: 'pts-label', type: 'symbol', source: 'res-points',
       layout: { 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': 11, 'text-offset': [0, 0], 'text-allow-overlap': false },
       paint: { 'text-color': ['coalesce', ['get', 'color'], '#e6edf5'], 'text-halo-color': '#05080c', 'text-halo-width': 1.6 } });
+    // area evacuation plan: corridors (width ∝ share of evacuating roads), routes to shelters, exit / traffic-control points
+    add('plan', { type: 'geojson', data: this.planFC || empty });
+    m.addLayer({ id: 'plan-corr', type: 'line', source: 'plan', filter: ['==', ['get', 'kind'], 'corr'], layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': ['get', 'color'], 'line-opacity': 0.75, 'line-width': ['interpolate', ['linear'], ['get', 'f'], 0, 1.5, 1, 9] } });
+    m.addLayer({ id: 'plan-shel', type: 'line', source: 'plan', filter: ['==', ['get', 'kind'], 'shel'], layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': '#5ab0ff', 'line-width': 3.2, 'line-dasharray': [2, 1.5] } });
+    m.addLayer({ id: 'plan-exit', type: 'circle', source: 'plan', filter: ['==', ['get', 'kind'], 'exit'],
+      paint: { 'circle-radius': 10, 'circle-color': '#0b1220', 'circle-stroke-color': '#2ee6a6', 'circle-stroke-width': 2.5 } });
+    m.addLayer({ id: 'plan-exit-lbl', type: 'symbol', source: 'plan', filter: ['==', ['get', 'kind'], 'exit'],
+      layout: { 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': 11, 'text-allow-overlap': true }, paint: { 'text-color': '#2ee6a6' } });
     // evacuation routes: dark casing, line coloured by the hazard it passes through, direction chevrons, end points
     add('routes', { type: 'geojson', data: this.routeFC || empty });
     m.addLayer({ id: 'route-casing', type: 'line', source: 'routes', filter: ['==', ['get', 'kind'], 'seg'], layout: { 'line-cap': 'round', 'line-join': 'round' },
@@ -270,6 +280,7 @@ export class MapView {
     if (!this.facImages) return;
     for (const [k, img] of Object.entries(this.facImages)) if (!this.map.hasImage('fac-' + k)) this.map.addImage('fac-' + k, img, { pixelRatio: 2 });
   }
+  setPlan(fc) { this.planFC = fc; this.map.getSource('plan')?.setData(fc); }
   setRoutes(fc) { this.routeFC = fc; this.map.getSource('routes')?.setData(fc); }
   setFacilities(fc) { this.facFC = fc; this.map.getSource('facilities')?.setData(fc); }
   setFacilitiesVisible(on) {

@@ -22,6 +22,7 @@
     <div class="seg" role="group" aria-label="Basemap"><button data-style="dark" class="on">Dark</button><button data-style="light">Light</button><button data-style="satellite">Satellite</button></div>
     <button class="ghost" id="btn3d" title="Toggle 3-D terrain and tilt">3-D</button>
     <button class="ghost" id="btnFacilities" title="Schools, hospitals, emergency services, utilities, shelters, STEER registrants">Facilities</button>
+    <button class="ghost" id="btnWarn" title="Draft public warning messages (WEA, EAS, social, Spanish) and a CAP alert">Warning</button>
     <button class="ghost" id="btnScenarios">Scenarios</button>
     <button class="ghost" id="btnMethods">Methods</button>
     <button class="ghost" id="btnReference">Reference</button>
@@ -264,6 +265,7 @@
 <div class="drawer hidden" id="refDrawer"><div class="drawer-head"><h2>Reference library</h2><button class="icon close" data-close="refDrawer">✕</button></div><div class="drawer-body" id="refBody"></div></div>
 <div class="drawer hidden" id="methodsDrawer"><div class="drawer-head"><h2>Methods, assumptions &amp; limitations</h2><button class="icon close" data-close="methodsDrawer">✕</button></div><div class="drawer-body prose" id="methodsBody"></div></div>
 <div class="drawer hidden" id="facDrawer"><div class="drawer-head"><h2>Critical facilities</h2><button class="icon close" data-close="facDrawer">✕</button></div><div class="drawer-body" id="facBody"></div></div>
+<div class="drawer hidden" id="warnDrawer"><div class="drawer-head"><h2>Public warning</h2><button class="icon close" data-close="warnDrawer">✕</button></div><div class="drawer-body" id="warnBody"></div></div>
 <div class="drawer hidden" id="scenDrawer"><div class="drawer-head"><h2>Scenarios</h2><button class="icon close" data-close="scenDrawer">✕</button></div><div class="drawer-body" id="scenBody"></div></div>
 <div class="popover hidden" id="exportMenu">
   <button data-export="report">Printable report (PDF)</button>
@@ -302,6 +304,7 @@
   <div class="row two"><label>Latitude<input id="fm_lat" type="number" step="0.000001"></label><label>Longitude<input id="fm_lon" type="number" step="0.000001"></label></div>
   <label>Address<input id="fm_addr"></label>
   <div class="row two"><label>Occupants / capacity / household<input id="fm_pop" type="number" min="0" placeholder="optional"></label><label>Notes<input id="fm_notes" placeholder="contact, needs, access…"></label></div>
+  <div class="row checks hidden" id="fm_shelterOpts"><label class="chk"><input type="checkbox" id="fm_afn"> Accessible / functional-needs capable</label><label class="chk"><input type="checkbox" id="fm_pets"> Pets accepted</label></div>
   <div class="row btns"><button id="fm_save" class="primary-soft">Save</button><button data-close="facModal">Cancel</button></div>
 </div></div>
 <div class="toast hidden" id="toast"></div>

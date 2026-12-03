@@ -44,6 +44,12 @@ Stability class is computed (Pasquill–Turner) from wind, solar altitude and cl
 
 **Evacuation routes** — from any affected facility (one click routes them all), a facility's popup, or any point on the map, to the nearest shelter that is clear of the hazard areas, the nearest safe area (a road at least 250 m clear of every hazard), or a destination you choose. Routing runs in the browser on OpenStreetMap roads (speed limits, one-way streets) downloaded around the release; each road's travel time is weighted by the hazard it passes through, so threat zones and ERG isolation areas are avoided whenever any alternative exists, the wind-shift band is strongly discouraged, and a start point inside a zone leaves by the least-exposed road. Each route lists distance, drive time, streets, where it ends relative to the wind, and any distance it spends in a hazard area, with a Google Maps link that follows it. Routes appear in the report and export as GeoJSON.
 
+**Shelter-in-place or evacuate** — each facility route compares the plume's arrival time with the time needed to get out (a planning mobilisation time by facility type — e.g. schools 20 min, nursing homes 90 min, hospitals 120 min — plus the drive) and recommends sheltering in place or evacuating, flagging sites where indoor levels would still reach the highest threat level.
+
+**Area evacuation & shelter plan** — routes every road inside the hazard areas to its nearest safe road at once, and shows the resulting evacuation corridors (line width = share of the area using them), the main exits as numbered traffic-control points, the longest drive to safety, and routes from the exits to each shelter. Shelters carry a capacity and accessible / functional-needs and pets flags; residents in the hazard area are estimated from building footprints (or entered), and the share seeking public shelter is assigned to shelters by route and capacity, STEER registrants first to accessible shelters, with capacity-shortfall warnings.
+
+**Public warning** — drafts a 90- and 360-character Wireless Emergency Alert (English and Spanish), a full EAS / radio / press / web message (English and Spanish) and a social-media post from the model run, following warning-message research (source, hazard and consequence, location, time, and specific guidance in plain language; START message order for WEA 360). A live checklist marks each element and the length limit as you edit. Exports a draft CAP 1.2 alert (IPAWS profile: SAME code, CMAM texts, expiry, alert polygon) for loading into your authorised alerting software.
+
 ## Where it goes beyond ALOHA
 
 | | ALOHA 5.4 | PlumeScope |
@@ -95,7 +101,8 @@ js/refs.js            ERG / IMDG / CFR reference data
 js/methods.js         methods & references text
 js/export.js          report, PNG, GeoJSON, KML
 js/facilities.js      critical facilities: categories, import, OSM, impact assessment
-js/evac.js            evacuation routing: road graph, hazard weighting, shortest path
+js/evac.js            evacuation routing, area plan, shelter allocation
+js/warning.js         public warning messages, best-practice checks, CAP 1.2
 vendor/               MapLibre GL JS 5, vector-tile, pbf (bundled, no CDN needed)
 test/model.test.mjs   physics checks
 ```

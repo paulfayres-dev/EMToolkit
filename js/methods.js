@@ -75,6 +75,15 @@ export const METHODS_HTML = `
 <li>Not modelled: traffic, road closures, contraflow, bridges or level crossings blocked by the incident, or a wind shift during the evacuation. Re-run the routes when the model is re-run.</li>
 </ul>
 
+<h3>Area plan, shelters and warnings</h3>
+<ul>
+<li><b>Area plan.</b> Every road node inside the hazard areas is routed to the nearest road node at least 250 m clear of them, in one multi-source search on the reversed road graph. Counting how many origins pass along each road gives the corridors; the safe end points, clustered within 400 m, are the exits / traffic-control points. Origins are road points, not people, so shares describe the road network inside the area.</li>
+<li><b>Residents.</b> Building footprints of dwelling size (40–450 m², ≤ 15 m tall; larger residential blocks at one dwelling per 120 m²) inside the threat zones and ERG areas, times persons per household (default 2.6). Footprints are read within 6 km of the release. Replace the estimate with census figures when you have them.</li>
+<li><b>Shelter demand.</b> Residents × the share expected to use public shelter (default 20 %; observed shares are commonly 5–20 %), split across exits by their share, plus STEER registrants. Demand is assigned greedily: STEER first to accessible shelters, then each exit to the shelters it reaches fastest, up to capacity.</li>
+<li><b>Shelter in place or evacuate.</b> Recommended evacuation when mobilisation plus drive time is under 75 % of the plume arrival time at the facility; otherwise shelter in place, with a warning when the modelled indoor concentration still reaches the highest level.</li>
+<li><b>Warnings.</b> Content follows Mileti &amp; Sorensen (1990), the DHS S&amp;T / START testing of imminent-threat mobile messages (Mileti et al., 2014) and NIST TN 1982 (Kuligowski &amp; Doermann, 2018): name the source, the hazard and its consequence, the location, the time, and specific guidance, in plain language, consistently across channels. The default protective-action boundary is the middle threat level (e.g. AEGL-2).</li>
+</ul>
+
 <h3>9 · Limitations</h3>
 <ul>
 <li>Single-point, steady meteorology over the whole domain; no spatially varying wind field, sea breeze, or valley-flow modelling beyond the steering heuristic.</li>

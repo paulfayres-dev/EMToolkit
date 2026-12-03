@@ -284,3 +284,134 @@ export function googleMapsLink(coords) {
   const f = (p) => `${p[1].toFixed(5)},${p[0].toFixed(5)}`;
   return `https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=${f(coords[0])}&destination=${f(coords[coords.length - 1])}&waypoints=${wp.map(f).join('%7C')}`;
 }
+
+// ───────────────────────── area evacuation plan ─────────────────────────
+
+/** Incoming-edge CSR (cached on the graph) for reverse searches. */
+function reverseIndex(G) {
+  if (G.rev) return G.rev;
+  const start = new Int32Array(G.N + 1);
+  for (let e = 0; e < G.E; e++) start[G.to[e] + 1]++;
+  for (let i = 0; i < G.N; i++) start[i + 1] += start[i];
+  const pos = start.slice(0, G.N), edges = new Int32Array(G.E);
+  for (let e = 0; e < G.E; e++) edges[pos[G.to[e]]++] = e;
+  return (G.rev = { start, edges });
+}
+
+/** Multi-source Dijkstra. reverse=false: cost from sources; reverse=true: cost to reach the sources. */
+export function dijkstraAll(G, cost, sources, { reverse = false } = {}) {
+  const dist = new Float64Array(G.N).fill(Infinity), via = new Int32Array(G.N).fill(-1);
+  const R = reverse ? reverseIndex(G) : null;
+  const h = new Heap();
+  for (const s of sources) { dist[s] = 0; h.push(0, s); }
+  const done = new Uint8Array(G.N);
+  while (h.size) {
+    const u = h.pop();
+    if (done[u]) continue; done[u] = 1;
+    if (reverse) {
+      for (let k = R.start[u]; k < R.start[u + 1]; k++) { const e = R.edges[k], v = G.from[e], d = dist[u] + cost[e]; if (d < dist[v]) { dist[v] = d; via[v] = e; h.push(d, v); } }
+    } else {
+      for (let e = G.start[u]; e < G.start[u + 1]; e++) { const v = G.to[e], d = dist[u] + cost[e]; if (d < dist[v]) { dist[v] = d; via[v] = e; h.push(d, v); } }
+    }
+  }
+  return { dist, via };
+}
+
+/** Nodes within `buffer` m of any hazardous node (or hazardous themselves). */
+export function unsafeMask(G, C, buffer = 250) {
+  const m = new Uint8Array(G.N), r = Math.ceil(buffer / G.cell);
+  for (let i = 0; i < G.N; i++) {
+    if (!C.ncat[i]) continue;
+    m[i] = 1;
+    const cx = Math.floor(G.X[i] / G.cell), cy = Math.floor(G.Y[i] / G.cell);
+    for (let a = cx - r; a <= cx + r; a++) for (let b = cy - r; b <= cy + r; b++) {
+      const arr = G.grid.get(`${a},${b}`); if (!arr) continue;
+      for (const k of arr) if (!m[k] && Math.hypot(G.X[k] - G.X[i], G.Y[k] - G.Y[i]) <= buffer) m[k] = 1;
+    }
+  }
+  return m;
+}
+
+/**
+ * Area-wide plan: every road node inside the hazard areas is routed to its nearest safe road.
+ * Returns corridors (edge flow), exits (clustered safe end points = traffic-control points),
+ * the longest drive to safety, and helpers to route exits → shelters.
+ */
+export function areaPlan(G, C, H, { buffer = 250, maxExits = 8 } = {}) {
+  const unsafe = unsafeMask(G, C, buffer);
+  const inLCC = new Uint8Array(G.N);
+  for (const arr of G.grid.values()) for (const k of arr) inLCC[k] = 1;
+  const seeds = [], origins = [];
+  for (let i = 0; i < G.N; i++) { if (!inLCC[i]) continue; if (!unsafe[i]) seeds.push(i); else if (C.ncat[i]) origins.push(i); }
+  if (!origins.length) return { empty: true };
+  if (!seeds.length) return { error: 'No road in the downloaded area is clear of the hazard — widen the area.' };
+  const { dist, via } = dijkstraAll(G, C.cost, seeds, { reverse: true });
+  // flow accumulation down the shortest-path forest (farthest first)
+  const acc = new Float64Array(G.N), flow = new Float64Array(G.E), drive = new Float64Array(G.N);
+  let reached = 0;
+  for (const o of origins) if (Number.isFinite(dist[o])) { acc[o] += 1; reached++; }
+  const order = [];
+  for (let i = 0; i < G.N; i++) if (Number.isFinite(dist[i]) && dist[i] > 0) order.push(i);
+  order.sort((a, b) => dist[b] - dist[a]);
+  for (const u of order) { if (!acc[u]) continue; const e = via[u]; flow[e] += acc[u]; acc[G.to[e]] += acc[u]; }
+  for (let k = order.length - 1; k >= 0; k--) { const u = order[k], e = via[u]; drive[u] = G.time[e] + drive[G.to[e]]; }
+  let longest = 0, longestFrom = -1;
+  for (const o of origins) if (Number.isFinite(dist[o]) && drive[o] > longest) { longest = drive[o]; longestFrom = o; }
+  // exits: seeds that receive flow, clustered within 400 m
+  const ex = seeds.filter(s => acc[s] > 0).sort((a, b) => acc[b] - acc[a]);
+  const exits = [];
+  for (const s of ex) {
+    const near = exits.find(x => Math.hypot(G.X[x.i] - G.X[s], G.Y[x.i] - G.Y[s]) < 400);
+    if (near) { near.share += acc[s]; continue; }
+    let name = '';
+    for (let k = reverseIndex(G).start[s]; k < reverseIndex(G).start[s + 1]; k++) { const e = reverseIndex(G).edges[k]; if (flow[e] > 0) { name = G.names[G.way[e]]; break; } }
+    if (!name) for (let e = G.start[s]; e < G.start[s + 1]; e++) if (G.names[G.way[e]]) { name = G.names[G.way[e]]; break; }
+    exits.push({ i: s, share: acc[s], name, lon: G.lons[s], lat: G.lats[s] });
+  }
+  exits.sort((a, b) => b.share - a.share);
+  const top = exits.slice(0, maxExits);
+  const rest = exits.slice(maxExits).reduce((a, x) => a + x.share, 0);
+  top.forEach(x => { x.share /= reached || 1; });
+  const fmax = Math.max(...flow);
+  const corridors = [];
+  for (let e = 0; e < G.E; e++) if (flow[e] >= Math.max(2, fmax * 0.015)) corridors.push({ e, f: flow[e] / fmax, cat: C.ecat[e] });
+  return { origins: origins.length, reached, unreached: origins.length - reached, exits: top, otherExitsShare: rest / (reached || 1), corridors, longest, longestFrom, fmax };
+}
+
+/** Route from the best of the exits to each shelter node; returns per-shelter {exit, path, cost, time, length}. */
+export function shelterRoutes(G, C, exits, shelterNodes) {
+  const runs = exits.map(x => ({ x, ...dijkstraAll(G, C.cost, [x.i]) }));
+  return shelterNodes.map(t => {
+    let best = null;
+    for (const r of runs) if (Number.isFinite(r.dist[t]) && (!best || r.dist[t] < best.r.dist[t])) best = { r };
+    if (!best) return null;
+    const edges = []; let v = t;
+    while (best.r.via[v] >= 0) { const e = best.r.via[v]; edges.push(e); v = G.from[e]; }
+    edges.reverse();
+    const costs = runs.map(r => r.dist[t]);
+    return { exit: best.r.x, edges, target: t, costs };
+  });
+}
+
+/**
+ * Greedy shelter allocation. demand: [{exitIdx, people, afn}] ; shelters: [{cap, afn, costs[exitIdx]}].
+ * Fills each demand at the cheapest shelter with room (AFN demand prefers AFN-capable shelters).
+ */
+export function allocateShelters(demand, shelters) {
+  const left = shelters.map(s => s.cap ?? Infinity), assigned = shelters.map(() => ({ gen: 0, afn: 0 }));
+  let unmet = 0, unmetAfn = 0;
+  const order = [...demand].sort((a, b) => (b.afn - a.afn) || (b.people - a.people));
+  for (const d of order) {
+    let need = d.people;
+    const cand = shelters.map((s, k) => ({ k, c: s.costs[d.exitIdx], afnOk: s.afn })).filter(x => Number.isFinite(x.c))
+      .sort((a, b) => (d.afn ? (b.afnOk - a.afnOk) : 0) || a.c - b.c);
+    for (const x of cand) {
+      if (need <= 0) break;
+      const take = Math.min(need, left[x.k]);
+      if (take <= 0) continue;
+      left[x.k] -= take; need -= take; assigned[x.k][d.afn ? 'afn' : 'gen'] += take;
+    }
+    if (need > 0) { if (d.afn) unmetAfn += need; else unmet += need; }
+  }
+  return { assigned, unmet, unmetAfn };
+}

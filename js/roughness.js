@@ -69,7 +69,7 @@ export async function buildRoughness(lat, lon, R, { cell = 100, onProgress } = {
   const n = Math.min(Math.ceil(2 * R / cell), 500);
   const cs = 2 * R / n;
   const z0 = new Float32Array(n * n).fill(Z0_DEFAULT);
-  const bArea = new Float32Array(n * n), bHsum = new Float32Array(n * n);
+  const bArea = new Float32Array(n * n), bHsum = new Float32Array(n * n), homes = new Float32Array(n * n);
   const toCell = (lo, la) => { const [e, nn] = frame.toENU(lo, la); return [(e + R) / cs, (R - nn) / cs]; };
 
   const tileRange = (z, radius) => {
@@ -138,6 +138,8 @@ export async function buildRoughness(lat, lon, R, { cell = 100, onProgress } = {
         if (ix < 0 || iy < 0 || ix >= n || iy >= n) continue;
         const h = +f.properties.render_height || +f.properties.height || 6;
         bArea[iy * n + ix] += a; bHsum[iy * n + ix] += a * h; nb++;
+        // footprint typical of a dwelling (detached house, duplex, small apartment block)
+        if (a >= 40 && a <= 450 && h <= 15) homes[iy * n + ix] += 1; else if (a > 450 && a <= 3000 && /apartments|residential|house/.test(f.properties.class || f.properties.building || '')) homes[iy * n + ix] += a / 120;
       }
     }
   }
@@ -161,7 +163,7 @@ export async function buildRoughness(lat, lon, R, { cell = 100, onProgress } = {
   // area-mean around source (500 m)
   let acc = 0, cnt = 0;
   for (let e = -500; e <= 500; e += cs) for (let nn = -500; nn <= 500; nn += cs) { acc += Math.log(z0At(e, nn)); cnt++; }
-  return { z0: z0At, grid: z0, n, cell: cs, R, buildings: nb, builtCells: built, z0Source: Math.exp(acc / cnt), lat, lon };
+  return { z0: z0At, grid: z0, n, cell: cs, R, homes, homesR: rb, buildings: nb, builtCells: built, z0Source: Math.exp(acc / cnt), lat, lon };
 }
 
 /** Uniform roughness (ALOHA-style categories). */

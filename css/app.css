@@ -359,3 +359,23 @@ a.badge:hover { border-color: var(--accent); }
 .route .rt-act { display: flex; gap: 6px; margin-top: 6px; }
 .route .rt-act a.small { background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 4px 9px; color: var(--text); text-decoration: none; font-size: 12px; }
 .route .rt-act button.small { padding: 4px 9px; font-size: 12px; }
+
+/* area plan, decision aid, warnings */
+.plan { margin-top: 10px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: rgba(90,176,255,.04); }
+.plan-h { font-weight: 600; font-size: 12.5px; }
+.plan-sub { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 10px 0 4px; }
+.ptbl { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+.ptbl th { text-align: left; color: var(--muted); font-weight: 500; padding: 3px 4px; border-bottom: 1px solid var(--line); }
+.ptbl td { padding: 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.ptbl tr[data-ex] { cursor: pointer; } .ptbl tr[data-ex]:hover { background: var(--card-hi); }
+.ptbl a { color: var(--accent); text-decoration: none; }
+.ptbl .ok { color: #2ee6a6; } .ptbl .bad { color: #ff8fa3; } .ptbl .meh { color: #ffd166; }
+.exn { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 2px solid #2ee6a6; color: #2ee6a6; font-size: 10px; font-weight: 700; }
+.capbar { height: 4px; background: rgba(255,255,255,.08); border-radius: 3px; margin-top: 3px; overflow: hidden; } .capbar i { display: block; height: 100%; }
+.decision { font-size: 11px; margin-top: 5px; padding: 5px 7px; border-radius: 6px; line-height: 1.35; }
+.decision.evac { background: rgba(46,230,166,.1); color: #9ff3d3; } .decision.sip { background: rgba(90,176,255,.12); color: #b5d8ff; } .decision.warn { background: rgba(255,59,92,.12); color: #ffb3c0; }
+.wmsg { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin: 10px 0; }
+.wm-h { display: flex; align-items: center; gap: 8px; font-size: 12px; margin-bottom: 6px; } .wm-h b { flex: 1; }
+.wmsg textarea { width: 100%; background: rgba(5,9,14,.6); border: 1px solid var(--line); border-radius: 8px; color: var(--text); padding: 7px 9px; font-family: inherit; font-size: 12.5px; line-height: 1.45; resize: vertical; }
+.wchk { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 5px; font-size: 10.5px; } .wchk .ok { color: #2ee6a6; } .wchk .bad { color: #ff8fa3; }
+#warnBody label { display: block; }
