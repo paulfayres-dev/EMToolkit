@@ -151,6 +151,23 @@ export function renderRaster(grid, levels) {
   return { url: up.toDataURL('image/png'), stops };
 }
 
+// Rotate and tilt buttons (mouse: right-drag or Ctrl+drag; touch: two-finger twist / drag).
+class ViewControl {
+  onAdd(map) {
+    this.map = map;
+    const c = document.createElement('div');
+    c.className = 'maplibregl-ctrl maplibregl-ctrl-group viewctl';
+    const b = (txt, title, fn) => { const e = document.createElement('button'); e.type = 'button'; e.title = title; e.setAttribute('aria-label', title); e.textContent = txt; e.onclick = fn; c.appendChild(e); };
+    b('⟲', 'Rotate left 15° (or right-drag the map)', () => map.easeTo({ bearing: map.getBearing() - 15, duration: 300 }));
+    b('⟳', 'Rotate right 15°', () => map.easeTo({ bearing: map.getBearing() + 15, duration: 300 }));
+    b('⤒', 'Tilt up (more 3-D) — or Ctrl+drag up/down', () => map.easeTo({ pitch: Math.min(80, map.getPitch() + 10), duration: 300 }));
+    b('⤓', 'Tilt down (flatter)', () => map.easeTo({ pitch: Math.max(0, map.getPitch() - 10), duration: 300 }));
+    b('⌂', 'Reset view: north up, flat', () => map.easeTo({ bearing: 0, pitch: 0, duration: 500 }));
+    this.c = c; return c;
+  }
+  onRemove() { this.c.remove(); }
+}
+
 export class MapView {
   constructor(container, { center, zoom, theme = 'dark', onStyle }) {
     this.theme = theme;
@@ -160,6 +177,7 @@ export class MapView {
       attributionControl: { compact: true }, canvasContextAttributes: { preserveDrawingBuffer: true, antialias: true },
     });
     this.map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+    this.map.addControl(new ViewControl(), 'top-right');
     this.map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
     this.terrainOn = false;
     this.layersState = null;

@@ -71,6 +71,31 @@ export async function fetchWeather(lat, lon, when = new Date()) {
   return { records, nearest, source, elevation: data.elevation };
 }
 
+/** IANA time zone at a location: Open-Meteo (worldwide), falling back to NWS (US). Null if both fail. */
+export async function siteTimeZone(lat, lon) {
+  try {
+    const d = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&timezone=auto&forecast_days=1&daily=sunrise`);
+    if (d.timezone && d.timezone !== 'GMT') return d.timezone;
+    if (d.timezone === 'GMT' && d.utc_offset_seconds === 0) return 'UTC';
+  } catch { /* try NWS */ }
+  try {
+    const pt = await getJSON(`https://api.weather.gov/points/${lat.toFixed(4)},${lon.toFixed(4)}`);
+    if (pt.properties?.timeZone) return pt.properties.timeZone;
+  } catch { /* none */ }
+  return null;
+}
+
+/** Hour-to-hour wind-direction variability (circular standard deviation, degrees) over the
+ *  records within ±`halfHours` of index i. Null if fewer than 2 usable records. */
+export function directionSpread(records, i, halfHours = 1) {
+  const sel = records.slice(Math.max(0, i - halfHours), i + halfHours + 1).filter(r => r.dirFrom != null && r.u10 > 0.3);
+  if (sel.length < 2) return null;
+  let sx = 0, sy = 0;
+  for (const r of sel) { sx += Math.sin(r.dirFrom * Math.PI / 180); sy += Math.cos(r.dirFrom * Math.PI / 180); }
+  const R = Math.min(1, Math.hypot(sx, sy) / sel.length);
+  return { sigma: Math.sqrt(-2 * Math.log(Math.max(R, 1e-6))) * 180 / Math.PI, n: sel.length, dirs: sel.map(r => Math.round(r.dirFrom)) };
+}
+
 /** Nearest NWS observation station (US only) and its latest/nearest observation. */
 export async function fetchNWS(lat, lon, when) {
   const pt = await getJSON(`https://api.weather.gov/points/${lat.toFixed(4)},${lon.toFixed(4)}`);

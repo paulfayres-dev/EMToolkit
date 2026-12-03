@@ -18,7 +18,7 @@ Run the physics test suite with `node test/model.test.mjs`.
 
 ## What it does
 
-**Site & time** — search an address or place, paste coordinates (decimal or DMS), use your device location, or drop/drag a pin. Model “now”, or a specific date and time (device time zone or UTC) for incident reconstruction or planning. The sun's position, sunrise and sunset are shown for that time and drive the day/night stability class and the ERG day/night choice.
+**Site & time** — search an address or place, paste coordinates (decimal or DMS), use your device location, or drop/drag a pin. Model “now”, or a specific date and time (in the site's own time zone — looked up automatically — your device's zone, or UTC) for incident reconstruction or planning. The sun's position, sunrise and sunset are shown for that time and drive the day/night stability class and the ERG day/night choice.
 
 **Atmosphere** — hourly weather for the site and time loads automatically (Open-Meteo), with the nearest NWS station available instead:
 - *Open-Meteo* best-match NWP forecast (live and next 48 h), the forecast archive (last ~3 months) or ERA5 reanalysis (older dates) — wind, temperature, humidity, cloud, boundary-layer height;
@@ -32,7 +32,7 @@ Stability class is computed (Pasquill–Turner) from wind, solar altitude and cl
 
 **Hazards** — toxic cloud, flammable area (flash fire), vapour-cloud explosion, pool fire, jet fire, BLEVE fireball, mass explosion. Levels of concern: AEGL, RMP endpoint, IDLH or custom; % LEL; kW/m²; psi.
 
-**Results** — glowing concentration field draped on the map; threat-zone contours with distance and area; wind-direction uncertainty envelope; animated release particles; 3-D terrain and terraced plume volume; source strength; burn-lethality probit distances; blast overpressure. **Threat at point** gives outdoor and indoor concentration-time curves, arrival time and dose at any location you click. A hover readout shows concentration or heat flux under the cursor.
+**Results** — the map legend describes every active layer (zones, uncertainty band, particles, volume, ERG overlay). Map rotate/tilt buttons sit under the zoom control (or right-drag / Ctrl-drag). Glowing concentration field draped on the map; threat-zone contours with distance and area; wind-direction uncertainty envelope; animated release particles; 3-D terrain and terraced plume volume; source strength; burn-lethality probit distances; blast overpressure. **Threat at point** gives outdoor and indoor concentration-time curves, arrival time and dose at any location you click. A hover readout shows concentration or heat flux under the cursor.
 
 **Reference library** — per-chemical deep links (CAMEO, NIOSH NPG, PubChem, AEGL, ERG via Transport Canada's web ERG, eCFR, ECHA), ERG guide index, hazard classes, IMDG segregation terms and EmS fire schedules, and links into 49 CFR 171–177, IMDG/EmS/MFAG, IBC/IGC/IMSBC, 46 CFR, RMP, PSM, HAZWOPER, NFPA 921 and CSB.
 

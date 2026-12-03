@@ -99,6 +99,7 @@ export async function exportReport({ result: r, frame, map, name, units: U, prob
   ${row('Air temperature / RH', `${fmtTemp(m.tempK, U)} · ${m.rh} %`)}
   ${row('Cloud cover', `${m.cloud} %`)}
   ${row('Stability class', m.cls)}
+  ${r.theta ? row('Wind-direction uncertainty', `± ${Math.round(r.theta)}° (${esc(r.thetaBasis || '')})`) : ''}
   ${row('Mixing height', `${Math.round(m.mixHeight)} m`)}
   ${row('Weather source', esc(r.input.wxSource))}
   ${r.input.envInfo.terrain ? row('Terrain', esc(r.input.envInfo.terrain)) : ''}

@@ -55,7 +55,7 @@ export const METHODS_HTML = `
 
 <h3>8 · Uncertainty</h3>
 <ul>
-<li>The dashed envelope shows a wind-direction uncertainty band of ± 2σ<sub>θ</sub> for the stability class (widened at wind speeds below 2 m/s); the user can override it.</li>
+<li>The dashed envelope shows a wind-direction uncertainty band of ± 2σ<sub>θ</sub>. σ<sub>θ</sub> combines, in quadrature, the typical horizontal wind-direction fluctuation for the stability class (A 22.5°, B 17.5°, C 12.5°, D 7.5°, E 3.8°, F 2.1°; EPA <i>Meteorological Monitoring Guidance</i>, EPA-454/R-99-005, Table 6-8) with the hour-to-hour variability of the wind direction in the Open-Meteo series (circular standard deviation over the model hour and the hours either side). It is multiplied by 1.5 below 2 m/s, clamped to 5–45°, and can be overridden under Model options. With manual or NWS weather only the stability term is used.</li>
 <li>Use the forecast timeline to see how zones change hour by hour — often the largest source of uncertainty in a real incident is the wind, not the model.</li>
 </ul>
 

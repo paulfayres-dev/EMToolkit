@@ -7,7 +7,8 @@ import { tankGeometry } from './model/source.js';
 import { CONTAINERS, BREACHES, containerById, waterCapacity } from './containers.js';
 import { table1, table3, table2Text, searchTable1, ergDistances, ergReportSection, windBand, t3ContainerFor, T3_WIND, ERG_TABLES_META } from './erg.js';
 import { vaporPressure, gasDensity } from './model/thermo.js';
-import { fetchWeather, fetchNWS, geocode, reverseGeocode } from './weather.js';
+import { fetchWeather, fetchNWS, geocode, reverseGeocode, siteTimeZone, directionSpread } from './weather.js';
+import { zonedToDate, dateToZoned, startOfDayIn, tzAbbrev, deviceTimeZone } from './tz.js';
 import { buildTerrain } from './terrain.js';
 import { buildRoughness, uniformRoughness, ROUGHNESS_PRESETS } from './roughness.js';
 import { MapView } from './mapview.js';
@@ -112,6 +113,7 @@ function setUnits(u) {
   mv.setScaleUnits(u);
   updateSummaries();
   if (S.result) { renderResults(); mv.showResult(S.result, S.frame, S.levels); }
+  if (S.legend || S.ergOverlay) refreshLegend();
   updateHud();
 }
 
@@ -147,16 +149,28 @@ $('#timeMode').addEventListener('change', () => {
   const custom = $('#timeMode').value === 'custom';
   $('#whenWrap').classList.toggle('hidden', !custom);
   $('#tzWrap').classList.toggle('hidden', !custom);
-  if (custom && !$('#when').value) { const d = new Date(); d.setMinutes(0, 0, 0); $('#when').value = toLocalInput(d); }
+  if (custom && !$('#when').value) { const d = new Date(); d.setMinutes(0, 0, 0); $('#when').value = dateToZoned(d, displayTZ()); }
   onTimeChanged();
 });
 $('#when').addEventListener('change', onTimeChanged);
 $('#tz').addEventListener('change', onTimeChanged);
-$('#tzHint').textContent = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return ''; } })();
-function onTimeChanged() { S.tlTime = null; updateSun(); updateStability(); updateSummaries(); autoWeather(); persist?.(); }
-const tzOpt = () => ($('#timeMode').value === 'custom' && $('#tz').value === 'utc' ? { timeZone: 'UTC' } : {});
-function fmtWhen(d, opts = { dateStyle: 'medium', timeStyle: 'short' }) { const z = tzOpt(); return d.toLocaleString([], { ...opts, ...z }) + (z.timeZone ? ' UTC' : ''); }
-function fmtClock(d) { return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+/** Zone used to read the date/time box and to display times: the site's zone (looked up when the
+ *  site is set), the device's, or UTC. Falls back to the device zone until the site zone is known. */
+function displayTZ() {
+  const v = $('#tz').value;
+  if (v === 'utc') return 'UTC';
+  if (v === 'site' && S.site?.tz) return S.site.tz;
+  return deviceTimeZone();
+}
+function updateTzHint() {
+  const v = $('#tz').value, z = displayTZ(), t = incidentTime();
+  $('#tzHint').textContent = v === 'site' && !S.site?.tz ? (S.site ? 'Looking up the site time zone… (using device zone)' : 'Set the site first')
+    : `${z === 'UTC' ? 'UTC' : z.replace(/_/g, ' ')} (${tzAbbrev(z, t)})`;
+  const o = $('#tz').options[0]; o.textContent = S.site?.tz ? `Site — ${S.site.tz.replace(/_/g, ' ')}` : 'Site time zone';
+}
+function onTimeChanged() { S.tlTime = null; updateTzHint(); updateSun(); updateStability(); updateSummaries(); autoWeather(); persist?.(); }
+function fmtWhen(d, opts = { dateStyle: 'medium', timeStyle: 'short' }) { const z = displayTZ(); return `${d.toLocaleString([], { ...opts, timeZone: z })} ${tzAbbrev(z, d)}`; }
+function fmtClock(d) { return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: displayTZ() }); }
 /** Time the sun position and stability are computed for: a scrubbed forecast hour, else the incident time. */
 function modelTime() { return S.tlTime || incidentTime(); }
 function updateSun() {
@@ -164,21 +178,20 @@ function updateSun() {
   if (!S.site) { el.innerHTML = ''; return; }
   const t = modelTime();
   const { alt, az } = solarPosition(t, S.site.lat, S.site.lon);
-  const st = sunTimes(t, S.site.lat, S.site.lon);
+  const st = sunTimes(t, S.site.lat, S.site.lon, startOfDayIn(t, displayTZ()));
   const day = alt > 0;
   const icon = day
     ? '<svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#ffd60a"/><g stroke="#ffd60a" stroke-width="2" stroke-linecap="round"><path d="M12 1v3M12 20v3M1 12h3M20 12h3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></g></svg>'
     : '<svg width="22" height="22" viewBox="0 0 24 24"><path d="M15 3a9 9 0 1 0 6 15.5A8 8 0 0 1 15 3z" fill="#9fb4ff"/></svg>';
   const pos = day ? `<b>Day</b> — sun ${alt.toFixed(0)}° above the horizon, bearing ${az.toFixed(0)}° (${compass(az)})`
     : alt > -6 ? `<b>Twilight</b> — sun ${(-alt).toFixed(1)}° below the horizon (treated as night)` : `<b>Night</b> — sun ${(-alt).toFixed(0)}° below the horizon`;
-  const rs = st.rise || st.set ? ` · sunrise ${st.rise ? fmtClock(st.rise) : '—'}, sunset ${st.set ? fmtClock(st.set) : '—'}${tzOpt().timeZone ? ' (device time)' : ''}` : (alt > 0 ? ' · sun up all day' : ' · sun down all day');
+  const rs = st.rise || st.set ? ` · sunrise ${st.rise ? fmtClock(st.rise) : '—'}, sunset ${st.set ? fmtClock(st.set) : '—'}` : (alt > 0 ? ' · sun up all day' : ' · sun down all day');
   el.innerHTML = `${icon}<div>${pos}${rs}<br><span>for ${esc(fmtWhen(t))}${S.tlTime ? ' (forecast hour)' : ''}</span></div>`;
 }
 setInterval(() => { if ($('#timeMode').value !== 'custom' && !S.tlTime) { updateSun(); } }, 60000);
-function toLocalInput(d) { const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; }
 function incidentTime() {
   if ($('#timeMode').value !== 'custom' || !$('#when').value) return new Date();
-  return $('#tz').value === 'utc' ? new Date($('#when').value + ':00Z') : new Date($('#when').value);
+  return zonedToDate($('#when').value, displayTZ());
 }
 
 function setMode(m) {
@@ -190,8 +203,17 @@ function setMode(m) {
   if (m === 'probe') toast(S.result?.kind === 'plume' ? 'Threat at point: click a location (a school, a berth, a building) to see the outdoor and indoor concentration over time there, the arrival time and the dose.' : 'Threat at point needs a toxic or flammable dispersion result — run the model first.', false, 6500);
 }
 
-async function setSite(lat, lon, label, { autoWx = true } = {}) {
-  S.site = { lat, lon, label: label || '', elev: null };
+async function setSite(lat, lon, label, { autoWx = true, tz = null } = {}) {
+  const prevTz = S.site && Math.abs(S.site.lat - lat) < 0.5 && Math.abs(S.site.lon - lon) < 0.5 ? S.site.tz : null;
+  S.site = { lat, lon, label: label || '', elev: null, tz: tz || prevTz || null };
+  if (!S.site.tz) siteTimeZone(lat, lon).then(z => {
+    if (!S.site || S.site.lat !== lat || S.site.lon !== lon) return;
+    S.site.tz = z;
+    if (!z) { updateTzHint(); $('#tzHint').textContent = 'Site time zone unavailable — using device zone'; return; }
+    persist();
+    if ($('#timeMode').value === 'custom' && $('#tz').value === 'site' && z !== deviceTimeZone()) onTimeChanged(); else { updateTzHint(); updateSun(); }
+  });
+  updateTzHint();
   $('#lat').value = lat.toFixed(5); $('#lon').value = lon.toFixed(5);
   if (!srcMarker) {
     const el = document.createElement('div'); el.className = 'src-marker';
@@ -685,7 +707,7 @@ function metInputs() {
 function modelOptions(hazard) {
   return {
     denseMode: $('#optDense').value, receptorHeight: getQ('q_zr') ?? 0, maxDistance: getQ('q_maxD') ?? 25000,
-    thetaDeg: $('#optTheta').value ? +$('#optTheta').value : undefined, yieldFrac: (+$('#optYield').value || 3) / 100,
+    thetaDeg: $('#optTheta').value ? +$('#optTheta').value : undefined, sigmaThetaWx: S.wxRecords && S.wxProvider === 'open-meteo' ? (directionSpread(S.wxRecords, S.wxIdx)?.sigma ?? 0) : 0, yieldFrac: (+$('#optYield').value || 3) / 100,
     useTerrain: $('#optTerrain').checked, steer: $('#optSteer').checked, useRoughness: true,
     tntFactor: +$('#x_tnt').value || 1,
   };
@@ -784,14 +806,53 @@ function fmtLevel(v, unit, c) {
   return `${v} ${unit}`;
 }
 
+/** Map legend: threat zones plus a line for every active map layer (particles, volume, ERG overlay,
+ *  point of interest). Re-rendered whenever a layer is toggled. */
 function renderLegend(levels, hazard) {
-  const el = $('#legend'); el.classList.remove('hidden');
-  const isDisp = ['toxic', 'flammable', 'vce'].includes(hazard);
-  const sorted = [...levels].sort((a, b) => b.value - a.value);
-  el.innerHTML = `<div class="lg-title">${isDisp ? 'Peak concentration' : 'Threat zones'}</div>
-    ${sorted.map(l => `<div class="lg-row"><span class="lg-sw" style="background:${l.color};box-shadow:0 0 8px ${l.color}"></span>${esc(l.name)} <span class="mono" style="margin-left:auto;color:#8b9bb0">≥ ${l.unit === 'ppm' ? fmtPpm(l.value) : l.value} ${l.unit}</span></div>`).join('')}
-    ${isDisp ? `<div class="lg-ramp" style="background:linear-gradient(90deg, transparent, ${sorted.slice().reverse().map(l => l.color).join(', ')}, #fff0f5)"></div><div class="lg-row" style="color:#8b9bb0;font-size:10.5px">dashed: wind-direction uncertainty (± ${Math.round(S.result.theta || 0)}°)</div>` : ''}`;
+  if (levels) { S.legend = { levels, hazard }; }
+  const el = $('#legend');
+  const r = S.result, L = S.legend;
+  const ergOn = $('#btnERG').classList.contains('on') && S.ergOverlay;
+  if (!r && !ergOn) { el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  const us = S.units === 'imperial';
+  const muted = 'color:#8b9bb0';
+  let h = '';
+  if (r && L) {
+    const isDisp = ['toxic', 'flammable', 'vce'].includes(L.hazard);
+    const sorted = [...L.levels].sort((a, b) => b.value - a.value);
+    h += `<div class="lg-title">${isDisp ? 'Peak concentration' : 'Threat zones'}</div>
+    ${sorted.map(l => `<div class="lg-row"><span class="lg-sw" style="background:${l.color};box-shadow:0 0 8px ${l.color}"></span>${esc(l.name)} <span class="mono" style="margin-left:auto;${muted}">≥ ${l.unit === 'ppm' ? fmtPpm(l.value) : l.value} ${l.unit}</span></div>`).join('')}`;
+    if (isDisp) {
+      h += `<div class="lg-ramp" style="background:linear-gradient(90deg, transparent, ${sorted.slice().reverse().map(l => l.color).join(', ')}, #fff0f5)"></div>
+      <div class="lg-row"><span class="lg-ic"><svg width="18" height="10"><line x1="0" y1="5" x2="18" y2="5" stroke="#cfd8e3" stroke-width="1.4" stroke-dasharray="3 3"/></svg></span>Wind-direction uncertainty ± ${Math.round(r.theta || 0)}°</div>
+      ${r.thetaBasis ? `<div class="lg-note">${esc(r.thetaBasis)}</div>` : ''}
+      <div class="lg-row"><span class="lg-ic"><svg width="18" height="10"><line x1="0" y1="5" x2="18" y2="5" stroke="#cfd8e3" stroke-width="1.4" stroke-dasharray="1 4" stroke-linecap="round"/></svg></span>Plume centreline</div>`;
+    }
+    h += `<div class="lg-row"><span class="lg-ic"><svg width="18" height="12"><path d="M1 11 A10 10 0 0 1 17 11" fill="none" stroke="#8b9bb0" stroke-width="1"/></svg></span>Range rings — distance from the source</div>`;
+    if (particles.on && r.kind === 'plume') {
+      const tc = particles.timeScale > 1 ? `≈ ${Math.round(particles.timeScale).toLocaleString()}× real time` : 'real time';
+      h += `<div class="lg-sec">Particles</div><div class="lg-note">Animated release: dots ride the wind along the modelled plume (${tc}), spread by the modelled crosswind width and coloured by the concentration band they are in. Illustrative only — the coloured zones are the result.</div>`;
+    }
+    if (mv.volume) {
+      h += `<div class="lg-sec">Volume</div><div class="lg-note">Zones raised as stacked tiers, higher tier = higher concentration level. Heights are symbolic for reading the layers in 3-D — not the cloud's actual depth.</div>`;
+    }
+    if (S.probe) h += `<div class="lg-row"><span class="lg-ic"><svg width="18" height="12"><circle cx="9" cy="6" r="4" fill="none" stroke="#4cc9f0" stroke-width="2"/></svg></span>Threat-at-point location</div>`;
+  }
+  if (ergOn) {
+    const ov = S.ergOverlay, fromErg = ov.iso && ov.iso.m.v === ov.isoM && ov.pad.km.v === ov.padKm;
+    const isoT = fromErg ? (us ? `${ov.iso.ft.raw} ft` : `${ov.iso.m.raw} m`) : (us ? `${Math.round(ov.isoM * 3.28084)} ft` : `${ov.isoM} m`);
+    const padT = fromErg ? (us ? `${ov.pad.mi.raw} mi` : `${ov.pad.km.raw} km`) : (us ? `${(ov.padKm / 1.609344).toFixed(1)} mi` : `${ov.padKm} km`);
+    h += `<div class="lg-sec">ERG overlay</div>
+      <div class="lg-row"><span class="lg-sw" style="background:rgba(255,59,92,.25);border:1.5px solid #ff3b5c"></span>Initial isolation — ${esc(isoT)} all directions</div>
+      ${ov.padKm > 0 ? `<div class="lg-row"><span class="lg-sw" style="background:rgba(177,140,255,.25);border:1.5px solid #b18cff"></span>Protective action — ${esc(padT)} downwind</div>` : ''}
+      <div class="lg-note">${esc(fromErg ? ov.source : 'Manual distances')}</div>`;
+  }
+  el.innerHTML = `<button class="lg-toggle" title="Show or hide the layer notes">${S.legendCompact ? 'Details ▸' : 'Less ▾'}</button>` + h;
+  el.classList.toggle('compact', !!S.legendCompact);
+  el.querySelector('.lg-toggle').onclick = () => { S.legendCompact = !S.legendCompact; renderLegend(); };
 }
+function refreshLegend() { renderLegend(); }
 
 // ───────────────────────── probe / threat at point ─────────────────────────
 $('#btnProbe').addEventListener('click', () => setMode(S.mode === 'probe' ? null : 'probe'));
@@ -801,6 +862,7 @@ function doProbe(lngLat) {
   const [e, n] = S.frame.toENU(lngLat.lng, lngLat.lat);
   const ach = +$('#optACH').value || 0.5;
   S.probe = { lngLat, e, n, ach, data: r.pointAnalysis(e, n, ach) };
+  refreshLegend();
   if (!probeMarker) { const el = document.createElement('div'); el.className = 'probe-marker'; probeMarker = new maplibregl.Marker({ element: el }); }
   probeMarker.setLngLat(lngLat).addTo(map);
   renderProbe();
@@ -849,9 +911,9 @@ map.on('mousemove', (e) => {
 map.on('mouseout', () => $('#cursorReadout').classList.add('hidden'));
 
 // map toggles
-$('#btnParticles').addEventListener('click', (e) => { particles.on = !particles.on; e.currentTarget.classList.toggle('on', particles.on); });
+$('#btnParticles').addEventListener('click', (e) => { particles.on = !particles.on; e.currentTarget.classList.toggle('on', particles.on); refreshLegend(); });
 $('#btnVolume').addEventListener('click', (e) => {
-  const on = !mv.volume; mv.setVolume(on); e.currentTarget.classList.toggle('on', on);
+  const on = !mv.volume; mv.setVolume(on); e.currentTarget.classList.toggle('on', on); refreshLegend();
   if (on && map.getPitch() < 30) map.easeTo({ pitch: 55, duration: 900 });
 });
 
@@ -947,13 +1009,14 @@ $('#ergApply').addEventListener('click', () => {
   S.ergOverlay = ERG.dist ? { ...ERG.dist, isoM: iso, padKm: pad / 1000 } : { isoM: iso, padKm: pad / 1000, source: 'manual entry' };
   $('#btnERG').classList.add('on');
   $('#ergModal').classList.add('hidden');
+  refreshLegend();
   const us = S.units === 'imperial';
   const ov = S.ergOverlay, fromErg = ov.iso && ov.iso.m.v === iso && ov.pad.km.v === pad / 1000;
   const isoT = fromErg ? (us ? `${ov.iso.ft.raw} ft` : `${ov.iso.m.raw} m`) : (us ? `${Math.round(iso * 3.28084)} ft` : `${iso} m`);
   const padT = fromErg ? (us ? `${ov.pad.mi.raw} mi` : `${ov.pad.km.raw} km`) : (us ? `${(pad / 1609.344).toFixed(1)} mi` : `${pad / 1000} km`);
   toast(`ERG overlay: isolate ${isoT} (red), protect ${padT} downwind (${$('#ergPeriod').value}, violet).`, false, 6000);
 });
-$('#ergClear').addEventListener('click', () => { mv.setERG({ type: 'FeatureCollection', features: [] }); $('#btnERG').classList.remove('on'); $('#ergModal').classList.add('hidden'); });
+$('#ergClear').addEventListener('click', () => { mv.setERG({ type: 'FeatureCollection', features: [] }); $('#btnERG').classList.remove('on'); $('#ergModal').classList.add('hidden'); refreshLegend(); });
 
 // ───────────────────────── forecast timeline ─────────────────────────
 function setupTimeline() {
@@ -966,7 +1029,7 @@ function setupTimeline() {
 function tlLabel() {
   const r = S.wxRecords[S.wxIdx];
   const future = r.time > Date.now();
-  $('#tlLabel').textContent = `${r.time.toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric' })} ${future ? '· forecast' : ''} · ${fmtSpeed(r.u10, S.units)} ${compass(r.dirFrom)} · ${r.cls}`;
+  $('#tlLabel').textContent = `${r.time.toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric', timeZone: displayTZ() })} ${tzAbbrev(displayTZ(), r.time)} ${future ? '· forecast' : ''} · ${fmtSpeed(r.u10, S.units)} ${compass(r.dirFrom)} · ${r.cls}`;
 }
 let tlBusy = false;
 async function tlApply(i) {
@@ -1026,7 +1089,7 @@ function restore(s) {
   if (s.levels?.length) setLevels(s.levels);
   const hz = s.f?.['#hazard']; if (hz && [...$('#hazard').options].some(o => o.value === hz)) { $('#hazard').value = hz; }
   if (s.levels?.length) setLevels(s.levels);
-  if (s.site) setSite(s.site.lat, s.site.lon, s.site.label, { autoWx: false });
+  if (s.site) setSite(s.site.lat, s.site.lon, s.site.label, { autoWx: false, tz: s.site.tz });
   updateStability(); updateHud(); updateSummaries();
 }
 const LS = 'plumescope:scenarios', LAST = 'plumescope:last';
@@ -1066,7 +1129,7 @@ function loadExample(x) {
   if (x.preset) applyPreset(x.preset);
   for (const [k, v] of Object.entries(x.f || {})) { $(k).value = v; $(k).dispatchEvent(new Event('change')); }
   for (const [k, v] of Object.entries(x.set || {})) setQ(k, v);
-  if (x.when === 'night') { $('#timeMode').value = 'custom'; $('#tz').value = 'local'; const d = new Date(); d.setHours(2, 0, 0, 0); $('#when').value = toLocalInput(d); $('#whenWrap').classList.remove('hidden'); $('#tzWrap').classList.remove('hidden'); onTimeChanged(); }
+  if (x.when === 'night') { $('#timeMode').value = 'custom'; const d = new Date(); $('#when').value = dateToZoned(d, displayTZ()).slice(0, 10) + 'T02:00'; $('#whenWrap').classList.remove('hidden'); $('#tzWrap').classList.remove('hidden'); onTimeChanged(); }
   selectChem(CHEMICALS.find(c => c.id === x.chem));
   if ([...$('#hazard').options].some(o => o.value === x.hazard)) { $('#hazard').value = x.hazard; refreshPresets(); }
   updateStability(); updateHud(); updateSummaries();

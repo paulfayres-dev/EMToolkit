@@ -147,7 +147,13 @@ export function runScenario({ chem, met, source, hazard, levels, env = {}, optio
   if (profile.useDense && env.terrain && options.useTerrain !== false) notes.push('Dense cloud: blocked by rising ground and steered downslope (heuristic, see Methods).');
 
   // Wind-direction uncertainty envelope (± θ about the mean direction)
-  const theta = options.thetaDeg ?? Math.min(45, Math.max(5, 2 * sigmaTheta(met.cls) * (met.u10 < 2 ? 1.5 : 1)));
+  // Wind-direction uncertainty half-angle: 2σθ, where σθ combines the stability-class turbulence value
+  // with the hour-to-hour direction variability of the weather series (when available), in quadrature.
+  const sStab = sigmaTheta(met.cls), sWx = options.sigmaThetaWx ?? 0;
+  const thetaAuto = Math.min(45, Math.max(5, 2 * Math.hypot(sStab, sWx) * (met.u10 < 2 ? 1.5 : 1)));
+  const theta = options.thetaDeg ?? thetaAuto;
+  const thetaBasis = options.thetaDeg != null ? 'user-set'
+    : `2 × σθ; σθ = ${sStab}° (class ${met.cls})${sWx ? ` ⊕ ${sWx.toFixed(1)}° hour-to-hour direction variability from the weather series` : ''}${met.u10 < 2 ? ', ×1.5 for light wind' : ''}`;
 
   // Flammable mass & VCE
   if (hazard === 'flammable' || hazard === 'vce') {
@@ -186,7 +192,7 @@ export function runScenario({ chem, met, source, hazard, levels, env = {}, optio
     }
   }
 
-  Object.assign(result, { kind: 'plume', profile, traj, grid, zones, theta, sEnd });
+  Object.assign(result, { kind: 'plume', profile, traj, grid, zones, theta, thetaBasis, sEnd });
   result.pointAnalysis = (e, n, ach = 0.5) => pointAnalysis(result, e, n, ach, env, options);
   return finish(result, t0);
 }

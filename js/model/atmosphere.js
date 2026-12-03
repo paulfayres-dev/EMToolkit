@@ -46,8 +46,9 @@ export function solarPosition(date, lat, lon) {
 
 /** Sunrise and sunset (Date or null) on the calendar day containing `date` in the viewer's time zone,
  *  using the standard −0.833° apparent-horizon altitude. Searched at 1-minute resolution. */
-export function sunTimes(date, lat, lon) {
-  const d0 = new Date(date); d0.setHours(0, 0, 0, 0);
+export function sunTimes(date, lat, lon, dayStart = null) {
+  const d0 = dayStart ? new Date(dayStart) : new Date(date);
+  if (!dayStart) d0.setHours(0, 0, 0, 0);
   let rise = null, set = null, prev = solarAltitude(d0, lat, lon) + 0.833;
   for (let m = 1; m <= 1440; m++) {
     const t = new Date(d0.getTime() + m * 60000);

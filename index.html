@@ -58,7 +58,7 @@
           <label id="whenWrap" class="hidden">Date &amp; time<input id="when" type="datetime-local"></label>
         </div>
         <div class="row two hidden" id="tzWrap">
-          <label>Time zone<select id="tz"><option value="local">Device time zone</option><option value="utc">UTC</option></select></label>
+          <label>Time zone<select id="tz"><option value="site">Site time zone</option><option value="local">Device time zone</option><option value="utc">UTC</option></select></label>
           <div class="hint" style="align-self:end" id="tzHint"></div>
         </div>
         <div class="suninfo" id="sunInfo"></div>
@@ -231,6 +231,7 @@
     </div>
     <div class="hud legend hidden" id="legend"></div>
     <div class="hud probe hidden" id="cursorReadout"></div>
+    <div class="topstack">
     <div class="maptools">
       <button id="btnProbe" class="toggle" title="Click any location (a school, a ship, a building) to see the concentration over time there — outdoors and indoors — plus arrival time and dose">⌖ Threat at point</button>
       <button id="btnParticles" class="toggle on" title="Animated release particles">✦ Particles</button>
@@ -241,6 +242,7 @@
       <button id="btnPlay" class="icon">▶</button>
       <input type="range" id="tlRange" min="0" max="0" value="0">
       <div id="tlLabel" class="mono"></div>
+    </div>
     </div>
   </div>
 
