@@ -2,10 +2,10 @@
 import { CHEMICALS, findChemical, customChemical } from './chem/db.js';
 import { pubchemLookup } from './chem/pubchem.js';
 import { runScenario, HAZARDS } from './model/engine.js';
-import { pasquillStability, solarAltitude, defaultMixingHeight, STABILITY_LABEL, ppmToMgm3 } from './model/atmosphere.js';
+import { pasquillStability, solarAltitude, solarPosition, sunTimes, defaultMixingHeight, STABILITY_LABEL, ppmToMgm3 } from './model/atmosphere.js';
 import { tankGeometry } from './model/source.js';
 import { CONTAINERS, BREACHES, containerById, waterCapacity } from './containers.js';
-import { table1, table3, searchTable1, ergDistances, windBand, t3ContainerFor, T3_WIND, ERG_TABLES_META } from './erg.js';
+import { table1, table3, table2Text, searchTable1, ergDistances, ergReportSection, windBand, t3ContainerFor, T3_WIND, ERG_TABLES_META } from './erg.js';
 import { vaporPressure, gasDensity } from './model/thermo.js';
 import { fetchWeather, fetchNWS, geocode, reverseGeocode } from './weather.js';
 import { buildTerrain } from './terrain.js';
@@ -146,12 +146,40 @@ $('#btnPickSource').addEventListener('click', () => setMode(S.mode === 'pick' ? 
 $('#timeMode').addEventListener('change', () => {
   const custom = $('#timeMode').value === 'custom';
   $('#whenWrap').classList.toggle('hidden', !custom);
+  $('#tzWrap').classList.toggle('hidden', !custom);
   if (custom && !$('#when').value) { const d = new Date(); d.setMinutes(0, 0, 0); $('#when').value = toLocalInput(d); }
-  updateStability(); updateSummaries(); autoWeather();
+  onTimeChanged();
 });
-$('#when').addEventListener('change', () => { updateStability(); updateSummaries(); autoWeather(); });
+$('#when').addEventListener('change', onTimeChanged);
+$('#tz').addEventListener('change', onTimeChanged);
+$('#tzHint').textContent = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return ''; } })();
+function onTimeChanged() { S.tlTime = null; updateSun(); updateStability(); updateSummaries(); autoWeather(); persist?.(); }
+const tzOpt = () => ($('#timeMode').value === 'custom' && $('#tz').value === 'utc' ? { timeZone: 'UTC' } : {});
+function fmtWhen(d, opts = { dateStyle: 'medium', timeStyle: 'short' }) { const z = tzOpt(); return d.toLocaleString([], { ...opts, ...z }) + (z.timeZone ? ' UTC' : ''); }
+function fmtClock(d) { return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+/** Time the sun position and stability are computed for: a scrubbed forecast hour, else the incident time. */
+function modelTime() { return S.tlTime || incidentTime(); }
+function updateSun() {
+  const el = $('#sunInfo');
+  if (!S.site) { el.innerHTML = ''; return; }
+  const t = modelTime();
+  const { alt, az } = solarPosition(t, S.site.lat, S.site.lon);
+  const st = sunTimes(t, S.site.lat, S.site.lon);
+  const day = alt > 0;
+  const icon = day
+    ? '<svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#ffd60a"/><g stroke="#ffd60a" stroke-width="2" stroke-linecap="round"><path d="M12 1v3M12 20v3M1 12h3M20 12h3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></g></svg>'
+    : '<svg width="22" height="22" viewBox="0 0 24 24"><path d="M15 3a9 9 0 1 0 6 15.5A8 8 0 0 1 15 3z" fill="#9fb4ff"/></svg>';
+  const pos = day ? `<b>Day</b> — sun ${alt.toFixed(0)}° above the horizon, bearing ${az.toFixed(0)}° (${compass(az)})`
+    : alt > -6 ? `<b>Twilight</b> — sun ${(-alt).toFixed(1)}° below the horizon (treated as night)` : `<b>Night</b> — sun ${(-alt).toFixed(0)}° below the horizon`;
+  const rs = st.rise || st.set ? ` · sunrise ${st.rise ? fmtClock(st.rise) : '—'}, sunset ${st.set ? fmtClock(st.set) : '—'}${tzOpt().timeZone ? ' (device time)' : ''}` : (alt > 0 ? ' · sun up all day' : ' · sun down all day');
+  el.innerHTML = `${icon}<div>${pos}${rs}<br><span>for ${esc(fmtWhen(t))}${S.tlTime ? ' (forecast hour)' : ''}</span></div>`;
+}
+setInterval(() => { if ($('#timeMode').value !== 'custom' && !S.tlTime) { updateSun(); } }, 60000);
 function toLocalInput(d) { const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; }
-function incidentTime() { return $('#timeMode').value === 'custom' && $('#when').value ? new Date($('#when').value) : new Date(); }
+function incidentTime() {
+  if ($('#timeMode').value !== 'custom' || !$('#when').value) return new Date();
+  return $('#tz').value === 'utc' ? new Date($('#when').value + ':00Z') : new Date($('#when').value);
+}
 
 function setMode(m) {
   S.mode = m;
@@ -177,6 +205,7 @@ async function setSite(lat, lon, label, { autoWx = true } = {}) {
   updateSummaries();
   persist();
   if (autoWx) autoWeather(0);
+  updateSun();
   if (!label) reverseGeocode(lat, lon).then(t => { if (S.site && S.site.lat === lat) { S.site.label = t; $('#siteLabel').textContent = t; updateSummaries(); } });
   else $('#siteLabel').textContent = label;
   try {
@@ -218,7 +247,7 @@ async function loadWeather(provider, { auto = false } = {}) {
     try {
       const r = await fetchNWS(S.site.lat, S.site.lon, custom ? incidentTime() : null);
       if (seq !== wxSeq) return;
-      S.wxProvider = 'nws'; S.wxRecords = null;
+      S.wxProvider = 'nws'; S.wxRecords = null; S.tlTime = null;
       applyWx(r);
       $('#wxSpark').classList.add('hidden'); $('#timeline').classList.add('hidden');
       markWxButtons();
@@ -237,7 +266,8 @@ async function loadWeather(provider, { auto = false } = {}) {
     if (seq !== wxSeq) return;
     S.wxProvider = 'open-meteo';
     S.wxRecords = w.records; S.wxSource = w.source;
-    S.wxIdx = w.records.indexOf(w.nearest);
+    S.wxIdx = S.wxNearestIdx = w.records.indexOf(w.nearest);
+    S.tlTime = null;
     applyWx(w.nearest);
     $('#wxSpark').classList.remove('hidden');
     drawSpark();
@@ -261,7 +291,8 @@ $('#wxSpark').addEventListener('click', (e) => {
   const r = e.currentTarget.getBoundingClientRect();
   const i = Math.round((e.clientX - r.left - 6) / (r.width - 12) * (S.wxRecords.length - 1));
   S.wxIdx = Math.max(0, Math.min(S.wxRecords.length - 1, i));
-  applyWx(S.wxRecords[S.wxIdx]); drawSpark(); $('#tlRange').value = S.wxIdx;
+  S.tlTime = S.wxIdx === S.wxNearestIdx ? null : S.wxRecords[S.wxIdx].time;
+  applyWx(S.wxRecords[S.wxIdx]); updateSun(); drawSpark(); $('#tlRange').value = S.wxIdx;
 });
 function drawSpark() { drawWindSpark($('#wxSpark'), S.wxRecords, S.wxIdx, (v) => fmtSpeed(v, S.units)); }
 
@@ -274,16 +305,16 @@ function applyWx(r) {
   setQ('q_mix', r.mixHeight);
   S.mixManual = false;
   S.wxRecord = r;
-  const t = r.time.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+  const t = fmtWhen(r.time);
   $('#wxSource').innerHTML = `<b>${esc(r.source)}</b> · ${t}${r.gust ? ` · gusts ${fmtSpeed(r.gust, S.units)}` : ''}${r.blh ? ` · boundary layer ${Math.round(r.blh)} m` : ''}${r.station ? ` · ${(Math.hypot(r.station.coords[0] - S.site.lon, (r.station.coords[1] - S.site.lat)) * 111).toFixed(0)} km away` : ''}`;
-  updateStability(r.time);
+  updateStability();
   updateHud(); updateSummaries(); markDone(2);
 }
 
 function currentClass(timeOverride) {
   const manual = $('#stability').value;
   const u = getQ('q_u10') ?? 3;
-  const when = timeOverride || S.wxRecord?.time || incidentTime();
+  const when = timeOverride || modelTime();
   const alt = S.site ? solarAltitude(when, S.site.lat, S.site.lon) : 30;
   const auto = pasquillStability(u, alt, +$('#cloud').value || 0);
   return { cls: manual === 'auto' ? auto.cls : manual, basis: manual === 'auto' ? auto.basis : 'Manual override', alt, isDay: alt > 0 };
@@ -616,7 +647,7 @@ async function run() {
     }
     await new Promise(r => setTimeout(r, 10));
     const res = runScenario({ chem: S.chem, met, source: src, hazard, levels, env, options: { ...opts, blastLevels: S.levels } });
-    res.input = { site: { ...S.site }, src, hazard, levelsUser: S.levels.map(l => ({ ...l })), time: S.wxRecord?.time || incidentTime(), wxSource: S.wxRecord?.source || 'manual entry', envInfo: envInfo(env), units: S.units };
+    res.input = { site: { ...S.site }, src, hazard, levelsUser: S.levels.map(l => ({ ...l })), time: modelTime(), wxSource: S.wxRecord?.source || 'manual entry', envInfo: envInfo(env), units: S.units };
     S.result = res;
     S.probe = null; probeMarker?.remove(); probeMarker = null;
     const ramp = isDisp ? levels : S.levels;
@@ -832,7 +863,8 @@ function t1Summary(c) {
   const us = S.units === 'imperial';
   const iso = (d) => us ? `${d[1]} ft` : `${d[0]} m`, pd = (a, b) => us ? `${b} mi` : `${a} km`;
   const sm = r[3], lg = r[4];
-  return `<div class="hint" style="color:#ff8fa3">ERG Table 1 (UN${esc(r[0])}): small spill — isolate ${iso(sm)}, protect ${pd(sm[2], sm[3])} day / ${pd(sm[4], sm[5])} night; large spill — ${lg === 'T3' ? 'see Table 3 (by container and wind)' : `isolate ${iso(lg)}, protect ${pd(lg[2], lg[3])} day / ${pd(lg[4], lg[5])} night`}. Use <b>ERG overlay</b> to draw them.</div>`;
+  const t2 = table2Text(c.un);
+  return `${t2 ? `<div class="hint" style="color:#ffb36b">ERG Table 2: reacts with water to release ${esc(t2)}.</div>` : ''}<div class="hint" style="color:#ff8fa3">ERG Table 1 (UN${esc(r[0])}): small spill — isolate ${iso(sm)}, protect ${pd(sm[2], sm[3])} day / ${pd(sm[4], sm[5])} night; large spill — ${lg === 'T3' ? 'see Table 3 (by container and wind)' : `isolate ${iso(lg)}, protect ${pd(lg[2], lg[3])} day / ${pd(lg[4], lg[5])} night`}. Use <b>ERG overlay</b> to draw them.</div>`;
 }
 const ERG = { row: null };
 {
@@ -891,7 +923,9 @@ function ergLookup(resetName) {
   ERG.dist = d;
   $('#ergIso').value = d.iso.m.v; $('#ergPad').value = d.pad.km.v;
   const us = S.units === 'imperial';
-  const water = /when spilled in water/i.test(ERG.row[2]) ? '<div class="hint" style="margin-top:6px">This entry applies when the material is spilled into water (it releases a toxic gas — see Table 2).</div>' : '';
+  const t2 = table2Text(ERG.row[0]);
+  const water = /when spilled in water/i.test(ERG.row[2]) ? `<div class="hint" style="margin-top:6px;color:#ffb36b">This entry applies when the material is spilled into water. Table 2: it produces ${esc(t2 || 'a toxic gas')}.</div>`
+    : t2 ? `<div class="hint" style="margin-top:6px;color:#ffb36b">If spilled into water, use the “when spilled in water” entry — Table 2: produces ${esc(t2)}.</div>` : '';
   box.className = 'ergbox';
   box.innerHTML = `<b>UN${esc(ERG.row[0])} ${esc(ERG.row[2])}</b> · Guide ${esc(ERG.row[1])}
     <div class="ergd"><div class="iso"><div class="k">First isolate — all directions</div><div class="v">${us ? fmtD(d.iso.ft, 'ft') : fmtD(d.iso.m, 'm')}</div><div class="hint">${us ? fmtD(d.iso.m, 'm') : fmtD(d.iso.ft, 'ft')}</div></div>
@@ -914,7 +948,10 @@ $('#ergApply').addEventListener('click', () => {
   $('#btnERG').classList.add('on');
   $('#ergModal').classList.add('hidden');
   const us = S.units === 'imperial';
-  toast(`ERG overlay: isolate ${us ? `${Math.round(iso * 3.28084)} ft` : `${iso} m`} (red), protect ${us ? `${(pad / 1609.344).toFixed(1)} mi` : `${pad / 1000} km`} downwind (${$('#ergPeriod').value}, violet).`, false, 6000);
+  const ov = S.ergOverlay, fromErg = ov.iso && ov.iso.m.v === iso && ov.pad.km.v === pad / 1000;
+  const isoT = fromErg ? (us ? `${ov.iso.ft.raw} ft` : `${ov.iso.m.raw} m`) : (us ? `${Math.round(iso * 3.28084)} ft` : `${iso} m`);
+  const padT = fromErg ? (us ? `${ov.pad.mi.raw} mi` : `${ov.pad.km.raw} km`) : (us ? `${(pad / 1609.344).toFixed(1)} mi` : `${pad / 1000} km`);
+  toast(`ERG overlay: isolate ${isoT} (red), protect ${padT} downwind (${$('#ergPeriod').value}, violet).`, false, 6000);
 });
 $('#ergClear').addEventListener('click', () => { mv.setERG({ type: 'FeatureCollection', features: [] }); $('#btnERG').classList.remove('on'); $('#ergModal').classList.add('hidden'); });
 
@@ -933,7 +970,7 @@ function tlLabel() {
 }
 let tlBusy = false;
 async function tlApply(i) {
-  S.wxIdx = i; applyWx(S.wxRecords[i]); drawSpark(); tlLabel();
+  S.wxIdx = i; S.tlTime = i === S.wxNearestIdx ? null : S.wxRecords[i].time; applyWx(S.wxRecords[i]); updateSun(); drawSpark(); tlLabel();
   if (S.result && !tlBusy) { tlBusy = true; try { await run(); } finally { tlBusy = false; } }
 }
 $('#tlRange').addEventListener('input', (e) => tlApply(+e.target.value));
@@ -958,14 +995,19 @@ $$('[data-export]').forEach(b => b.addEventListener('click', async () => {
   if (k === 'png') return exportPNG(map, `${slug()}.png`);
   if (k === 'geojson') return exportGeoJSON(S.result, S.frame, `${slug()}.geojson`);
   if (k === 'kml') return exportKML(S.result, S.frame, `${slug()}.kml`, $('#scenarioName').value);
-  if (k === 'report') return exportReport({ result: S.result, frame: S.frame, map, name: $('#scenarioName').value, units: S.units, probe: S.probe, levels: S.levels });
+  if (k === 'report') {
+    const t = S.result.input.time, sp = solarPosition(t, S.frame.lat0, S.frame.lon0);
+    const timeHTML = `${esc(fmtWhen(t))}<br>Sun ${sp.alt >= 0 ? `${sp.alt.toFixed(0)}° above` : `${(-sp.alt).toFixed(0)}° below`} the horizon, bearing ${sp.az.toFixed(0)}° — ${sp.alt > 0 ? 'day' : 'night'}`;
+    const ergHTML = ergReportSection({ un: S.result.chem.un, units: S.units, presetId: S.result.input.src.preset || '', overlay: $('#btnERG').classList.contains('on') ? S.ergOverlay : null });
+    return exportReport({ result: S.result, frame: S.frame, map, name: $('#scenarioName').value, units: S.units, probe: S.probe, levels: S.levels, timeHTML, ergHTML });
+  }
 }));
 function slug() { return ($('#scenarioName').value || 'scenario').replace(/[^\w-]+/g, '_').slice(0, 60); }
 
 // ───────────────────────── scenarios (save / load) ─────────────────────────
 function snapshot() {
   const q = {}; $$('.qty[data-kind]').forEach(el => q[el.id] = getQ(el.id));
-  const f = {}; ['#windDir', '#rh', '#cloud', '#stability', '#roughness', '#timeMode', '#when', '#d_mode', '#p_ground', '#t_preset', '#t_breach', '#t_loc', '#t_shape', '#t_contents', '#t_fill', '#t_ground', '#x_tnt', '#hazard', '#locPreset', '#optDense', '#optTheta', '#optYield', '#optACH'].forEach(id => f[id] = $(id).value);
+  const f = {}; ['#windDir', '#rh', '#cloud', '#stability', '#roughness', '#timeMode', '#when', '#tz', '#d_mode', '#p_ground', '#t_preset', '#t_breach', '#t_loc', '#t_shape', '#t_contents', '#t_fill', '#t_ground', '#x_tnt', '#hazard', '#locPreset', '#optDense', '#optTheta', '#optYield', '#optACH'].forEach(id => f[id] = $(id).value);
   const chk = { optTerrain: $('#optTerrain').checked, optSteer: $('#optSteer').checked };
   return { app: 'PlumeScope', v: 1, saved: new Date().toISOString(), name: $('#scenarioName').value, site: S.site, chem: S.chem, srcType: S.srcType, q, f, chk, levels: S.levels, units: S.units };
 }
@@ -977,6 +1019,7 @@ function restore(s) {
   for (const [id, v] of Object.entries(s.f || {})) if ($(id)) $(id).value = v;
   for (const [id, v] of Object.entries(s.chk || {})) if ($('#' + id)) $('#' + id).checked = v;
   $('#whenWrap').classList.toggle('hidden', $('#timeMode').value !== 'custom');
+  $('#tzWrap').classList.toggle('hidden', $('#timeMode').value !== 'custom');
   $('#d_mode').dispatchEvent(new Event('change'));
   if (s.srcType) $(`#srcTabs [data-src="${s.srcType}"]`)?.click();
   if (s.chem) { const lib = CHEMICALS.find(c => c.id === s.chem.id); selectChem(lib || s.chem); }
@@ -1023,7 +1066,7 @@ function loadExample(x) {
   if (x.preset) applyPreset(x.preset);
   for (const [k, v] of Object.entries(x.f || {})) { $(k).value = v; $(k).dispatchEvent(new Event('change')); }
   for (const [k, v] of Object.entries(x.set || {})) setQ(k, v);
-  if (x.when === 'night') { $('#timeMode').value = 'custom'; const d = new Date(); d.setHours(2, 0, 0, 0); $('#when').value = toLocalInput(d); $('#whenWrap').classList.remove('hidden'); }
+  if (x.when === 'night') { $('#timeMode').value = 'custom'; $('#tz').value = 'local'; const d = new Date(); d.setHours(2, 0, 0, 0); $('#when').value = toLocalInput(d); $('#whenWrap').classList.remove('hidden'); $('#tzWrap').classList.remove('hidden'); onTimeChanged(); }
   selectChem(CHEMICALS.find(c => c.id === x.chem));
   if ([...$('#hazard').options].some(o => o.value === x.hazard)) { $('#hazard').value = x.hazard; refreshPresets(); }
   updateStability(); updateHud(); updateSummaries();
@@ -1056,7 +1099,7 @@ function renderReference() {
   h += `<h3>ERG Table 1 — initial isolation &amp; protective action distances</h3>
     <input id="t1Filter" placeholder="UN number or material name…" style="width:100%;margin-bottom:6px;background:rgba(5,9,14,.6);border:1px solid var(--line);border-radius:8px;padding:7px 9px">
     <div id="t1Out"></div>
-    <p class="hint">${esc(ERG_TABLES_META.edition)}, Tables 1 &amp; 3, from Transport Canada's web ERG (retrieved ${esc(ERG_TABLES_META.retrieved)}). Distances: isolate (all directions) / protect downwind day / night.</p>`;
+    <p class="hint">${esc(ERG_TABLES_META.edition)}, Tables 1–3, from Transport Canada's web ERG (retrieved ${esc(ERG_TABLES_META.retrieved)}). Distances: isolate (all directions) / protect downwind day / night.</p>`;
   h += `<h3>ERG guide index</h3><input id="ergFilter" placeholder="Filter guides…" style="width:100%;margin-bottom:6px;background:rgba(5,9,14,.6);border:1px solid var(--line);border-radius:8px;padding:7px 9px">
     <table class="tbl" id="ergTable">${Object.entries(ERG_GUIDES).map(([k, v]) => `<tr><td class="mono">${k}</td><td>${esc(v)}</td></tr>`).join('')}</table>
     <h3>Hazard classes (UN / DOT / IMDG)</h3><table class="tbl">${HAZARD_CLASSES.map(([k, n, d]) => `<tr><td class="mono">${k}</td><td><b>${esc(n)}</b>${d ? `<br><span class="hint">${esc(d)}</span>` : ''}</td></tr>`).join('')}</table>
@@ -1072,7 +1115,7 @@ function renderReference() {
     const us = S.units === 'imperial';
     const fmt = (d) => d === 'T3' ? 'see Table 3' : (us ? `${d[1]} ft · ${d[3]} / ${d[5]} mi` : `${d[0]} m · ${d[2]} / ${d[4]} km`);
     $('#t1Out').innerHTML = !q.trim() ? '<p class="hint">Type a UN number (e.g. 1017) or a name (e.g. chlorine).</p>'
-      : rows.length ? `<table class="tbl t1tbl"><tr><th>UN</th><th>Material · guide</th><th>Small spill</th><th>Large spill</th></tr>${rows.map(r => `<tr><td class="num">${esc(r[0])}</td><td>${esc(r[2])} <span class="hint">· ${esc(r[1])}</span></td><td class="num">${fmt(r[3])}</td><td class="num">${fmt(r[4])}</td></tr>`).join('')}</table>`
+      : rows.length ? `<table class="tbl t1tbl"><tr><th>UN</th><th>Material · guide</th><th>Small spill</th><th>Large spill</th></tr>${rows.map(r => `<tr><td class="num">${esc(r[0])}</td><td>${esc(r[2])} <span class="hint">· ${esc(r[1])}</span>${/when spilled in water/i.test(r[2]) && table2Text(r[0]) ? `<br><span class="hint" style="color:#ffb36b">Table 2: produces ${esc(table2Text(r[0]))}</span>` : ''}</td><td class="num">${fmt(r[3])}</td><td class="num">${fmt(r[4])}</td></tr>`).join('')}</table>`
       : '<p class="hint">Not in Table 1 — the material is not a TIH; use its orange-guide isolation distance.</p>';
   };
   $('#t1Filter').oninput = t1render;

@@ -18,7 +18,7 @@ Run the physics test suite with `node test/model.test.mjs`.
 
 ## What it does
 
-**Site & time** — search an address or place, paste coordinates (decimal or DMS), use your device location, or drop/drag a pin. Model “now”, or any past date and time for incident reconstruction.
+**Site & time** — search an address or place, paste coordinates (decimal or DMS), use your device location, or drop/drag a pin. Model “now”, or a specific date and time (device time zone or UTC) for incident reconstruction or planning. The sun's position, sunrise and sunset are shown for that time and drive the day/night stability class and the ERG day/night choice.
 
 **Atmosphere** — hourly weather for the site and time loads automatically (Open-Meteo), with the nearest NWS station available instead:
 - *Open-Meteo* best-match NWP forecast (live and next 48 h), the forecast archive (last ~3 months) or ERA5 reanalysis (older dates) — wind, temperature, humidity, cloud, boundary-layer height;
@@ -36,9 +36,9 @@ Stability class is computed (Pasquill–Turner) from wind, solar altitude and cl
 
 **Reference library** — per-chemical deep links (CAMEO, NIOSH NPG, PubChem, AEGL, ERG via Transport Canada's web ERG, eCFR, ECHA), ERG guide index, hazard classes, IMDG segregation terms and EmS fire schedules, and links into 49 CFR 171–177, IMDG/EmS/MFAG, IBC/IGC/IMSBC, 46 CFR, RMP, PSM, HAZWOPER, NFPA 921 and CSB.
 
-**ERG overlay** — built-in ERG 2024 Table 1 (all TIH and water-reactive entries) and Table 3 (six common TIH gases by container and wind speed). The overlay looks up the selected chemical's UN number, picks small or large spill from the container size, day or night from the sun, and the Table 3 container and wind band from the scenario, then draws the initial-isolation circle and downwind protective-action square. The Reference library has a searchable Table 1. Data are taken from Transport Canada's web ERG by `tools/build_erg_tables.py`; re-run it when a new edition is published.
+**ERG overlay** — built-in ERG 2024 Table 1 (all TIH and water-reactive entries), Table 2 (gases produced when water-reactive materials are spilled in water) and Table 3 (six common TIH gases by container and wind speed). The overlay looks up the selected chemical's UN number, picks small or large spill from the container size, day or night from the sun, and the Table 3 container and wind band from the scenario, then draws the initial-isolation circle and downwind protective-action square. The Reference library has a searchable Table 1. Data are taken from Transport Canada's web ERG by `tools/build_erg_tables.py`; re-run it when a new edition is published.
 
-**Exports** — printable report (PDF via the browser), PNG map, GeoJSON, KML (Google Earth) and scenario JSON. Scenarios can be saved in the browser and reloaded.
+**Exports** — printable report (PDF via the browser) including the sun position and the ERG 2024 Table 1–3 distances, PNG map, GeoJSON, KML (Google Earth) and scenario JSON. Scenarios can be saved in the browser and reloaded.
 
 ## Where it goes beyond ALOHA
 

@@ -64,7 +64,7 @@ export function exportKML(r, frame, name, title) {
   download(name, `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${esc(title)}</name>${pm}</Document></kml>`, 'application/vnd.google-earth.kml+xml');
 }
 
-export async function exportReport({ result: r, frame, map, name, units: U, probe, levels }) {
+export async function exportReport({ result: r, frame, map, name, units: U, probe, levels, timeHTML, ergHTML }) {
   const img = await new Promise(res => { map.once('render', () => res(map.getCanvas().toDataURL('image/png'))); map.triggerRepaint(); });
   const c = r.chem, s = r.src, m = r.met;
   const zones = r.kind === 'plume' ? r.zones : (r.thermal?.zones || r.blast?.zones || []);
@@ -92,7 +92,8 @@ export async function exportReport({ result: r, frame, map, name, units: U, prob
   <h2>Location &amp; time</h2><table>
   ${row('Release point', `${frame.lat0.toFixed(5)}, ${frame.lon0.toFixed(5)}${r.input.site.label ? '<br>' + esc(r.input.site.label) : ''}`)}
   ${r.input.site.elev != null ? row('Ground elevation', `${Math.round(r.input.site.elev)} m`) : ''}
-  ${row('Time basis', esc(new Date(r.input.time).toLocaleString()))}</table>
+  ${row('Time basis', timeHTML || esc(new Date(r.input.time).toLocaleString()))}</table>
+  ${ergHTML || ''}
   <h2>Atmosphere</h2><table>
   ${row('Wind (10 m)', `${fmtSpeed(m.u10, U)} from ${Math.round(m.windFromDeg)}° (${compass(m.windFromDeg)})`)}
   ${row('Air temperature / RH', `${fmtTemp(m.tempK, U)} · ${m.rh} %`)}

@@ -26,6 +26,39 @@ export function solarAltitude(date, lat, lon) {
   return alt / DEG;
 }
 
+/** Solar altitude and azimuth (degrees; azimuth clockwise from true north). */
+export function solarPosition(date, lat, lon) {
+  const jd = date.getTime() / 86400000 + 2440587.5;
+  const n = jd - 2451545.0;
+  const L = (280.46 + 0.9856474 * n) % 360;
+  const g = ((357.528 + 0.9856003 * n) % 360) * DEG;
+  const lambda = (L + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * DEG;
+  const eps = (23.439 - 0.0000004 * n) * DEG;
+  const dec = Math.asin(Math.sin(eps) * Math.sin(lambda));
+  const ra = Math.atan2(Math.cos(eps) * Math.sin(lambda), Math.cos(lambda));
+  const gmst = (18.697374558 + 24.06570982441908 * n) % 24;
+  const ha = (gmst * 15 + lon) * DEG - ra;
+  const phi = lat * DEG;
+  const alt = Math.asin(Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(ha));
+  const az = Math.atan2(-Math.sin(ha), Math.tan(dec) * Math.cos(phi) - Math.sin(phi) * Math.cos(ha));
+  return { alt: alt / DEG, az: ((az / DEG) + 360) % 360 };
+}
+
+/** Sunrise and sunset (Date or null) on the calendar day containing `date` in the viewer's time zone,
+ *  using the standard −0.833° apparent-horizon altitude. Searched at 1-minute resolution. */
+export function sunTimes(date, lat, lon) {
+  const d0 = new Date(date); d0.setHours(0, 0, 0, 0);
+  let rise = null, set = null, prev = solarAltitude(d0, lat, lon) + 0.833;
+  for (let m = 1; m <= 1440; m++) {
+    const t = new Date(d0.getTime() + m * 60000);
+    const a = solarAltitude(t, lat, lon) + 0.833;
+    if (prev < 0 && a >= 0 && !rise) rise = t;
+    if (prev >= 0 && a < 0 && !set) set = t;
+    prev = a;
+  }
+  return { rise, set };
+}
+
 export const STABILITY_CLASSES = ['A', 'B', 'C', 'D', 'E', 'F'];
 
 export const STABILITY_LABEL = {

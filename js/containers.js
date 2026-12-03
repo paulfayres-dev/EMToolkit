@@ -19,7 +19,7 @@ export const CONTAINERS = [
   // ── Rail ──
   { id: 'rail-pressure', group: 'Rail tank cars', name: 'Pressure tank car — 33,000 gal (DOT-105/112/114)', shape: 'horizontal', d: 3.0, L: 17.7, contents: 'liquefied', fill: 85, breach: 'small', loc: 'bottom', erg: 117, pMax: '> 40 psi',
     note: 'LPG, anhydrous ammonia, butane, VCM. Protective housing on top; no bottom fittings, so a fitting failure releases from the vapour space.' },
-  { id: 'rail-chlorine', group: 'Rail tank cars', name: 'Chlorine tank car — 90 ton (DOT-105)', shape: 'horizontal', d: 2.6, L: 12.4, contents: 'liquefied', fill: 88, breach: 'small', loc: 'bottom', erg: 117,
+  { id: 'rail-chlorine', group: 'Rail tank cars', name: 'Chlorine tank car — 90 ton (DOT-105)', shape: 'horizontal', d: 2.6, L: 12.4, contents: 'liquefied', fill: 79, breach: 'small', loc: 'bottom', erg: 117,
     note: '≈ 17,400 gal water capacity, 90 short tons Cl₂.' },
   { id: 'rail-general', group: 'Rail tank cars', name: 'General-service tank car — 30,000 gal (DOT-111/117)', shape: 'horizontal', d: 3.0, L: 16.1, contents: 'liquid', fill: 95, breach: 'large', loc: 'bottom', erg: 131, pMax: '< 25 psi',
     note: 'Crude oil, ethanol, acids, caustic, solvents. Bottom outlet valve; fittings visible on top.' },

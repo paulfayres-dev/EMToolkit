@@ -55,8 +55,13 @@
           <label>Incident time
             <select id="timeMode"><option value="now">Now (live)</option><option value="custom">Specific date &amp; time</option></select>
           </label>
-          <label id="whenWrap" class="hidden">Local date &amp; time<input id="when" type="datetime-local"></label>
+          <label id="whenWrap" class="hidden">Date &amp; time<input id="when" type="datetime-local"></label>
         </div>
+        <div class="row two hidden" id="tzWrap">
+          <label>Time zone<select id="tz"><option value="local">Device time zone</option><option value="utc">UTC</option></select></label>
+          <div class="hint" style="align-self:end" id="tzHint"></div>
+        </div>
+        <div class="suninfo" id="sunInfo"></div>
         <p class="hint" id="siteLabel"></p>
       </div>
     </section>
