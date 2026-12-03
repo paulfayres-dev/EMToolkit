@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Incident Log — EM Toolkit</title>
+<meta name="description" content="Log updates, decisions, messages and radio traffic. ICS forms build themselves from the log.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='5' y='4' width='22' height='24' rx='4' fill='%230d131c' stroke='%234cc9f0' stroke-width='2'/%3E%3Cpath d='M10 11h12M10 16h12M10 21h8' stroke='%23ff9f1c' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/field.css">
+<link rel="stylesheet" href="css/ops.css">
+</head>
+<body class="field ops mob-feed">
+<header class="topbar">
+  <a class="brand" href="./" title="Back to the toolkit home">
+    <svg viewBox="0 0 40 40" class="logo" aria-hidden="true"><rect x="7" y="5" width="26" height="30" rx="5" fill="#0d131c" stroke="#4cc9f0" stroke-width="2"/><path d="M13 14h14M13 20h14M13 26h9" stroke="#ff9f1c" stroke-width="2.4" stroke-linecap="round"/></svg>
+    <div><div class="brand-name">Incident Log</div><div class="brand-sub">Work normally. ICS forms build themselves.</div></div>
+  </a>
+  <div class="incbar">
+    <label class="sr" for="incSel">Incident</label>
+    <select id="incSel"></select>
+    <button class="ghost" id="btnEditInc">Edit</button>
+    <button class="ghost" id="btnNewInc">+ Incident</button>
+  </div>
+  <div class="top-actions">
+    <button class="opchip" id="opChip" title="Operational period: click to change times or start the next one">OP 1</button>
+    <label class="me" title="Who is typing. Not a login: entries are attributed to this name.">You are
+      <input id="me" list="meList" placeholder="Your name" autocomplete="off"><datalist id="meList"></datalist></label>
+    <a class="ghost btnlink2" id="lnkField" href="field.html">Field reports</a>
+  </div>
+</header>
+<div id="exBanner" class="exbanner hidden">EXERCISE · training data, not a real event</div>
+
+<main class="olayout">
+  <section class="feedcol" id="feedCol">
+    <div class="feedtools">
+      <input id="fq" placeholder="Search the log">
+      <label class="chk"><input type="checkbox" id="showReports" checked> Field reports</label>
+      <label class="chk"><input type="checkbox" id="onlyKey"> Key events only</label>
+    </div>
+    <div class="feed" id="feed" aria-live="polite"></div>
+    <form class="composer" id="composer" autocomplete="off">
+      <div class="kinds" role="radiogroup" aria-label="Entry type">
+        <button type="button" data-kind="update" class="on">Update</button>
+        <button type="button" data-kind="action">Action taken</button>
+        <button type="button" data-kind="decision">Decision</button>
+        <button type="button" data-kind="message">Message</button>
+        <button type="button" data-kind="radio">Radio</button>
+        <label class="chk keychk" title="Shows on the incident briefing and status summary"><input type="checkbox" id="cKey"> ★ Key event</label>
+      </div>
+      <div class="cline msgonly">
+        <input id="cTo" list="meList" placeholder="To (name or position)">
+        <input id="cSubject" placeholder="Subject (optional)" class="msgonly2">
+        <select id="cVia" class="msgonly2" title="How it was sent"><option value="">In person / written</option><option value="radio">Radio</option><option value="phone">Phone</option><option value="email">Email / text</option></select>
+      </div>
+      <div class="cline radioonly">
+        <input id="cFromCall" placeholder="From call sign / unit">
+        <input id="cToCall" placeholder="To call sign / unit">
+        <input id="cChan" list="chanList" placeholder="Channel / net"><datalist id="chanList"></datalist>
+      </div>
+      <div class="cmain">
+        <textarea id="cText" rows="2" placeholder="What's happening? (Enter posts, Shift+Enter for a new line. Start with @name to address a message.)"></textarea>
+        <div class="cside">
+          <input id="cAt" type="datetime-local" step="60" title="When it happened. Leave as is for now; change for late entries.">
+          <button type="submit" class="primary" id="cPost">Post</button>
+        </div>
+      </div>
+      <div class="chint" id="cHint"></div>
+    </form>
+  </section>
+
+  <aside class="fpanel" id="side">
+    <div class="tabs otabs" role="tablist">
+      <button data-tab="people" class="on">People</button>
+      <button data-tab="plan">Plan</button>
+      <button data-tab="radio">Radio</button>
+      <button data-tab="forms">ICS forms</button>
+    </div>
+    <div class="tabpane" id="tab-people"></div>
+    <div class="tabpane hidden" id="tab-plan"></div>
+    <div class="tabpane hidden" id="tab-radio"></div>
+    <div class="tabpane hidden" id="tab-forms"></div>
+  </aside>
+</main>
+
+<nav class="mobtabs" aria-label="Sections">
+  <button data-mob="feed" class="on">Log</button><button data-mob="people">People</button><button data-mob="plan">Plan</button><button data-mob="forms">Forms</button>
+</nav>
+
+<div class="modal hidden" id="incModal" role="dialog" aria-modal="true" aria-labelledby="incTitle">
+  <div class="modal-card">
+    <h3 id="incTitle">Incident</h3>
+    <label>Name<input id="inc_name"></label>
+    <div class="row two">
+      <label>Incident number<input id="inc_number" placeholder="optional"></label>
+      <label>Type<select id="inc_type"></select></label>
+    </div>
+    <div class="row three">
+      <label>City<input id="inc_city"></label>
+      <label>County<input id="inc_county"></label>
+      <label>State<input id="inc_state" maxlength="2"></label>
+    </div>
+    <div class="row two">
+      <label>Started<input id="inc_start" type="datetime-local" step="60"></label>
+      <label>Status<select id="inc_status"><option value="active">Active</option><option value="closed">Closed</option></select></label>
+    </div>
+    <label class="chk" style="margin-top:10px"><input type="checkbox" id="inc_ex"> Exercise or training (every form is marked EXERCISE)</label>
+    <div class="row btns"><button class="primary" id="inc_save">Save</button><button id="inc_cancel">Cancel</button></div>
+  </div>
+</div>
+
+<div class="modal hidden" id="opModal" role="dialog" aria-modal="true" aria-labelledby="opTitle">
+  <div class="modal-card">
+    <h3 id="opTitle">Operational period</h3>
+    <p class="muted">Forms are cut by operational period. Entries belong to whichever period their time falls in.</p>
+    <div id="opList" class="oplist"></div>
+    <div class="row two">
+      <label>Starts<input id="op_start" type="datetime-local" step="60"></label>
+      <label>Ends<input id="op_end" type="datetime-local" step="60"></label>
+    </div>
+    <div class="row btns"><button class="primary" id="op_save">Save times</button><button id="op_next">Start next period</button><button id="op_close">Close</button></div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden" role="status"></div>
+<script type="module" src="js/ops.js"></script>
+</body>
+</html>

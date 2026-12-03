@@ -1,0 +1,529 @@
+// Incident Log: a running log of updates, actions, decisions, messages and
+// radio traffic, plus check-in, the period plan and radio channels. ICS forms
+// are produced from this record (see icsforms.js); nobody fills a form in.
+import * as store from './store.js';
+import { esc } from './store.js';
+import { loadFacilities } from './facilities.js';
+import { INCIDENT_TYPES, typeOf, tOf, SOURCE } from './fieldlib.js';
+import { FORMS, POSITIONS, buildContext, formStatus, packet, activityPeople, autoSituation, atOf, KINDS } from './icsforms.js';
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const H = 3600000;
+const S = { incId: null, inc: null, kind: 'update', editId: null, replyTo: null, planPid: null, range: 'cur', personKind: 'person', editPerson: null };
+
+// ── helpers ──────────────────────────────────────────────────────────────
+function toast(msg, err = false) {
+  const t = $('#toast'); t.innerHTML = msg; t.classList.toggle('err', err); t.classList.remove('hidden');
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), 4000);
+}
+const pad2 = (n) => String(n).padStart(2, '0');
+const localInput = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+const hm = (ms) => { const d = new Date(ms); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+const dayLabel = (ms) => new Date(ms).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+const fmtRange = (a, b) => `${dayLabel(a)} ${hm(a)} – ${new Date(a).toDateString() === new Date(b).toDateString() ? '' : `${dayLabel(b)} `}${hm(b)}`;
+const same = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase() && !!(a || '').trim();
+function colorFor(name) { let h = 0; for (const c of name || '?') h = (h * 31 + c.charCodeAt(0)) % 360; return `hsl(${h} 70% 62%)`; }
+const initials = (n) => (n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || '?';
+const mine = (col) => store.list(col, r => r.incidentId === S.incId);
+
+// ── who is typing (not a login) ──────────────────────────────────────────
+function me() { return $('#me').value.trim(); }
+function meRecord() { return mine('roster').find(p => p.kind !== 'resource' && same(p.name, me()) && !p.checkOut) || mine('roster').find(p => same(p.name, me())); }
+function setMe(name) { $('#me').value = name; store.saveSettings({ operator: name }); renderPeople(); renderComposerHint(); }
+
+// ── incidents and periods ───────────────────────────────────────────────
+function incidents() { return store.list('incidents').sort((a, b) => (a.status === 'closed') - (b.status === 'closed') || b.createdAt.localeCompare(a.createdAt)); }
+function periods() { return mine('periods').sort((a, b) => a.n - b.n); }
+function ensurePeriods() {
+  if (!S.incId || periods().length) return;
+  const start = Date.parse(S.inc.startedAt || S.inc.createdAt) || Date.now();
+  store.put('periods', { incidentId: S.incId, n: 1, start: new Date(start).toISOString(), end: new Date(start + 12 * H).toISOString(), objectives: [] });
+}
+const pStart = (p) => Date.parse(p.start), pEnd = (p) => Date.parse(p.end);
+function periodAt(t) { return periods().find(p => t >= pStart(p) && t < pEnd(p)) || null; }
+function currentPeriod() { const ps = periods(); return periodAt(Date.now()) || ps[ps.length - 1] || null; }
+function startNextPeriod() {
+  const ps = periods(), last = ps[ps.length - 1];
+  const len = last ? pEnd(last) - pStart(last) : 12 * H;
+  const start = last ? Math.min(pEnd(last), Math.max(pStart(last) + 1000, Date.now())) : Date.now();
+  if (last && start < pEnd(last)) store.put('periods', { id: last.id, end: new Date(start).toISOString() });
+  // Carry the plan forward: it is usually revised, not rewritten.
+  const carry = last ? { objectives: [...(last.objectives || [])], emphasis: last.emphasis, safetyMessage: last.safetyMessage, sspRequired: last.sspRequired, sspLocation: last.sspLocation, medical: last.medical, radioNotes: last.radioNotes, weather: last.weather, complexity: last.complexity, imt: last.imt } : { objectives: [] };
+  const p = store.put('periods', { incidentId: S.incId, n: (last?.n || 0) + 1, start: new Date(start).toISOString(), end: new Date(start + len).toISOString(), ...carry });
+  S.planPid = p.id; S.range = 'cur';
+  toast(`Operational period ${p.n} started. Objectives and safety message carried over: review them on the Plan tab.`);
+  renderAll();
+}
+function selectIncident(id) {
+  S.inc = store.get('incidents', id); S.incId = S.inc?.id || null;
+  store.saveSettings({ lastIncident: S.incId });
+  document.body.classList.toggle('exercise', !!S.inc?.exercise);
+  $('#exBanner').classList.toggle('hidden', !S.inc?.exercise);
+  const u = new URL(location.href); if (S.incId) u.searchParams.set('incident', S.incId); history.replaceState(null, '', u);
+  $('#lnkField').href = S.incId ? `field.html?incident=${encodeURIComponent(S.incId)}` : 'field.html';
+  ensurePeriods();
+  S.planPid = currentPeriod()?.id || null; S.range = 'cur';
+  cancelCompose();
+  renderAll(true);
+}
+function renderIncSel() {
+  $('#incSel').innerHTML = incidents().map(i => `<option value="${i.id}">${i.exercise ? '[EX] ' : ''}${esc(i.name)}${i.status === 'closed' ? ' (closed)' : ''}</option>`).join('');
+  $('#incSel').value = S.incId || '';
+}
+function openIncModal(isNew) {
+  const i = isNew ? { name: '', type: 'Severe weather', status: 'active', startedAt: new Date().toISOString() } : S.inc;
+  $('#incTitle').textContent = isNew ? 'New incident' : 'Incident';
+  $('#inc_type').innerHTML = INCIDENT_TYPES.map(t => `<option>${t}</option>`).join('');
+  $('#inc_name').value = i.name || ''; $('#inc_number').value = i.number || ''; $('#inc_type').value = i.type || 'Other';
+  $('#inc_city').value = i.city || ''; $('#inc_county').value = i.county || ''; $('#inc_state').value = i.state || '';
+  $('#inc_start').value = localInput(Date.parse(i.startedAt || i.createdAt) || Date.now()); $('#inc_status').value = i.status || 'active'; $('#inc_ex').checked = !!i.exercise;
+  $('#incModal').dataset.mode = isNew ? 'new' : 'edit';
+  $('#incModal').classList.remove('hidden'); setTimeout(() => $('#inc_name').focus(), 30);
+}
+function saveIncident() {
+  const isNew = $('#incModal').dataset.mode === 'new';
+  const st = Date.parse($('#inc_start').value);
+  const rec = { ...(isNew ? { nextSeq: 1, nextMsg: 1 } : { id: S.incId }), name: $('#inc_name').value.trim() || `Incident ${new Date().toLocaleDateString()}`,
+    number: $('#inc_number').value.trim(), type: $('#inc_type').value, city: $('#inc_city').value.trim(), county: $('#inc_county').value.trim(), state: $('#inc_state').value.trim().toUpperCase(),
+    startedAt: new Date(isFinite(st) ? st : Date.now()).toISOString(), status: $('#inc_status').value, exercise: $('#inc_ex').checked };
+  const saved = store.put('incidents', rec);
+  if (!isNew) for (const col of ['log', 'reports']) { const rs = store.list(col, r => r.incidentId === saved.id && !!r.exercise !== saved.exercise); if (rs.length) store.putMany(col, rs.map(r => ({ id: r.id, exercise: saved.exercise }))); }
+  $('#incModal').classList.add('hidden');
+  renderIncSel(); selectIncident(saved.id);
+}
+function openOpModal() {
+  const ps = periods(), cur = currentPeriod();
+  $('#opList').innerHTML = ps.map(p => `<div>${p.id === cur?.id ? '▶ ' : ''}<b>OP ${p.n}</b> · ${fmtRange(pStart(p), pEnd(p))}</div>`).join('');
+  $('#opTitle').textContent = `Operational period ${cur?.n || ''}`;
+  $('#op_start').value = cur ? localInput(pStart(cur)) : ''; $('#op_end').value = cur ? localInput(pEnd(cur)) : '';
+  $('#opModal').classList.remove('hidden');
+}
+function nextMsgNo() {
+  const inc = store.get('incidents', S.incId);
+  const maxSeen = mine('log').reduce((m, x) => Math.max(m, x.msgNo || 0), 0);
+  const n = Math.max(inc?.nextMsg || 1, maxSeen + 1);
+  S.inc = store.put('incidents', { id: S.incId, nextMsg: n + 1 });
+  return n;
+}
+
+// ── the feed ─────────────────────────────────────────────────────────────
+function feedItems() {
+  const q = $('#fq').value.trim().toLowerCase(), onlyKey = $('#onlyKey').checked;
+  const items = [];
+  for (const x of mine('log')) items.push({ t: atOf(x), kind: 'log', x });
+  for (const p of mine('roster')) {
+    if (onlyKey) continue;
+    items.push({ t: Date.parse(p.checkIn), kind: 'sys', icon: '⇥', text: `${p.name} checked in${p.kind === 'resource' ? `${p.type ? ` (${p.type})` : ''}${p.leader ? `, leader ${p.leader}` : ''}` : p.position ? ` as ${p.position}` : ''}${p.checkInLocation ? ` at ${p.checkInLocation}` : ''}` });
+    if (p.checkOut) items.push({ t: Date.parse(p.checkOut), kind: 'sys', icon: '⇤', text: `${p.name} checked out` });
+  }
+  if ($('#showReports').checked && !onlyKey) for (const r of mine('reports')) items.push({ t: tOf(r), kind: 'rep', r });
+  const txt = (i) => i.kind === 'log' ? `${i.x.text} ${i.x.from} ${i.x.to} ${i.x.subject} ${i.x.reply}` : i.kind === 'rep' ? `${typeOf(i.r.type).label} ${i.r.location} ${i.r.narrative} #${i.r.seq}` : i.text;
+  return items.filter(i => (!onlyKey || (i.kind === 'log' && (i.x.key || i.x.kind === 'decision'))) && (!q || txt(i).toLowerCase().includes(q))).sort((a, b) => a.t - b.t);
+}
+function renderFeed(scroll) {
+  const f = $('#feed');
+  const atBottom = f.scrollHeight - f.scrollTop - f.clientHeight < 80;
+  if (!S.incId) { f.innerHTML = '<div class="emptyhint">Start an incident to begin the log.</div>'; return; }
+  const items = feedItems();
+  if (!items.length) {
+    f.innerHTML = `<div class="emptyhint"><b>Just start typing below.</b><br>Post what is happening, what you did and what you decided. Message someone with @name. Check people in on the People tab.<br><br>Every entry is filed under the right operational period and person, and the ICS forms (201, 202, 203, 205, 205A, 206, 208, 209, 211, 213, 214, 309) are ready on the ICS forms tab.</div>`;
+    return;
+  }
+  let html = '', lastP = undefined, lastDay = '';
+  for (const i of items) {
+    const p = periodAt(i.t);
+    if (p?.id !== lastP) { lastP = p?.id; html += `<div class="phead">${p ? `Operational period ${p.n} · ${fmtRange(pStart(p), pEnd(p))}` : 'Outside any operational period'}</div>`; lastDay = ''; }
+    const day = new Date(i.t).toDateString();
+    if (day !== lastDay) { lastDay = day; html += `<div class="dayhead">${dayLabel(i.t)}</div>`; }
+    if (i.kind === 'sys') html += `<div class="ent sys"><div class="av">${i.icon}</div><div class="eh"><span class="tm">${hm(i.t)}</span><span>${esc(i.text)}</span></div></div>`;
+    else if (i.kind === 'rep') {
+      const r = i.r, t = typeOf(r.type);
+      html += `<div class="ent sys rep"><div class="av">${t.icon}</div><div class="eh"><span class="tm">${hm(i.t)}</span><b>Field report #${r.seq}</b><span class="pos">${esc(SOURCE[r.source]?.label || '')}${r.sourceDetail ? ` ${esc(r.sourceDetail)}` : ''}${r.enteredBy ? ` · entered by ${esc(r.enteredBy)}` : ''}</span></div>
+        <div class="eb"><a href="field.html?incident=${encodeURIComponent(S.incId)}">${esc(t.label)}${r.location ? ` · ${esc(r.location)}` : ''}</a>${r.narrative ? ` · ${esc(r.narrative)}` : ''}${r.status === 'confirmed' ? ' · confirmed' : ''}</div></div>`;
+    } else html += entryHTML(i.x);
+  }
+  f.innerHTML = html;
+  if (scroll || atBottom) f.scrollTop = f.scrollHeight;
+}
+function entryHTML(x) {
+  const k = x.kind, comm = k === 'message' || k === 'radio';
+  const to = comm && (x.to || x.toCall) ? ` <span class="to">→ ${esc(x.to || x.toCall)}</span>` : '';
+  const meta = [x.subject && `<b>${esc(x.subject)}</b>`, x.via && k === 'message' ? `via ${esc(x.via)}` : '', k === 'radio' && x.channel ? `on ${esc(x.channel)}` : '', x.msgNo ? `#${x.msgNo}` : ''].filter(Boolean).join(' · ');
+  const edited = x.editedAt ? `<span class="edited">edited ${hm(Date.parse(x.editedAt))}</span>` : '';
+  const replies = mine('log').filter(r => r.replyTo === x.id && !r.deletedAt);
+  return `<div class="ent ${x.struck ? 'struck' : ''}" data-id="${x.id}">
+    <div class="av" style="background:${colorFor(x.from)}">${initials(x.from)}</div>
+    <div class="eh"><b>${esc(x.from || 'Unknown')}</b>${x.fromPosition ? `<span class="pos">${esc(x.fromPosition)}</span>` : ''}${k === 'radio' && x.fromCall ? `<span class="pos">${esc(x.fromCall)}</span>` : ''}${to}
+      <span class="tm">${hm(atOf(x))}</span>${k !== 'update' ? `<span class="kb ${k}">${KINDS[k]?.label || k}</span>` : ''}${x.key ? '<span class="star" title="Key event">★</span>' : ''}${meta ? `<span class="pos">${meta}</span>` : ''}${edited}</div>
+    <div class="eb">${esc(x.text)}${x.struck ? `  [struck${x.strikeReason ? `: ${esc(x.strikeReason)}` : ''}]` : ''}</div>
+    ${x.reply && !replies.length ? `<div class="reply"><b>${esc(x.replyBy || '')}</b> replied: ${esc(x.reply)}</div>` : ''}
+    <div class="acts">${comm ? '<button data-a="reply">Reply</button>' : ''}<button data-a="key">${x.key ? '☆ Unmark' : '★ Key'}</button><button data-a="edit">Edit</button><button data-a="strike">${x.struck ? 'Unstrike' : 'Strike'}</button></div>
+  </div>`;
+}
+
+// ── composer ─────────────────────────────────────────────────────────────
+function setKind(k) {
+  S.kind = k;
+  $$('.kinds [data-kind]').forEach(b => b.classList.toggle('on', b.dataset.kind === k));
+  const c = $('#composer'); c.classList.remove('k-update', 'k-action', 'k-decision', 'k-message', 'k-radio'); c.classList.add(`k-${k}`);
+  $('#cText').placeholder = {
+    update: "What's happening? (Enter posts, Shift+Enter for a new line. Start with @name to send a message.)",
+    action: 'What was done? e.g. Requested two ambulances from Kaufman EMS to staging.',
+    decision: 'What was decided, and why? e.g. Open the high school as a shelter: middle school has no power.',
+    message: 'Message text. It is filed as an ICS 213 general message.',
+    radio: 'What was said on the radio. Logged on the ICS 309 communications log.',
+  }[k];
+  if (k === 'radio' && !$('#cFromCall').value) $('#cFromCall').value = meRecord()?.callSign || '';
+  renderComposerHint();
+}
+function renderComposerHint() {
+  const who = me(), rec = meRecord();
+  const tAt = $('#cAt').value ? `at ${$('#cAt').value.replace('T', ' ')} (late entry)` : 'at the current time';
+  $('#cHint').innerHTML = S.replyTo ? `Replying to message #${esc(S.replyTo.msgNo || '')} from ${esc(S.replyTo.from)} · <a href="#" id="cancelReply">cancel</a>`
+    : S.editId ? 'Editing an entry. The log will show it was edited. <a href="#" id="cancelEdit">Cancel</a>'
+      : who ? `Posting as <b>${esc(who)}</b>${rec?.position ? `, ${esc(rec.position)}` : ''} ${tAt}.` : 'Type your name in "You are" so entries go on your ICS 214 activity log.';
+}
+function parseAt(text) {
+  // "@Name: text" or "@Name text": match a roster name first, else up to ":" or ",".
+  const m = text.match(/^@(\S[^\n]*)/); if (!m) return null;
+  const rest = m[1];
+  const names = mine('roster').map(p => p.name).sort((a, b) => b.length - a.length);
+  const hit = names.find(n => rest.toLowerCase().startsWith(n.toLowerCase()));
+  if (hit) return { to: hit, text: rest.slice(hit.length).replace(/^[\s:,-]+/, '') };
+  const c = rest.match(/^([^:,]{1,40})[:,]\s*([\s\S]*)$/);
+  if (c) return { to: c[1].trim(), text: c[2] };
+  const w = rest.match(/^(\S+)\s+([\s\S]*)$/);
+  return w ? { to: w[1], text: w[2] } : null;
+}
+function post(e) {
+  e?.preventDefault();
+  if (!S.incId) { openIncModal(true); return; }
+  let text = $('#cText').value.trim();
+  if (!text) { $('#cText').focus(); return; }
+  if (!me()) { toast('Type your name in "You are" first, so the entry is credited to you.', true); $('#me').focus(); return; }
+  let kind = S.kind, to = $('#cTo').value.trim();
+  const at = $('#cAt').value ? Date.parse($('#cAt').value) : Date.now();
+  if (!S.editId) {
+    const pa = parseAt(text);
+    if (pa) { to = pa.to; text = pa.text || text; if (kind === 'update' || kind === 'action' || kind === 'decision') kind = 'message'; }
+  }
+  const rec = meRecord();
+  const base = { incidentId: S.incId, kind, text, at: new Date(at).toISOString(), key: $('#cKey').checked, exercise: !!S.inc?.exercise };
+  if (kind === 'message' || kind === 'radio') Object.assign(base, { to: kind === 'radio' ? ($('#cToCall').value.trim() || to) : to, subject: $('#cSubject').value.trim(),
+    via: kind === 'radio' ? 'radio' : $('#cVia').value, channel: kind === 'radio' ? $('#cChan').value.trim() : '', fromCall: kind === 'radio' ? $('#cFromCall').value.trim() || rec?.callSign || '' : '',
+    toCall: kind === 'radio' ? $('#cToCall').value.trim() : '' });
+  if (S.editId) {
+    store.put('log', { id: S.editId, ...base, editedAt: new Date().toISOString() });
+    toast('Entry updated.');
+  } else {
+    Object.assign(base, { from: me(), fromPosition: rec?.position || '' });
+    if (kind === 'message' || kind === 'radio') base.msgNo = nextMsgNo();
+    if (S.replyTo) {
+      base.replyTo = S.replyTo.id;
+      if (!base.to) base.to = S.replyTo.from;
+      if (!base.subject && S.replyTo.subject) base.subject = `Re: ${S.replyTo.subject}`;
+      store.put('log', { id: S.replyTo.id, reply: text, replyBy: me(), replyPosition: rec?.position || '', replyAt: base.at });
+    }
+    store.put('log', base);
+  }
+  cancelCompose(true);
+  renderFeed(true); renderForms();
+}
+function cancelCompose(keepKind) {
+  S.editId = null; S.replyTo = null;
+  for (const id of ['#cText', '#cTo', '#cSubject', '#cAt', '#cToCall']) $(id).value = '';
+  $('#cKey').checked = false; $('#cVia').value = '';
+  if (!keepKind || S.kind === 'decision' || S.kind === 'action') setKind('update'); else setKind(S.kind);
+}
+function entryAction(id, a) {
+  const x = store.get('log', id); if (!x) return;
+  if (a === 'key') { store.put('log', { id, key: !x.key }); renderFeed(); renderForms(); }
+  else if (a === 'strike') {
+    if (x.struck) store.put('log', { id, struck: false, strikeReason: '' });
+    else { const why = prompt('Strike this entry? It stays in the record, crossed out (the paper-log practice). Reason (optional):', ''); if (why === null) return; store.put('log', { id, struck: true, strikeReason: why.trim(), struckBy: me() }); }
+    renderFeed(); renderForms();
+  } else if (a === 'edit') {
+    S.editId = id; S.replyTo = null; setKind(x.kind);
+    $('#cText').value = x.text; $('#cTo').value = x.to || ''; $('#cSubject').value = x.subject || ''; $('#cVia').value = x.via && x.kind === 'message' ? x.via : '';
+    $('#cChan').value = x.channel || ''; $('#cFromCall').value = x.fromCall || ''; $('#cToCall').value = x.toCall || ''; $('#cKey').checked = !!x.key; $('#cAt').value = localInput(atOf(x));
+    renderComposerHint(); setMob('feed'); $('#cText').focus();
+  } else if (a === 'reply') {
+    S.replyTo = x; S.editId = null; setKind(x.kind === 'radio' ? 'radio' : 'message');
+    $('#cTo').value = x.from || ''; if (x.kind === 'radio') { $('#cToCall').value = x.fromCall || x.from || ''; $('#cChan').value = x.channel || ''; }
+    $('#cSubject').value = x.subject ? `Re: ${x.subject.replace(/^Re:\s*/i, '')}` : '';
+    renderComposerHint(); setMob('feed'); $('#cText').focus();
+  }
+}
+
+// ── people (check-in) ────────────────────────────────────────────────────
+function renderPeople() {
+  const ppl = mine('roster').sort((a, b) => (!!a.checkOut - !!b.checkOut) || Date.parse(a.checkIn) - Date.parse(b.checkIn));
+  const isRes = S.personKind === 'resource', ed = S.editPerson ? store.get('roster', S.editPerson) : null;
+  const v = (k) => esc(ed?.[k] ?? '');
+  const posOpts = Object.entries(POSITIONS).map(([g, ps]) => `<optgroup label="${g}">${ps.map(p => `<option${ed?.position === p ? ' selected' : ''}>${p}</option>`).join('')}</optgroup>`).join('');
+  const locs = ['Incident Command Post', 'EOC', 'Staging', 'Base', 'Field', 'Other'];
+  $('#tab-people').innerHTML = `
+  <div class="sec"><h3>${ed ? `Edit ${esc(ed.name)}` : 'Check in'} <span class="gets">→ ICS 211, 203, 205A, 201</span></h3>
+    <div class="seg2"><button data-pk="person" class="${isRes ? '' : 'on'}">Person</button><button data-pk="resource" class="${isRes ? 'on' : ''}">Unit / team</button></div>
+    ${isRes ? `
+      <div class="row two"><label>Unit or team ID<input id="p_name" value="${v('name')}" placeholder="Engine 21, Ambulance 3, CERT Team B"></label><label>Kind / type<input id="p_type" value="${v('type')}" placeholder="Engine Type 1, Ambulance ALS"></label></div>
+      <div class="row three"><label>Leader<input id="p_leader" value="${v('leader')}"></label><label># people<input id="p_personnel" type="number" min="0" value="${v('personnel')}"></label><label>Agency<input id="p_agency" value="${v('agency')}"></label></div>
+      <div class="row two"><label>Assignment<input id="p_assignment" value="${v('assignment')}" placeholder="Division A search"></label><label>Contact / call sign<input id="p_contact" value="${v('contact')}"></label></div>`
+    : `
+      <div class="row two"><label>Name<input id="p_name" value="${v('name')}" placeholder="First Last"></label><label>Position<select id="p_position"><option value="">(none yet)</option>${posOpts}</select></label></div>
+      <div class="row three"><label>Agency<input id="p_agency" value="${v('agency')}"></label><label>Call sign<input id="p_callSign" value="${v('callSign')}" placeholder="KD5ABC"></label><label>Phone / contact<input id="p_contact" value="${v('contact')}"></label></div>`}
+    <div class="row two"><label>Checked in at<select id="p_loc">${locs.map(l => `<option${ed?.checkInLocation === l ? ' selected' : ''}>${l}</option>`).join('')}</select></label><label>Time<input id="p_time" type="datetime-local" step="60" value="${localInput(ed ? Date.parse(ed.checkIn) : Date.now())}"></label></div>
+    <div class="row btns"><button class="primary" id="p_save">${ed ? 'Save' : 'Check in'}</button>${ed ? '<button id="p_cancel">Cancel</button>' : ''}</div>
+  </div>
+  <div class="sec"><h3>On the incident (${ppl.filter(p => !p.checkOut).length})</h3>
+    ${ppl.length ? ppl.map(p => `<div class="person ${p.checkOut ? 'out' : ''} ${same(p.name, me()) ? 'me' : ''}">
+      <div class="pn">${esc(p.name)}${p.kind === 'resource' ? ` <span class="pill">${esc(p.type || 'unit')}</span>` : ''}${same(p.name, me()) ? ' <span class="pill confirmed">you</span>' : ''}</div>
+      <div class="pb">${p.checkOut ? '' : `${p.kind !== 'resource' && !same(p.name, me()) ? `<button class="small" data-pme="${p.id}">That's me</button>` : ''}<button class="small" data-pout="${p.id}">Check out</button>`}<button class="small" data-pedit="${p.id}">Edit</button></div>
+      <div class="pm">${esc([p.position || p.assignment, p.agency, p.callSign, p.contact, p.kind === 'resource' && p.leader ? `leader ${p.leader}` : '', p.personnel ? `${p.personnel} people` : ''].filter(Boolean).join(' · '))}</div>
+      <div class="pm">In ${hm(Date.parse(p.checkIn))} ${p.checkInLocation ? `at ${esc(p.checkInLocation)}` : ''}${p.checkOut ? ` · out ${hm(Date.parse(p.checkOut))}` : ''}</div></div>`).join('') : '<p class="muted">Nobody checked in yet.</p>'}
+  </div>`;
+  $('#meList').innerHTML = ppl.map(p => `<option value="${esc(p.name)}">${esc(p.position || p.type || '')}</option>`).join('');
+}
+function savePerson() {
+  const isRes = S.personKind === 'resource';
+  const g = (id) => $(id)?.value.trim() ?? '';
+  const name = g('#p_name');
+  if (!name) { toast('Enter a name or unit ID.', true); return; }
+  const t = Date.parse(g('#p_time'));
+  const rec = { incidentId: S.incId, kind: isRes ? 'resource' : 'person', name, agency: g('#p_agency'), contact: g('#p_contact'), checkInLocation: g('#p_loc'),
+    checkIn: new Date(isFinite(t) ? t : Date.now()).toISOString(), exercise: !!S.inc?.exercise,
+    ...(isRes ? { type: g('#p_type'), leader: g('#p_leader'), personnel: g('#p_personnel'), assignment: g('#p_assignment') } : { position: g('#p_position'), callSign: g('#p_callSign').toUpperCase() }) };
+  if (S.editPerson) rec.id = S.editPerson;
+  store.put('roster', rec);
+  if (!isRes && !me()) setMe(name);
+  toast(`${esc(name)} ${S.editPerson ? 'updated' : 'checked in'}.`);
+  S.editPerson = null;
+  renderPeople(); renderFeed(true); renderForms(); renderComposerHint();
+}
+
+// ── plan for the period ──────────────────────────────────────────────────
+function renderPlan() {
+  const ps = periods();
+  if (!ps.length) { $('#tab-plan').innerHTML = '<div class="emptyhint">Start an incident first.</div>'; return; }
+  const p = store.get('periods', S.planPid) || currentPeriod();
+  S.planPid = p.id;
+  const ta = (k, rows, ph) => `<textarea data-pf="${k}" rows="${rows}" placeholder="${ph}">${esc(p[k] || '')}</textarea>`;
+  const inp = (k, ph, type = 'text') => `<input data-pf="${k}" type="${type}" value="${esc(p[k] ?? '')}" placeholder="${ph}">`;
+  $('#tab-plan').innerHTML = `
+  <div class="sec"><label>Plan for<select id="planP">${ps.map(x => `<option value="${x.id}"${x.id === p.id ? ' selected' : ''}>Operational period ${x.n} · ${fmtRange(pStart(x), pEnd(x))}</option>`).join('')}</select></label></div>
+  <div class="sec"><h3>What are we trying to accomplish? <span class="gets">→ ICS 202, 201, 209</span></h3>
+    <ul class="objs" id="objs">${(p.objectives || []).map((o, i) => `<li><span>${i + 1}. ${esc(o)}</span><button data-delobj="${i}" title="Remove">✕</button></li>`).join('')}</ul>
+    <div class="addline"><input id="newObj" placeholder="Add an objective, e.g. Complete primary search of all damaged homes by 1800"><button class="small" id="addObj">Add</button></div></div>
+  <div class="sec"><h3>Command emphasis <span class="gets">→ ICS 202</span></h3>${ta('emphasis', 2, 'What leaders should stress this period, e.g. Responder safety around downed lines; accountability at every check-in.')}</div>
+  <div class="sec"><h3>Situation <span class="gets">→ ICS 201, 209</span></h3>${ta('situation', 4, 'Short summary for a briefing or handover. Leave blank to use one drafted from field reports and key events.')}
+    <button class="small" id="draftSit">Draft from field reports and key events</button></div>
+  <div class="sec"><h3>Weather and situational awareness <span class="gets">→ ICS 202, 209</span></h3>${ta('weather', 2, 'e.g. Clearing after 2100; north wind 15–20 mph; overnight low 38 °F.')}</div>
+  <div class="sec"><h3>Safety message <span class="gets">→ ICS 208, 201</span></h3>${ta('safetyMessage', 3, 'Hazards and how to stay safe, e.g. Treat every downed line as energized. Hard hats and gloves in debris. Buddy system after dark.')}
+    <label class="chk" style="margin-top:6px"><input type="checkbox" data-pf="sspRequired"${p.sspRequired ? ' checked' : ''}> A site safety plan is required</label>${p.sspRequired ? inp('sspLocation', 'Where the approved site safety plan is kept') : ''}</div>
+  <div class="sec"><h3>Medical <span class="gets">→ ICS 206</span></h3>${ta('medical', 2, 'Procedure for a responder injury, e.g. Call Command on TAC 2, EMS from staging, Level I trauma: Parkland.')}
+    <p class="hint">Hospitals fill in from the facilities library (PlumeScope → Facilities). Ambulances fill in from units checked in with "ambulance" or "EMS" in their type.</p></div>
+  <details class="sec"${p.evacuated || p.size || p.projected ? ' open' : ''}><summary><b>Status numbers and outlook</b> <span class="gets">→ ICS 209</span></summary>
+    <div class="row two"><label>Evacuated${inp('evacuated', '', 'number')}</label><label>Sheltering in place${inp('sip', '', 'number')}</label></div>
+    <div class="row two"><label>In temporary shelters${inp('sheltered', '', 'number')}</label><label>Missing${inp('missing', '', 'number')}</label></div>
+    <div class="row two"><label>Structures threatened (72 h)${inp('threatened', '', 'number')}</label><label>Area involved${inp('size', 'e.g. 6 mi path, 3 subdivisions')}</label></div>
+    <div class="row three"><label>% complete${inp('contained', '')}</label><label>Complexity${inp('complexity', 'Type 3')}</label><label>Report version<select data-pf="reportVersion">${['Initial', 'Update', 'Final'].map(o => `<option${(p.reportVersion || 'Update') === o ? ' selected' : ''}>${o}</option>`).join('')}</select></label></div>
+    <label>Life, safety and health remarks${ta('lifeSafety', 2, '')}</label>
+    <label>Expected next period${ta('projected', 2, 'e.g. Search complete by noon; debris clearance begins; shelter population falling.')}</label>
+  </details>`;
+}
+// One pending save per field, so typing in two boxes quickly never drops the first.
+const planPending = new Map();
+function savePlanField(k, v) {
+  const pid = S.planPid;
+  clearTimeout(planPending.get(k));
+  planPending.set(k, setTimeout(() => { planPending.delete(k); store.put('periods', { id: pid, [k]: v }); renderForms(); }, 350));
+}
+
+// ── radio channels ───────────────────────────────────────────────────────
+// National interoperability channels (NIFOG) and the amateur 2 m calling frequency.
+// Check against your state TICP before use.
+const PRESETS = [
+  { name: 'VCALL10', function: 'Calling', rx: '155.7525', rxTone: '156.7', tx: '155.7525', txTone: '156.7', mode: 'A', remarks: 'National VHF calling' },
+  { name: 'VTAC11', function: 'Tactical', rx: '151.1375', rxTone: '156.7', tx: '151.1375', txTone: '156.7', mode: 'A', remarks: 'National VHF interop' },
+  { name: 'VTAC12', function: 'Tactical', rx: '154.4525', rxTone: '156.7', tx: '154.4525', txTone: '156.7', mode: 'A', remarks: 'National VHF interop' },
+  { name: 'VTAC13', function: 'Tactical', rx: '158.7375', rxTone: '156.7', tx: '158.7375', txTone: '156.7', mode: 'A', remarks: 'National VHF interop' },
+  { name: 'VTAC14', function: 'Tactical', rx: '159.4725', rxTone: '156.7', tx: '159.4725', txTone: '156.7', mode: 'A', remarks: 'National VHF interop' },
+  { name: '2M CALL', function: 'Amateur', rx: '146.520', rxTone: '', tx: '146.520', txTone: '', mode: 'A', remarks: 'Amateur 2 m simplex calling; licensed operators only' },
+];
+const CH_FIELDS = [['name', 'Channel name / talkgroup'], ['function', 'Function'], ['assignment', 'Assignment'], ['rx', 'RX freq'], ['rxTone', 'RX tone/NAC'], ['tx', 'TX freq'], ['txTone', 'TX tone/NAC'], ['mode', 'Mode A/D/M'], ['zone', 'Zone'], ['num', 'Ch #'], ['remarks', 'Remarks']];
+function renderRadio() {
+  const chs = mine('channels').sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.createdAt.localeCompare(b.createdAt));
+  const p = store.get('periods', S.planPid) || currentPeriod();
+  $('#tab-radio').innerHTML = `
+  <div class="sec"><h3>Channels <span class="gets">→ ICS 205, radio log</span></h3>
+    ${chs.map(c => `<div class="chcard" data-ch="${c.id}"><div class="row three">${CH_FIELDS.slice(0, 3).map(([k, l]) => `<label>${l}<input data-cf="${k}" value="${esc(c[k] || '')}"></label>`).join('')}</div>
+      <div class="row three">${CH_FIELDS.slice(3, 6).map(([k, l]) => `<label>${l}<input data-cf="${k}" value="${esc(c[k] || '')}"></label>`).join('')}</div>
+      <div class="row three">${CH_FIELDS.slice(6, 9).map(([k, l]) => `<label>${l}<input data-cf="${k}" value="${esc(c[k] || '')}"></label>`).join('')}</div>
+      <div class="row two" style="grid-template-columns:70px 1fr auto;align-items:end">${CH_FIELDS.slice(9).map(([k, l]) => `<label>${l}<input data-cf="${k}" value="${esc(c[k] || '')}"></label>`).join('')}<button class="small" data-chdel="${c.id}">Remove</button></div></div>`).join('') || '<p class="muted">No channels yet.</p>'}
+    <div class="row btns"><button id="chAdd">+ Channel</button><select id="chPreset" style="flex:1"><option value="">Add a national interop channel…</option>${PRESETS.map((x, i) => `<option value="${i}">${x.name} ${x.rx}</option>`).join('')}</select></div>
+    <p class="hint">Preset frequencies are from the National Interoperability Field Operations Guide. Confirm against your state's communications plan before assigning.</p></div>
+  <div class="sec"><h3>Special instructions <span class="gets">→ ICS 205</span></h3>${p ? `<textarea data-pf="radioNotes" rows="3" placeholder="e.g. Command on TAC 1; all units check in with Staging on arrival; ARES net control at the EOC.">${esc(p.radioNotes || '')}</textarea>` : ''}</div>`;
+  $('#chanList').innerHTML = chs.map(c => `<option value="${esc(c.name)}">${esc(c.function || '')}</option>`).join('');
+}
+
+// ── forms ────────────────────────────────────────────────────────────────
+function rangeOf(sel) {
+  const ps = periods();
+  if (sel === 'all') {
+    const start = Date.parse(S.inc.startedAt || S.inc.createdAt);
+    const times = [...mine('log').map(atOf), ...mine('reports').map(tOf), ...mine('roster').map(p => Date.parse(p.checkIn))].filter(Boolean);
+    return { from: Math.min(start, ...times), to: Math.max(Date.now(), ...times) + 1, period: { ...(currentPeriod() || {}) }, label: 'Whole incident' };
+  }
+  if (sel === 'custom') {
+    const a = Date.parse($('#rFrom')?.value), b = Date.parse($('#rTo')?.value);
+    if (isFinite(a) && isFinite(b) && b > a) return { from: a, to: b, period: periodAt(a) || currentPeriod(), label: 'Custom' };
+  }
+  const p = (sel && ps.find(x => x.id === sel)) || currentPeriod();
+  return { from: pStart(p), to: pEnd(p), period: p, label: `OP ${p.n}` };
+}
+function ctxFor(sel) {
+  const R = rangeOf(sel);
+  const rec = meRecord();
+  return buildContext({ incident: S.inc, period: R.period, from: R.from, to: R.to, roster: mine('roster'), log: mine('log'), channels: mine('channels'), reports: mine('reports'),
+    facilities: loadFacilities(), preparer: { name: me(), position: rec?.position || '', callSign: rec?.callSign || '' } });
+}
+function renderForms() {
+  if (!S.incId || !periods().length) { $('#tab-forms').innerHTML = '<div class="emptyhint">Start an incident first.</div>'; return; }
+  const sel = S.range === 'cur' ? currentPeriod().id : S.range;
+  const c = ctxFor(sel), st = formStatus(c);
+  const ppl = activityPeople(c), msgs = c.entries.filter(x => x.kind === 'message');
+  const prev = { from: $('#rFrom')?.value, to: $('#rTo')?.value };
+  $('#tab-forms').innerHTML = `
+  <div class="sec"><label>Forms for<select id="rangeSel">${periods().map(p => `<option value="${p.id}"${p.id === sel ? ' selected' : ''}>Operational period ${p.n} · ${fmtRange(pStart(p), pEnd(p))}</option>`).join('')}
+    <option value="all"${sel === 'all' ? ' selected' : ''}>Whole incident so far</option><option value="custom"${sel === 'custom' ? ' selected' : ''}>Custom time range…</option></select></label>
+    ${sel === 'custom' ? `<div class="row two"><label>From<input id="rFrom" type="datetime-local" step="60" value="${prev.from || localInput(Date.now() - 12 * H)}"></label><label>To<input id="rTo" type="datetime-local" step="60" value="${prev.to || localInput(Date.now())}"></label></div>` : ''}
+    <p class="hint">Prepared by <b>${esc(c.preparer.name || '(set "You are")')}</b>${c.preparer.position ? `, ${esc(c.preparer.position)}` : ''}. Green: ready. Yellow: usable, something to add. Hollow: nothing recorded yet (prints blank).</p></div>
+  <div class="row btns" style="margin-bottom:12px"><button class="primary" data-pack="iap">Incident Action Plan (202, 203, 205, 205A, 206, 208)</button><button data-pack="all">Everything</button></div>
+  ${FORMS.map(f => `<div class="frm"><span class="dot ${st[f.id].state}"></span><div class="ft">ICS ${f.id} · ${f.title}</div>
+    <div class="fb">${f.id === '214' && ppl.length > 1 ? `<select data-who="214"><option value="">Everyone</option>${ppl.map(p => `<option>${esc(p.name)}</option>`).join('')}</select>` : ''}
+      ${f.id === '213' && msgs.length > 1 ? `<select data-who="213"><option value="">All messages</option>${msgs.map(m => `<option value="${m.id}">#${m.msgNo || ''} ${esc((m.subject || m.text).slice(0, 30))}</option>`).join('')}</select>` : ''}
+      <button class="small" data-form="${f.id}">Open</button></div>
+    <div class="fs">${esc(st[f.id].text)}</div></div>`).join('')}
+  <p class="hint">Forms open as printable pages laid out like the FEMA ICS forms. Print or save as PDF. Signatures stay on paper. The 214 and 309 come straight from the log: what was posted is what prints, struck entries shown crossed out.</p>`;
+}
+function openForms(ids, opts = {}) {
+  const sel = S.range === 'cur' ? currentPeriod().id : S.range;
+  const w = window.open('', '_blank');
+  if (!w) { toast('Allow pop-ups for this site to open the forms.', true); return; }
+  w.document.write(packet(ids, ctxFor(sel), opts));
+  w.document.close();
+}
+
+// ── layout ───────────────────────────────────────────────────────────────
+function setTab(t) {
+  $$('.otabs [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  for (const p of ['people', 'plan', 'radio', 'forms']) $(`#tab-${p}`).classList.toggle('hidden', p !== t);
+  if (t === 'forms') renderForms();
+}
+function setMob(m) {
+  document.body.classList.remove('mob-feed', 'mob-people', 'mob-plan', 'mob-forms');
+  document.body.classList.add(`mob-${m}`);
+  $$('.mobtabs [data-mob]').forEach(b => b.classList.toggle('on', b.dataset.mob === m));
+  if (m !== 'feed') setTab(m);
+}
+function renderOpChip() {
+  const cur = currentPeriod();
+  if (!cur) { $('#opChip').textContent = 'OP –'; return; }
+  const over = Date.now() >= pEnd(cur);
+  $('#opChip').textContent = over ? `OP ${cur.n} ended · start next?` : `OP ${cur.n} · until ${hm(pEnd(cur))}`;
+  $('#opChip').style.borderColor = over ? 'rgba(255,59,92,.7)' : '';
+}
+function renderAll(scroll) { renderIncSel(); renderOpChip(); renderFeed(scroll); renderPeople(); renderPlan(); renderRadio(); renderForms(); renderComposerHint(); }
+
+// ── wire up ──────────────────────────────────────────────────────────────
+function wire() {
+  $('#composer').addEventListener('submit', post);
+  $('#cText').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); post(); } if (e.key === 'Escape') cancelCompose(); });
+  $('#cText').addEventListener('input', () => { const pa = $('#cText').value.startsWith('@') && parseAt($('#cText').value); $('#cHint').innerHTML = pa?.to ? `Message to <b>${esc(pa.to)}</b>, filed as an ICS 213.` : ''; if (!pa) renderComposerHint(); });
+  $('#cAt').addEventListener('change', renderComposerHint);
+  $$('.kinds [data-kind]').forEach(b => b.addEventListener('click', () => { setKind(b.dataset.kind); $('#cText').focus(); }));
+  $('#cHint').addEventListener('click', (e) => { if (e.target.id === 'cancelReply' || e.target.id === 'cancelEdit') { e.preventDefault(); cancelCompose(); } });
+  $('#feed').addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b) entryAction(b.closest('[data-id]').dataset.id, b.dataset.a); });
+  for (const id of ['#fq', '#showReports', '#onlyKey']) $(id).addEventListener('input', () => renderFeed());
+  $('#me').addEventListener('change', () => setMe(me()));
+  $('#me').addEventListener('input', renderComposerHint);
+
+  $('#incSel').addEventListener('change', (e) => selectIncident(e.target.value));
+  $('#btnNewInc').addEventListener('click', () => openIncModal(true));
+  $('#btnEditInc').addEventListener('click', () => openIncModal(!S.inc));
+  $('#inc_save').addEventListener('click', saveIncident);
+  $('#inc_cancel').addEventListener('click', () => { if (!S.incId) saveIncident(); else $('#incModal').classList.add('hidden'); });
+  $('#opChip').addEventListener('click', openOpModal);
+  $('#op_close').addEventListener('click', () => $('#opModal').classList.add('hidden'));
+  $('#op_next').addEventListener('click', () => { $('#opModal').classList.add('hidden'); startNextPeriod(); });
+  $('#op_save').addEventListener('click', () => {
+    const a = Date.parse($('#op_start').value), b = Date.parse($('#op_end').value);
+    if (!(b > a)) { toast('The period must end after it starts.', true); return; }
+    store.put('periods', { id: currentPeriod().id, start: new Date(a).toISOString(), end: new Date(b).toISOString() });
+    $('#opModal').classList.add('hidden'); renderAll();
+  });
+
+  $$('.otabs [data-tab]').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+  $$('.mobtabs [data-mob]').forEach(b => b.addEventListener('click', () => setMob(b.dataset.mob)));
+
+  const side = $('#side');
+  side.addEventListener('click', (e) => {
+    const t = e.target, d = t.dataset;
+    if (d.pk) { S.personKind = d.pk; S.editPerson = null; renderPeople(); }
+    else if (t.id === 'p_save') savePerson();
+    else if (t.id === 'p_cancel') { S.editPerson = null; renderPeople(); }
+    else if (d.pme) { setMe(store.get('roster', d.pme).name); toast('Entries will be credited to you.'); }
+    else if (d.pout) { store.put('roster', { id: d.pout, checkOut: new Date().toISOString() }); renderPeople(); renderFeed(); renderForms(); }
+    else if (d.pedit) { const p = store.get('roster', d.pedit); S.editPerson = p.id; S.personKind = p.kind === 'resource' ? 'resource' : 'person'; renderPeople(); }
+    else if (t.id === 'addObj') addObjective();
+    else if (d.delobj != null) { const p = store.get('periods', S.planPid); const o = [...(p.objectives || [])]; o.splice(+d.delobj, 1); store.put('periods', { id: p.id, objectives: o }); renderPlan(); renderForms(); }
+    else if (t.id === 'draftSit') { const ta = $('[data-pf="situation"]'); ta.value = autoSituation(ctxFor(S.planPid)); savePlanField('situation', ta.value); }
+    else if (t.id === 'chAdd') { store.put('channels', { incidentId: S.incId, order: mine('channels').length }); renderRadio(); }
+    else if (d.chdel) { store.remove('channels', d.chdel); renderRadio(); renderForms(); }
+    else if (d.form) { const who = t.closest('.frm').querySelector('[data-who]'); openForms([d.form], who?.value ? { [d.form]: d.form === '214' ? { person: who.value } : { id: who.value } } : {}); }
+    else if (d.pack) openForms(d.pack === 'iap' ? ['202', '203', '205', '205A', '206', '208'] : FORMS.map(f => f.id));
+  });
+  side.addEventListener('keydown', (e) => { if (e.target.id === 'newObj' && e.key === 'Enter') { e.preventDefault(); addObjective(); } });
+  side.addEventListener('input', (e) => {
+    const t = e.target;
+    if (t.dataset.pf) savePlanField(t.dataset.pf, t.type === 'checkbox' ? t.checked : t.value);
+    if (t.dataset.cf) saveChannel(t.closest('[data-ch]').dataset.ch, t.dataset.cf, t.value);
+  });
+  side.addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.id === 'planP') { S.planPid = t.value; renderPlan(); }
+    else if (t.dataset.pf === 'sspRequired') { store.put('periods', { id: S.planPid, sspRequired: t.checked }); renderPlan(); renderForms(); }
+    else if (t.id === 'p_position' && t.value === 'Other') { /* free choice kept */ }
+    else if (t.id === 'chPreset' && t.value !== '') { store.put('channels', { incidentId: S.incId, order: mine('channels').length, ...PRESETS[+t.value] }); renderRadio(); renderForms(); }
+    else if (t.id === 'rangeSel') { S.range = t.value; renderForms(); }
+    else if (t.id === 'rFrom' || t.id === 'rTo') renderForms();
+  });
+  store.on('reports', () => { renderFeed(); renderForms(); });
+  store.on('incidents', renderIncSel);
+  setInterval(renderOpChip, 60000);
+}
+const chPending = new Map();
+function saveChannel(id, k, v) {
+  clearTimeout(chPending.get(id + k));
+  chPending.set(id + k, setTimeout(() => saveChannelNow(id, k, v), 350));
+}
+const saveChannelNow = ((id, k, v) => { store.put('channels', { id, [k]: v }); $('#chanList').innerHTML = mine('channels').map(c => `<option value="${esc(c.name || '')}"></option>`).join(''); renderForms(); });
+function addObjective() {
+  const v = $('#newObj').value.trim(); if (!v) return;
+  const p = store.get('periods', S.planPid);
+  store.put('periods', { id: p.id, objectives: [...(p.objectives || []), v] });
+  renderPlan(); renderForms(); $('#newObj').focus();
+}
+
+// ── boot ─────────────────────────────────────────────────────────────────
+$('#me').value = store.settings().operator || '';
+wire();
+setKind('update');
+{
+  const want = new URL(location.href).searchParams.get('incident');
+  const all = incidents();
+  const pick = all.find(i => i.id === want) || all.find(i => i.id === store.settings().lastIncident) || all.find(i => i.status !== 'closed') || all[0];
+  if (pick) selectIncident(pick.id); else { renderAll(); openIncModal(true); }
+  if (new URL(location.href).searchParams.get('new') === '1') openIncModal(true);
+}

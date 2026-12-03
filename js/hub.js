@@ -21,6 +21,8 @@ const MODULES = [
     text: 'Toxic, fire and explosion threat zones for chemical releases with live weather, terrain and buildings. ERG lookup, AEGL/ERPG levels and indoor exposure.' },
   { id: 'field', icon: '📻', title: 'Field reports', href: 'field.html', phases: ['respond', 'recover'],
     text: 'Log 911 calls, responder and amateur radio traffic and spotter reports. See damage areas, estimated tornado tracks and open needs on a map.' },
+  { id: 'ops', icon: '🗂', title: 'Incident log & ICS forms', href: 'ops.html', phases: ['respond', 'recover', 'prepare'],
+    text: 'Post updates, decisions, messages and radio traffic; check people in. ICS 201, 202, 203, 205, 205A, 206, 208, 209, 211, 213, 214 and 309 build themselves from the log, ready to print for any operational period.' },
   { id: 'warn', icon: '📢', title: 'Public warning', href: 'plume.html?open=warning', phases: ['respond'],
     text: 'Draft WEA, EAS, social and Spanish messages that follow warning research, with a CAP 1.2 file for IPAWS. Runs from a hazmat model for now.', note: 'In Hazmat plume' },
   { id: 'evac', icon: '🛣', title: 'Evacuation routes', href: 'plume.html', phases: ['respond', 'prepare'],
@@ -59,7 +61,7 @@ function renderIncidents() {
     const rs = reps.filter(r => r.incidentId === i.id);
     const needs = rs.filter(r => r.needsResponse && !r.resolved && r.status !== 'false' && r.status !== 'duplicate').length;
     const last = rs.reduce((m, r) => (r.updatedAt > m ? r.updatedAt : m), '');
-    return `<a class="inc ${i.status === 'closed' ? 'closed' : ''}" href="field.html?incident=${encodeURIComponent(i.id)}">
+    return `<a class="inc ${i.status === 'closed' ? 'closed' : ''}" href="ops.html?incident=${encodeURIComponent(i.id)}">
       <div class="in">${i.exercise ? '<span class="ex">EX</span>' : ''}${esc(i.name)}</div>
       <div class="im">${esc(i.type || '')} · ${rs.length} report${rs.length === 1 ? '' : 's'}${needs ? ` · <span class="needs">${needs} need a response</span>` : ''}${i.status === 'closed' ? ' · closed' : ''}${last ? ` · updated ${new Date(last).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : ''}</div></a>`;
   }).join('') + (inc.length > 8 ? `<p class="hint">${inc.length - 8} more in Field reports.</p>` : '');

@@ -63,6 +63,7 @@ function selectIncident(id) {
   document.body.classList.toggle('exercise', !!S.inc?.exercise);
   $('#exBanner').classList.toggle('hidden', !S.inc?.exercise);
   const u = new URL(location.href); if (S.incId) u.searchParams.set('incident', S.incId); history.replaceState(null, '', u);
+  $('#lnkOps').href = S.incId ? `ops.html?incident=${encodeURIComponent(S.incId)}` : 'ops.html';
   S.tSel = null; S.selId = null;
   cancelEdit();
   renderIncSel();

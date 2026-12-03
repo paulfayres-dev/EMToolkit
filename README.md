@@ -6,6 +6,7 @@ One home for several emergency-management tools, organised by the five mission a
 |---|---|
 | `index.html` | Toolkit home: modules by phase, incidents, backup and restore |
 | `plume.html` | **PlumeScope**, the hazmat release modeller described below (also critical facilities, evacuation routes, public warning) |
+| `ops.html` | **Incident log**: running log, check-in, plan and radio channels, with ICS forms built from them |
 | `field.html` | **Field reports**: 911, responder radio, amateur radio and spotter reports on a map |
 | [WFMS](https://anchorpoint-fire.vercel.app) | Wildland Fire Management System, linked as a separate app for now |
 
@@ -27,6 +28,32 @@ There is no login yet. Everything is saved in the browser (localStorage) on one 
 | `sharing` | `{ mode: 'agency', agencies: [] }` | which other agencies may see the record |
 
 "Entered by" is a typed name or call sign. It is not an identity, and nothing in the app pretends to be a login, role or audit log.
+
+### Incident log and ICS forms (`ops.html`)
+
+Nobody fills in an ICS form. People work in a running log and the forms are built from it.
+
+- **Log.** A chat-style feed. Post an update, an action taken, a decision, a message (start with `@name` to address someone) or radio traffic (from/to call signs, channel). Star key events. Late entries take their own time. Entries are never erased: Strike crosses one out with a reason (the paper-log practice), and edits are shown as edited. Field reports appear in the feed as they arrive.
+- **People.** Check in people (name, ICS position, agency, call sign, contact) and units or teams (type, leader, number of people, assignment). "You are" says who is typing; it is a name, not a login.
+- **Plan.** Plain-language boxes per operational period: objectives, command emphasis, situation, weather, safety message, medical procedures, status numbers. Starting the next period carries the plan forward for review.
+- **Radio.** Channel list with national interoperability presets (verify against your state plan).
+- **ICS forms.** Pick an operational period, the whole incident or a custom time range, and open any form ready to print or save as PDF. Each form shows whether the record already holds enough for it.
+
+| Form | Built from |
+|---|---|
+| 201 Incident Briefing | report sketch, situation, objectives, actions and decisions, roster, units |
+| 202 Incident Objectives | Plan tab |
+| 203 Organization Assignment List | check-in positions |
+| 205 / 205A | Radio tab; roster contacts and call signs |
+| 206 Medical Plan | nearby hospitals from the facilities library, ambulance units, medical procedures |
+| 208 Safety Message | Plan tab |
+| 209 Incident Status Summary | field-report totals (people, damaged and destroyed structures), key events, status numbers |
+| 211 Check-In List | check-ins |
+| 213 General Message | each message and its reply |
+| 214 Activity Log | one per person: their posts, field reports they entered, check-in and check-out |
+| 309 Communications Log | radio entries |
+
+Layouts follow the FEMA ICS forms booklet. They are printable pages, not the FEMA fillable PDFs; signatures stay on paper.
 
 ### Field reports
 
@@ -140,6 +167,8 @@ js/hub.js             toolkit home
 js/field.js           Field reports controller
 js/fieldlib.js        report types, duplicates, damage areas, tracks, LSR/CSV/GeoJSON/KML
 js/usng.js            US National Grid / MGRS conversion
+ops.html, js/ops.js   Incident log
+js/icsforms.js        ICS form layouts built from the log
 js/main.js            app controller
 js/mapview.js         basemap styles, terrain, result layers
 js/particles.js       animated release particles
@@ -157,6 +186,7 @@ js/warning.js         public warning messages, best-practice checks, CAP 1.2
 vendor/               MapLibre GL JS 5, vector-tile, pbf (bundled, no CDN needed)
 test/model.test.mjs   physics checks
 test/field.test.mjs   field-report analysis and USNG checks
+test/ics.test.mjs     ICS form generation checks
 ```
 
 ## Roadmap ideas
