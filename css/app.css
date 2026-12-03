@@ -350,3 +350,12 @@ a.badge:hover { border-color: var(--accent); }
 .facpop .row.btns button { padding: 4px 8px; font-size: 11.5px; }
 #facModal .modal-card label, #facBody label { display: block; }
 @media (max-width: 520px) { .osmcats { grid-template-columns: 1fr; } }
+
+/* evacuation routes */
+.route { border: 1px solid var(--line); border-left: 3px solid #2ee6a6; border-radius: 8px; padding: 7px 9px; margin: 6px 0; background: rgba(46,230,166,.04); }
+.route .rt-head { font-size: 12.5px; margin-bottom: 2px; }
+.route .fmeta { font-size: 11px; color: var(--muted); margin-top: 1px; }
+.route .ok { color: #2ee6a6; } .route .bad { color: #ff8fa3; } .route .meh { color: #ffd166; }
+.route .rt-act { display: flex; gap: 6px; margin-top: 6px; }
+.route .rt-act a.small { background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 4px 9px; color: var(--text); text-decoration: none; font-size: 12px; }
+.route .rt-act button.small { padding: 4px 9px; font-size: 12px; }

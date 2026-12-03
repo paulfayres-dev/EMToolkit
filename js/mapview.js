@@ -237,6 +237,18 @@ export class MapView {
     m.addLayer({ id: 'pts-label', type: 'symbol', source: 'res-points',
       layout: { 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': 11, 'text-offset': [0, 0], 'text-allow-overlap': false },
       paint: { 'text-color': ['coalesce', ['get', 'color'], '#e6edf5'], 'text-halo-color': '#05080c', 'text-halo-width': 1.6 } });
+    // evacuation routes: dark casing, line coloured by the hazard it passes through, direction chevrons, end points
+    add('routes', { type: 'geojson', data: this.routeFC || empty });
+    m.addLayer({ id: 'route-casing', type: 'line', source: 'routes', filter: ['==', ['get', 'kind'], 'seg'], layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': '#04070b', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 5, 16, 10], 'line-opacity': 0.85 } });
+    m.addLayer({ id: 'route-line', type: 'line', source: 'routes', filter: ['==', ['get', 'kind'], 'seg'], layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.6, 16, 6] } });
+    m.addLayer({ id: 'route-arrows', type: 'symbol', source: 'routes', filter: ['==', ['get', 'kind'], 'seg'],
+      layout: { 'symbol-placement': 'line', 'symbol-spacing': 70, 'text-field': '›', 'text-font': ['Noto Sans Bold'], 'text-size': 16, 'text-keep-upright': false, 'text-rotation-alignment': 'map', 'text-allow-overlap': true },
+      paint: { 'text-color': '#04070b', 'text-halo-color': 'rgba(255,255,255,.35)', 'text-halo-width': 0.5 } });
+    m.addLayer({ id: 'route-link', type: 'line', source: 'routes', filter: ['==', ['get', 'kind'], 'link'], paint: { 'line-color': '#e6edf5', 'line-width': 1.4, 'line-dasharray': [1, 2] } });
+    m.addLayer({ id: 'route-ends', type: 'circle', source: 'routes', filter: ['==', ['get', 'kind'], 'end'],
+      paint: { 'circle-radius': 6, 'circle-color': '#2ee6a6', 'circle-stroke-color': '#04070b', 'circle-stroke-width': 2 } });
     // critical facilities: halo for affected sites, category icon, name label when zoomed in
     add('facilities', { type: 'geojson', data: this.facFC || empty });
     this._addFacilityImages();
@@ -258,6 +270,7 @@ export class MapView {
     if (!this.facImages) return;
     for (const [k, img] of Object.entries(this.facImages)) if (!this.map.hasImage('fac-' + k)) this.map.addImage('fac-' + k, img, { pixelRatio: 2 });
   }
+  setRoutes(fc) { this.routeFC = fc; this.map.getSource('routes')?.setData(fc); }
   setFacilities(fc) { this.facFC = fc; this.map.getSource('facilities')?.setData(fc); }
   setFacilitiesVisible(on) {
     this.facVisible = on;

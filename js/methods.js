@@ -67,6 +67,14 @@ export const METHODS_HTML = `
 <li>Each facility is a single point (an imported polygon is reduced to its centroid), so large campuses can be partly inside a zone while their point is not. Facility data are only as complete as their source; OpenStreetMap coverage varies.</li>
 </ul>
 
+<h3>Evacuation routes</h3>
+<ul>
+<li>Drivable OpenStreetMap roads (motorway to residential, excluding private and no-access ways) are downloaded around the release and built into a directed graph, honouring one-way streets; travel time uses the posted speed limit, or a default for the road class. Only the largest connected part of the network is used.</li>
+<li>Each road segment's travel time is multiplied by 1 + <i>p</i>, where <i>p</i> depends on the most severe hazard at its ends or midpoint: highest threat zone 400, next 150, lowest 60 (the same for VCE overpressure zones and fire or blast radii), ERG initial isolation 200, ERG protective-action area 10, wind-shift band 6 (optional). Dijkstra's algorithm then finds the least-cost path. Routes therefore go around hazard areas whenever any road alternative exists, and a start inside a zone leaves it by the least-exposed way.</li>
+<li>“Nearest clear shelter” stops at the first shelter outside all hazard areas; “nearest safe area” stops at the first road node at least 250 m clear of every hazard area.</li>
+<li>Not modelled: traffic, road closures, contraflow, bridges or level crossings blocked by the incident, or a wind shift during the evacuation. Re-run the routes when the model is re-run.</li>
+</ul>
+
 <h3>9 · Limitations</h3>
 <ul>
 <li>Single-point, steady meteorology over the whole domain; no spatially varying wind field, sea breeze, or valley-flow modelling beyond the steering heuristic.</li>

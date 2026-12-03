@@ -19,6 +19,7 @@ import { initQty, getQ, setQ, setSystem, fmtDistance, fmtArea, fmtSpeed, fmtMass
 import { ERG_WEB, ERG_GUIDES, ergIsolation, chemicalLinks, REG_LIBRARY, HAZARD_CLASSES, EMS_FIRE, IMDG_SEGREGATION_TERMS } from './refs.js';
 import { METHODS_HTML } from './methods.js';
 import { exportReport, exportGeoJSON, exportKML, exportPNG, download } from './export.js';
+import { fetchRoadGraph, covers, snap, hazardField, classifyGraph, shortestPath, safeTest, describePath, googleMapsLink } from './evac.js';
 import { FAC_CATS, catOf, loadFacilities, saveFacilities, mergeFacilities, newId, parseFacilityFile, fetchOSMFacilities, assessFacilities, rowStatus, publicName, facilityIconImages, facilitiesCSV } from './facilities.js';
 
 const $ = (s) => document.querySelector(s);
@@ -41,6 +42,8 @@ const S = {
   mode: null,               // 'pick' | 'probe' | 'addfac'
   fac: loadFacilities(),    // critical facilities (this browser only)
   facRows: [],
+  routes: [], roadGraph: null, evacC: null, routeStart: null,
+  evac: { dest: 'shelter', band: true, erg: true },
 };
 
 // ───────────────────────── init ─────────────────────────
@@ -204,6 +207,8 @@ function setMode(m) {
   $('#btnPickSource').classList.toggle('on', m === 'pick');
   $('#btnProbe').classList.toggle('on', m === 'probe');
   $$('[data-addfac]').forEach(b => b.classList.toggle('on', m === 'addfac'));
+  $('#evPick')?.classList.toggle('on', m === 'route');
+  if (m !== 'route') S.routeStart = null;
   map.getCanvas().style.cursor = m ? 'crosshair' : '';
   if (m === 'addfac') toast('Click the map where the facility is.');
   if (m === 'pick') toast('Click the map to place the release point.');
@@ -248,6 +253,7 @@ map.on('click', (e) => {
   if (S.mode === 'pick') { setSite(e.lngLat.lat, e.lngLat.lng); setMode(null); return; }
   if (S.mode === 'probe') { doProbe(e.lngLat); return; }
   if (S.mode === 'addfac') { setMode(null); openFacModal({ lat: e.lngLat.lat, lon: e.lngLat.lng }); return; }
+  if (S.mode === 'route') { onRouteClick(e.lngLat); return; }
   const hit = map.getLayer('fac-icons') ? map.queryRenderedFeatures([[e.point.x - 6, e.point.y - 6], [e.point.x + 6, e.point.y + 6]], { layers: ['fac-icons'] })[0] : null;
   if (hit) facPopup(hit.properties.id);
 });
@@ -685,6 +691,8 @@ async function run() {
     res.input = { site: { ...S.site }, src, hazard, levelsUser: S.levels.map(l => ({ ...l })), time: modelTime(), wxSource: S.wxRecord?.source || 'manual entry', envInfo: envInfo(env), units: S.units };
     S.result = res;
     S.probe = null; probeMarker?.remove(); probeMarker = null;
+    if (S.routes.length) { S.routes = []; drawRoutes(); }
+    S.evacC = null;
     const ramp = isDisp ? levels : S.levels;
     showResultsColumn();
     mv.showResult(res, S.frame, ramp);
@@ -811,10 +819,11 @@ function renderResults() {
   $('#results').innerHTML = `
     <div class="res-section"><div style="font-weight:600;font-size:14px">${esc(c.name)} — ${esc((HAZARDS[r.hazard] || 'Explosion'))}</div>
       <div class="hint" style="margin-top:2px">${esc(S.site.label || `${S.site.lat.toFixed(4)}, ${S.site.lon.toFixed(4)}`)}</div></div>
-    ${main}<div class="res-section" id="facSection"></div>${warn}${srcStats}${atm}${poi}${ref}${notes}
+    ${main}<div class="res-section" id="facSection"></div><div class="res-section" id="evacSection"></div>${warn}${srcStats}${atm}${poi}${ref}${notes}
     <div class="disclaimer">Screening-level estimates for planning, training and investigation support. Results depend strongly on inputs and on simplified models with known limitations (see Methods). They are not a substitute for professional judgement, validated regulatory models, or real-time air monitoring. Verify chemical data against primary sources.</div>`;
   if (S.probe) renderProbe();
   renderFacSection();
+  renderEvacSection();
 }
 function fmtLevel(v, unit, c) {
   if (unit === 'ppm') return `${fmtPpm(v)} ppm${v >= 1e4 ? '' : ` · ${ppmToMgm3(v, c.mw).toPrecision(3)} mg/m³`}`;
@@ -828,7 +837,7 @@ function renderLegend(levels, hazard) {
   const el = $('#legend');
   const r = S.result, L = S.legend;
   const ergOn = $('#btnERG').classList.contains('on') && S.ergOverlay;
-  if (!r && !ergOn && !(S.fac.length && mv.facVisible !== false)) { el.classList.add('hidden'); return; }
+  if (!r && !ergOn && !S.routes.length && !(S.fac.length && mv.facVisible !== false)) { el.classList.add('hidden'); return; }
   el.classList.remove('hidden');
   const us = S.units === 'imperial';
   const muted = 'color:#8b9bb0';
@@ -857,6 +866,13 @@ function renderLegend(levels, hazard) {
   const facHits = S.facRows.filter(x => x.rank < Infinity).length;
   if (S.fac.length && mv.facVisible !== false) {
     h += `<div class="lg-sec">Critical facilities</div><div class="lg-note">${S.fac.length} loaded. Icon = category; a coloured ring marks a site inside a threat zone, the wind-shift band (grey) or an ERG area${facHits ? ` — <b>${facHits}</b> affected` : ''}. Click an icon for details.</div>`;
+  }
+  if (S.routes.length) {
+    h += `<div class="lg-sec">Evacuation routes</div>
+      <div class="lg-row"><span class="lg-sw" style="background:#2ee6a6"></span>Clear of the hazard areas</div>
+      <div class="lg-row"><span class="lg-sw" style="background:#ffd166"></span>Through the wind-shift band</div>
+      <div class="lg-row"><span class="lg-sw" style="background:#ff3b5c"></span>Through a threat zone (zone colour)</div>
+      <div class="lg-note">Chevrons show the direction of travel; ● marks the destination. Planning aid only — confirm roads are open and the wind has not changed.</div>`;
   }
   if (ergOn) {
     const ov = S.ergOverlay, fromErg = ov.iso && ov.iso.m.v === ov.isoM && ov.pad.km.v === ov.padKm;
@@ -1028,14 +1044,14 @@ $('#ergApply').addEventListener('click', () => {
   S.ergOverlay = { ...(ERG.dist || { source: 'manual entry' }), isoM: iso, padKm: pad / 1000, lat: S.site.lat, lon: S.site.lon, dirTo };
   $('#btnERG').classList.add('on');
   $('#ergModal').classList.add('hidden');
-  refreshLegend(); refreshFacilities();
+  refreshLegend(); refreshFacilities(); S.evacC = null;
   const us = S.units === 'imperial';
   const ov = S.ergOverlay, fromErg = ov.iso && ov.iso.m.v === iso && ov.pad.km.v === pad / 1000;
   const isoT = fromErg ? (us ? `${ov.iso.ft.raw} ft` : `${ov.iso.m.raw} m`) : (us ? `${Math.round(iso * 3.28084)} ft` : `${iso} m`);
   const padT = fromErg ? (us ? `${ov.pad.mi.raw} mi` : `${ov.pad.km.raw} km`) : (us ? `${(pad / 1609.344).toFixed(1)} mi` : `${pad / 1000} km`);
   toast(`ERG overlay: isolate ${isoT} (red), protect ${padT} downwind (${$('#ergPeriod').value}, violet).`, false, 6000);
 });
-$('#ergClear').addEventListener('click', () => { mv.setERG({ type: 'FeatureCollection', features: [] }); $('#btnERG').classList.remove('on'); $('#ergModal').classList.add('hidden'); refreshLegend(); refreshFacilities(); });
+$('#ergClear').addEventListener('click', () => { mv.setERG({ type: 'FeatureCollection', features: [] }); $('#btnERG').classList.remove('on'); $('#ergModal').classList.add('hidden'); refreshLegend(); refreshFacilities(); S.evacC = null; });
 
 // ───────────────────────── critical facilities ─────────────────────────
 const facById = (id) => S.fac.find(f => f.id === id);
@@ -1124,10 +1140,11 @@ function facPopup(id) {
     ${r ? `<div style="margin:6px 0 2px">${st ? chip(st) : '<span class="hint">Outside the risk areas</span>'} <span class="hint">${fmtDistance(r.dist, S.units)} ${compass(r.brg)} of the source</span></div>` : ''}
     ${r?.peakOut != null ? `<div class="hint">Peak ${fmtPpm(r.peakOut)} ppm outdoors · ${fmtPpm(r.peakIn)} ppm indoors${r.arrival != null ? ` · arrives ≈ ${fmtDuration(r.arrival)}` : ''}</div>` : ''}
     <div class="hint" style="margin-top:4px">${esc(f.src || '')}</div>
-    <div class="row btns" style="margin-top:8px">${S.result?.kind === 'plume' ? '<button data-fp="probe">⌖ Threat here</button>' : ''}<button data-fp="edit">Edit</button><button data-fp="del">Delete</button></div></div>`;
+    <div class="row btns" style="margin-top:8px">${S.result ? '<button data-fp="route">🛣 Route out</button>' : ''}${S.result?.kind === 'plume' ? '<button data-fp="probe">⌖ Threat here</button>' : ''}<button data-fp="edit">Edit</button><button data-fp="del">Delete</button></div></div>`;
   facPop?.remove();
   facPop = new maplibregl.Popup({ maxWidth: '300px', offset: 12 }).setLngLat([f.lon, f.lat]).setHTML(html).addTo(map);
   const el = facPop.getElement();
+  el.querySelector('[data-fp="route"]')?.addEventListener('click', () => { facPop.remove(); routeFromPoint({ lon: f.lon, lat: f.lat, label: publicName(f), fac: f.id }); });
   el.querySelector('[data-fp="probe"]')?.addEventListener('click', () => doProbe({ lng: f.lon, lat: f.lat }));
   el.querySelector('[data-fp="edit"]').addEventListener('click', () => { facPop.remove(); openFacModal(f); });
   el.querySelector('[data-fp="del"]').addEventListener('click', () => { if (!confirm(`Delete “${f.name}”?`)) return; S.fac = S.fac.filter(x => x.id !== id); facPop.remove(); persistFac(); });
@@ -1262,6 +1279,175 @@ function facReportHTML() {
 }
 refreshFacilities();
 $('#optACH').addEventListener('change', () => { if (S.result) refreshFacilities(); });
+// ───────────────────────── evacuation routes ─────────────────────────
+const fmtTime = (s) => s < 90 ? `${Math.max(1, Math.round(s / 60))} min` : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min`;
+function outerReach() {
+  const r = S.result; if (!r) return 0;
+  return Math.max(0, ...(r.kind === 'plume' ? r.zones.map(z => z.reach || z.distance || 0) : (r.thermal?.zones || r.blast?.zones || []).map(z => z.distance || 0)));
+}
+/** Road graph around the release covering the given points (re-downloaded only when it must grow). */
+async function ensureGraph(points = []) {
+  if (!S.site) throw new Error('Set the release location first.');
+  const f = makeLocalFrame(S.site.lat, S.site.lon);
+  let need = Math.max(3000, outerReach() * 1.5 + 2500, ergActive() ? ergActive().padM + 2000 : 0);
+  for (const p of points) { const [x, y] = f.toENU(p.lon, p.lat); need = Math.max(need, Math.max(Math.abs(x), Math.abs(y)) + 2500); }
+  need = Math.min(Math.ceil(need / 1000) * 1000, 20000);
+  const G = S.roadGraph;
+  if (G && Math.abs(G.lat - S.site.lat) < 1e-6 && Math.abs(G.lon - S.site.lon) < 1e-6 && G.R >= need) return G;
+  status(`Downloading roads within ${fmtDistance(need, S.units)}…`, true);
+  try {
+    S.roadGraph = await fetchRoadGraph(S.site.lat, S.site.lon, need, { onProgress: (m) => status(m, true) });
+  } finally { status('Ready'); }
+  S.evacC = null;
+  if (S.roadGraph.nodes < 2) throw new Error('No roads found around the release point.');
+  return S.roadGraph;
+}
+function evacCost(G) {
+  const key = `${G.R}|${S.evac.band}|${S.evac.erg}`;
+  if (S.evacC && S.evacC.key === key && S.evacC.result === S.result) return S.evacC;
+  const H = hazardField({ result: S.result, frame: S.frame, erg: ergActive(), avoidBand: S.evac.band, avoidErg: S.evac.erg });
+  S.evacC = { key, result: S.result, H, C: classifyGraph(G, H) };
+  return S.evacC;
+}
+/** Compute one route. start {lon, lat, label}; returns a route object, or {skip: reason}. */
+function computeRoute(G, start, dest, destPt) {
+  const { H, C } = evacCost(G);
+  const s0 = snap(G, start.lon, start.lat);
+  if (!s0 || s0.d > 1500) return { skip: 'no road within 1 mile' };
+  let isTarget, toLabel = null, endLL = null, note = '';
+  let mode = dest;
+  if (mode === 'shelter') {
+    const shel = S.facRows.filter(r => catOf(r.f.cat).refuge && r.rank === Infinity && covers(G, r.f.lon, r.f.lat));
+    const tgt = new Map();
+    for (const r of shel) { const sn = snap(G, r.f.lon, r.f.lat); if (sn && sn.d < 1000 && C.ncat[sn.i] === 0) tgt.set(sn.i, r.f); }
+    if (tgt.size) { isTarget = (i) => tgt.has(i); toLabel = (i) => tgt.get(i).name; endLL = (i) => [tgt.get(i).lon, tgt.get(i).lat]; }
+    else { mode = 'safe'; note = 'No clear shelter in range — routed to the nearest safe area instead.'; }
+  }
+  if (mode === 'safe') {
+    isTarget = safeTest(G, C, H, 250);
+    if (isTarget(s0.i)) return { skip: 'already outside the hazard areas' };
+    toLabel = () => 'Safe area';
+  }
+  if (mode === 'point') {
+    const t = snap(G, destPt.lon, destPt.lat);
+    if (!t) return { skip: 'no road near the destination' };
+    isTarget = (i) => i === t.i; toLabel = () => destPt.label || 'Chosen point'; endLL = () => [destPt.lon, destPt.lat];
+  }
+  const p = shortestPath(G, C, s0.i, isTarget);
+  if (!p) return { skip: 'no connected road route found' };
+  const d = describePath(G, C, H, p, [start.lon, start.lat], endLL ? endLL(p.target) : null);
+  d.segs.forEach(sg => { sg.color = H.cats[sg.cat].color; });
+  let to = toLabel(p.target);
+  if (to === 'Safe area') { const nm = G.names[G.way[p.edges[p.edges.length - 1]]] || ''; to = `Safe area${nm ? ` — ${nm}` : ''}`; }
+  const [ex, ey] = makeLocalFrame(S.site.lat, S.site.lon).toENU(...d.coords[d.coords.length - 1]);
+  return { id: newId('r'), from: start.label || `${start.lat.toFixed(4)}, ${start.lon.toFixed(4)}`, fac: start.fac, to, ...d, note,
+    endDist: Math.hypot(ex, ey), endBrg: (Math.atan2(ex, ey) * 180 / Math.PI + 360) % 360, startInZone: C.ncat[s0.i] !== 0 && H.cats[C.ncat[s0.i]].zone,
+    link: googleMapsLink(d.coords), hazardsChecked: H.cats.slice(1).map(c => c.label) };
+}
+async function routeFromPoint(start, destPt = null) {
+  if (!S.result) return toast('Run the model first.', true);
+  if (S.evac.dest === 'point' && !destPt) { S.routeStart = start; setMode('route'); S.routeStart = start; toast('Now click the destination on the map.'); return; }
+  try {
+    const G = await ensureGraph(destPt ? [start, destPt] : [start]);
+    const r = computeRoute(G, start, S.evac.dest, destPt);
+    if (r.skip) return toast(`${start.label || 'This point'}: ${r.skip}.`, r.skip.startsWith('already') ? false : true, 6000);
+    S.routes = S.routes.filter(x => !(x.fac && x.fac === r.fac));
+    S.routes.unshift(r); drawRoutes(); renderEvacSection(); fitRoute(r);
+    $('#evacSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (e) { console.error(e); toast(e.message, true, 8000); }
+}
+function onRouteClick(ll) {
+  const p = { lon: ll.lng, lat: ll.lat };
+  if (S.evac.dest === 'point') {
+    if (!S.routeStart) { S.routeStart = p; toast('Start set — now click the destination.'); return; }
+    const st = S.routeStart; setMode(null); routeFromPoint(st, p); return;
+  }
+  setMode(null); routeFromPoint(p);
+}
+async function routeAffected() {
+  const rows = S.facRows.filter(r => r.rank < Infinity).slice(0, 40);
+  if (!rows.length) return toast(S.fac.length ? 'No facility is inside the hazard areas.' : 'Add facilities first (Facilities button).', true);
+  try {
+    const G = await ensureGraph(rows.map(r => r.f));
+    status(`Routing ${rows.length} facilities…`, true);
+    await new Promise(r => setTimeout(r, 20));
+    const out = [], skipped = [];
+    for (const r of rows) {
+      const x = computeRoute(G, { lon: r.f.lon, lat: r.f.lat, label: publicName(r.f), fac: r.f.id }, S.evac.dest === 'point' ? 'shelter' : S.evac.dest);
+      if (x.skip) skipped.push(`${publicName(r.f)} (${x.skip})`); else out.push(x);
+    }
+    S.routes = [...out, ...S.routes.filter(x => !out.some(o => o.fac && o.fac === x.fac))];
+    drawRoutes(); renderEvacSection();
+    if (out.length) fitRoute({ coords: out.flatMap(r => r.coords) });
+    status('Ready');
+    toast(`${out.length} route${out.length === 1 ? '' : 's'} computed${skipped.length ? `; skipped: ${skipped.slice(0, 4).join('; ')}${skipped.length > 4 ? '…' : ''}` : ''}.`, false, 8000);
+  } catch (e) { status('Ready'); console.error(e); toast(e.message, true, 8000); }
+}
+function drawRoutes() {
+  const feats = [];
+  for (const r of S.routes) {
+    for (const sg of r.segs) feats.push({ type: 'Feature', properties: { kind: 'seg', id: r.id, color: sg.color }, geometry: { type: 'LineString', coordinates: sg.coords } });
+    const c = r.coords;
+    if (r.segs.length) {
+      feats.push({ type: 'Feature', properties: { kind: 'link' }, geometry: { type: 'LineString', coordinates: [c[0], r.segs[0].coords[0]] } });
+      const last = r.segs[r.segs.length - 1].coords; feats.push({ type: 'Feature', properties: { kind: 'link' }, geometry: { type: 'LineString', coordinates: [last[last.length - 1], c[c.length - 1]] } });
+    }
+    feats.push({ type: 'Feature', properties: { kind: 'end', id: r.id }, geometry: { type: 'Point', coordinates: c[c.length - 1] } });
+  }
+  mv.setRoutes({ type: 'FeatureCollection', features: feats });
+  refreshLegend();
+}
+function fitRoute(r) {
+  const b = r.coords.reduce((bb, p) => bb.extend(p), new maplibregl.LngLatBounds(r.coords[0], r.coords[0]));
+  map.fitBounds(b, { padding: 80, maxZoom: 16, duration: 900, pitch: map.getPitch(), bearing: map.getBearing() });
+}
+function routeExposure(r) {
+  if (!r.exposure.length) return `<span class="ok">✓ Clear of all hazard areas checked</span>`;
+  const z = r.exposure.filter(x => x.zone);
+  const txt = r.exposure.map(x => `${fmtDistance(x.m, S.units)} through ${esc(x.label)}`).join(', ');
+  return z.length && r.startInZone ? `<span class="bad">⚠ Starts inside a hazard area — leaves by the least-exposed road: ${txt}</span>`
+    : z.length ? `<span class="bad">⚠ No route avoids the hazard areas: ${txt}</span>` : `<span class="meh">△ ${txt}</span>`;
+}
+function renderEvacSection() {
+  const el = $('#evacSection'); if (!el || !S.result) return;
+  const ergOn = !!ergActive();
+  const U = S.units;
+  el.innerHTML = `<h3>Evacuation routes</h3>
+    <div class="row two"><label>Destination<select id="evDest">
+      <option value="shelter">Nearest clear shelter</option><option value="safe">Nearest safe area</option><option value="point">A point I choose</option></select></label>
+      <div class="row btns" style="align-self:end;margin:0"><button id="evAll" class="primary-soft" style="width:100%">Route affected facilities</button></div></div>
+    <div class="row checks"><label class="chk"><input type="checkbox" id="evBand"${S.evac.band ? ' checked' : ''}> Treat the wind-shift band as hazardous</label>
+      ${ergOn ? `<label class="chk"><input type="checkbox" id="evErg"${S.evac.erg ? ' checked' : ''}> Avoid ERG areas</label>` : ''}</div>
+    <div class="row btns"><button id="evPick" class="toggle${S.mode === 'route' ? ' on' : ''}">✚ Route from a point</button>${S.routes.length ? '<button id="evClear">Clear routes</button>' : ''}</div>
+    <div id="evList">${S.routes.map((r, i) => `<div class="route" data-r="${i}">
+      <div class="rt-head"><b>${esc(r.from)}</b> → ${esc(r.to)}</div>
+      <div class="fmeta">${fmtDistance(r.length, U)} · ≈ ${fmtTime(r.time)} drive${r.via.length ? ` · via ${esc(r.via.slice(0, 4).join(', '))}${r.via.length > 4 ? '…' : ''}` : ''}</div>
+      <div class="fmeta">Ends ${fmtDistance(r.endDist, U)} ${compass(r.endBrg)} of the release, ${windRel(r.endBrg)}</div>
+      <div class="fmeta">${routeExposure(r)}</div>${r.note ? `<div class="fmeta">${esc(r.note)}</div>` : ''}
+      <div class="rt-act"><button class="small" data-rz="${i}">Show</button>${r.link ? `<a class="small" href="${r.link}" target="_blank" rel="noopener">Google Maps ↗</a>` : ''}<button class="small" data-rd="${i}">Remove</button></div></div>`).join('')}</div>
+    <p class="hint">Routes use OpenStreetMap roads (speed limits, one-way streets) and the fastest path after weighting each road by the hazard it passes through: threat zones (and ERG isolation) are avoided whenever any alternative exists${S.evac.band ? ', the wind-shift band is strongly discouraged' : ''}. A “safe area” is a road at least 250 m clear of every hazard area. Destinations are planning aids only: road closures, traffic, contraflow and a changing wind are not modelled. The Google Maps link follows the route through waypoints; Google does not know about the plume.</p>`;
+  $('#evDest').value = S.evac.dest;
+  $('#evDest').onchange = (e) => { S.evac.dest = e.target.value; };
+  $('#evBand').onchange = (e) => { S.evac.band = e.target.checked; S.evacC = null; };
+  $('#evErg') && ($('#evErg').onchange = (e) => { S.evac.erg = e.target.checked; S.evacC = null; });
+  $('#evAll').onclick = routeAffected;
+  $('#evPick').onclick = () => { setMode(S.mode === 'route' ? null : 'route'); if (S.mode === 'route') toast(S.evac.dest === 'point' ? 'Click the start point, then the destination.' : 'Click the start point on the map.'); };
+  $('#evClear') && ($('#evClear').onclick = () => { S.routes = []; drawRoutes(); renderEvacSection(); });
+  el.querySelectorAll('[data-rz]').forEach(b => b.onclick = () => fitRoute(S.routes[+b.dataset.rz]));
+  el.querySelectorAll('[data-rd]').forEach(b => b.onclick = () => { S.routes.splice(+b.dataset.rd, 1); drawRoutes(); renderEvacSection(); });
+}
+function routesGeoJSON() {
+  return { type: 'FeatureCollection', features: S.routes.map(r => ({ type: 'Feature', properties: { from: r.from, to: r.to, length_m: Math.round(r.length), drive_time_min: +(r.time / 60).toFixed(1), via: r.via.join('; '),
+    exposure: r.exposure.map(x => `${Math.round(x.m)} m ${x.label}`).join('; ') || 'clear', google_maps: r.link }, geometry: { type: 'LineString', coordinates: r.coords } })) };
+}
+function evacReportHTML() {
+  if (!S.routes.length) return '';
+  const U = S.units;
+  return `<h2>Evacuation routes</h2><table class="zt"><tr><th>From</th><th>To</th><th>Distance / drive</th><th>Via</th><th>Hazard exposure</th></tr>
+  ${S.routes.map(r => `<tr><td>${esc(r.from)}</td><td>${esc(r.to)}</td><td>${fmtDistance(r.length, U)} / ${fmtTime(r.time)}</td><td>${esc(r.via.slice(0, 5).join(', '))}</td><td>${r.exposure.length ? r.exposure.map(x => `${fmtDistance(x.m, U)} ${esc(x.label)}`).join('; ') : 'clear'}</td></tr>`).join('')}</table>
+  <p class="sub">Hazard-weighted fastest routes on OpenStreetMap roads${S.evac.band ? ', treating the wind-shift band as hazardous' : ''}. Planning aid — confirm road status and current wind before use.</p>`;
+}
+
 // ───────────────────────── forecast timeline ─────────────────────────
 function setupTimeline() {
   const tl = $('#timeline');
@@ -1298,6 +1484,7 @@ $$('[data-export]').forEach(b => b.addEventListener('click', async () => {
   $('#exportMenu').classList.add('hidden');
   const k = b.dataset.export;
   if (k === 'json') return download(`${slug()}.plumescope.json`, JSON.stringify({ ...snapshot(), facilities: S.fac }, null, 2), 'application/json');
+  if (k === 'routes') { if (!S.routes.length) return toast('No evacuation routes yet.', true); return download(`${slug()}-evacuation-routes.geojson`, JSON.stringify(routesGeoJSON(), null, 1), 'application/geo+json'); }
   if (k === 'faccsv') { if (!S.facRows.length) return toast('No facilities loaded — add some from the Facilities panel.', true); return download(`${slug()}-facilities.csv`, facilitiesCSV(S.facRows.filter(x => x.rank < Infinity), (m) => fmtDistance(m, S.units)), 'text/csv'); }
   if (!S.result) return toast('Run a scenario first.', true);
   if (k === 'png') return exportPNG(map, `${slug()}.png`);
@@ -1307,7 +1494,7 @@ $$('[data-export]').forEach(b => b.addEventListener('click', async () => {
     const t = S.result.input.time, sp = solarPosition(t, S.frame.lat0, S.frame.lon0);
     const timeHTML = `${esc(fmtWhen(t))}<br>Sun ${sp.alt >= 0 ? `${sp.alt.toFixed(0)}° above` : `${(-sp.alt).toFixed(0)}° below`} the horizon, bearing ${sp.az.toFixed(0)}° — ${sp.alt > 0 ? 'day' : 'night'}`;
     const ergHTML = ergReportSection({ un: S.result.chem.un, units: S.units, presetId: S.result.input.src.preset || '', overlay: $('#btnERG').classList.contains('on') ? S.ergOverlay : null });
-    return exportReport({ result: S.result, frame: S.frame, map, name: $('#scenarioName').value, units: S.units, probe: S.probe, levels: S.levels, timeHTML, ergHTML, facHTML: facReportHTML() });
+    return exportReport({ result: S.result, frame: S.frame, map, name: $('#scenarioName').value, units: S.units, probe: S.probe, levels: S.levels, timeHTML, ergHTML, facHTML: facReportHTML() + evacReportHTML() });
   }
 }));
 function slug() { return ($('#scenarioName').value || 'scenario').replace(/[^\w-]+/g, '_').slice(0, 60); }

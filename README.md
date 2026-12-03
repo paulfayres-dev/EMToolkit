@@ -42,6 +42,8 @@ Stability class is computed (Pasquill–Turner) from wind, solar altitude and cl
 
 **Critical facilities** — add schools, childcare, hospitals, nursing homes, fire/police/EMS stations, government and 911 centres, water and wastewater plants, power plants and substations, fuel sites, shelters and STEER registrants. Click to add on the map, import CSV / GeoJSON / KML (e.g. HIFLD Open layers, county GIS, shelter lists, a STEER export; type is guessed from the type or name columns), or pull them from OpenStreetMap within a chosen radius. Every run (and every ERG overlay) checks each facility against the modelled threat zones, the wind-shift band and the ERG isolation / protective-action areas, and lists the affected sites by severity with arrival time and peak outdoor and indoor concentration. Shelters inside a risk area are flagged “do not use”, and clear shelters crosswind or upwind are suggested. The list goes into the printed report and can be exported as CSV. Facilities are stored only in the browser; STEER registrants' names are never shown on the map and are replaced by the address in reports and CSV exports.
 
+**Evacuation routes** — from any affected facility (one click routes them all), a facility's popup, or any point on the map, to the nearest shelter that is clear of the hazard areas, the nearest safe area (a road at least 250 m clear of every hazard), or a destination you choose. Routing runs in the browser on OpenStreetMap roads (speed limits, one-way streets) downloaded around the release; each road's travel time is weighted by the hazard it passes through, so threat zones and ERG isolation areas are avoided whenever any alternative exists, the wind-shift band is strongly discouraged, and a start point inside a zone leaves by the least-exposed road. Each route lists distance, drive time, streets, where it ends relative to the wind, and any distance it spends in a hazard area, with a Google Maps link that follows it. Routes appear in the report and export as GeoJSON.
+
 ## Where it goes beyond ALOHA
 
 | | ALOHA 5.4 | PlumeScope |
@@ -74,7 +76,7 @@ ALOHA's DEGADIS heavy-gas model is replaced by the Britter–McQuaid Workbook co
 | [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) | DEM | Open data; attribution per the dataset. |
 | Esri World Imagery | satellite basemap | Esri terms; attribution shown. |
 | [PubChem](https://pubchem.ncbi.nlm.nih.gov) | chemical lookup | Public; ≤ 5 requests/s. |
-| [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) | facilities from OpenStreetMap | Public; light, on-demand use only. Data © OpenStreetMap contributors (ODbL). |
+| [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) | facilities and road network from OpenStreetMap | Public; light, on-demand use only. Data © OpenStreetMap contributors (ODbL). |
 
 ## Project layout
 
@@ -93,6 +95,7 @@ js/refs.js            ERG / IMDG / CFR reference data
 js/methods.js         methods & references text
 js/export.js          report, PNG, GeoJSON, KML
 js/facilities.js      critical facilities: categories, import, OSM, impact assessment
+js/evac.js            evacuation routing: road graph, hazard weighting, shortest path
 vendor/               MapLibre GL JS 5, vector-tile, pbf (bundled, no CDN needed)
 test/model.test.mjs   physics checks
 ```

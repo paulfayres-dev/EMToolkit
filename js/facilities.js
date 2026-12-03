@@ -193,13 +193,18 @@ export async function fetchOSMFacilities(lat, lon, R, cats, { signal } = {}) {
   for (const k of cats) for (const [key, re] of catOf(k).osm) sel.push(`nwr["${key}"~"^(${re})$"](around:${Math.round(R)},${lat.toFixed(5)},${lon.toFixed(5)});`);
   if (!sel.length) return [];
   const q = `[out:json][timeout:60];(${sel.join('')});out center tags 3000;`;
+  const j = await overpass(q, { signal });
+  return (j.elements || []).map(el => osmToFacility(el, cats)).filter(Boolean);
+}
+
+/** Run an Overpass QL query, trying mirror servers in turn. */
+export async function overpass(q, { signal } = {}) {
   let lastErr;
   for (const url of OVERPASS) {
     try {
       const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const j = await r.json();
-      return (j.elements || []).map(el => osmToFacility(el, cats)).filter(Boolean);
+      return await r.json();
     } catch (e) { if (e.name === 'AbortError') throw e; lastErr = e; }
   }
   throw new Error(`OpenStreetMap query failed (${lastErr?.message || 'no response'})`);
@@ -228,7 +233,7 @@ function inRing(x, y, ring) {
   }
   return inside;
 }
-const inPolys = (x, y, polys) => polys.some(p => inRing(x, y, p[0]) && !p.slice(1).some(h => inRing(x, y, h)));
+export const inPolys = (x, y, polys) => polys.some(p => inRing(x, y, p[0]) && !p.slice(1).some(h => inRing(x, y, h)));
 
 /** Wind-direction uncertainty sector drawn on the map: centre bearing (rad, toward), half-angle (rad), radius (m). */
 export function uncertaintySector(result) {
