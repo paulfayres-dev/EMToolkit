@@ -77,7 +77,7 @@ Nobody fills in an ICS form. People work in a running log and the forms are buil
 
 ## Planning P
 
-`planning.html` walks the EOC through the planning cycle for an incident, drawn as the P. Meetings held during Operational Period N plan Operational Period N+1, and the cycle ends with the briefing at the start of N+1.
+`planning.html` walks the EOC through the planning cycle for an incident, drawn as the P. Meetings during Operational Period N plan Operational Period N+1, and the cycle ends with the briefing at the start of N+1.
 
 - **Schedule.** Each Operational Period gets its meetings automatically from its start and end: objectives meeting, command and general staff meeting, tactics meeting, planning meeting and the Operational Period briefing, with the work periods between them (preparing for tactics, preparing for planning, IAP preparation and approval). The first Operational Period also gets the initial response leg: notifications, initial assessment, policy group briefing, the ICS 201 incident briefing and the initial EOC command meeting. Times follow the Operational Period if it changes, until you set a meeting's time yourself.
 - **Each meeting** has its chair, who attends (taken from the org chart, with unstaffed seats shown), a standard agenda with who presents each item, a place, notes and decisions. Decisions go to the incident log.

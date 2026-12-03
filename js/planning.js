@@ -1,6 +1,7 @@
 // Planning P page: the meeting cycle for one Operational Period, drawn as
 // the P, with each meeting's time, attendees from the org chart, agenda,
-// notes and decisions. Meetings held in period N plan period N+1.
+// notes and decisions. Meetings in period N plan period N+1. A completed
+// step is stored with status 'held' (kept for saved data).
 import * as store from './store.js';
 import { esc } from './store.js';
 import { mountShell } from './shell.js';
@@ -111,7 +112,7 @@ function renderDetail() {
       <label>Where<input id="mLoc" list="places" value="${esc(m.location || '')}" placeholder="${esc(place(null))}"></label></div>
       <p class="chair">Chaired by ${who(s.chair, org)}${s.chair !== 'Planning Section Chief' ? ` · facilitated by ${who('Planning Section Chief', org)}` : ''}</p>`;
   else if (s.kind === 'work') timeHtml = `<p class="chair">Work period${dueOf(s.id, times) ? `, done by <b>${when(dueOf(s.id, times))}</b>` : ''}. Not a meeting: the sections work on their pieces.</p>`;
-  d.innerHTML = `<div class="dh"><h2>${esc(s.title)}</h2>${s.alias ? `<span class="alias">${esc(s.alias)}</span>` : ''}<span class="mst ${m.status}">${m.status === 'held' ? (s.kind === 'meeting' ? 'Held' : 'Done') : m.status === 'skipped' ? 'Skipped' : 'To do'}</span></div>
+  d.innerHTML = `<div class="dh"><h2>${esc(s.title)}</h2>${s.alias ? `<span class="alias">${esc(s.alias)}</span>` : ''}<span class="mst ${m.status}">${m.status === 'held' ? 'Completed' : m.status === 'skipped' ? 'Skipped' : 'To do'}</span></div>
     ${timeHtml}
     ${s.attend ? `<h3>Attending${s.everyone ? ` <span class="gets">everyone coming on in OP ${per().n + 1}</span>` : ''}</h3><div class="att">${[...new Set(s.attend)].map(pos => `<span class="${holderOf(org, pos) ? '' : 'un'}">${who(pos, org)}</span>`).join('')}</div>` : ''}
     <h3>${s.kind === 'meeting' ? 'Agenda' : 'Checklist'}</h3>
@@ -123,7 +124,7 @@ function renderDetail() {
     <ul class="decs">${decisions.map(x => `<li>${esc(x.text)} <span class="by">${esc(x.from || '')} ${hm(Date.parse(x.at))}</span></li>`).join('') || '<li class="none">None recorded.</li>'}</ul>
     <div class="addline"><input id="mDec" placeholder="Record a decision, e.g. Open a second shelter at Crandall High School"><button class="small" id="bDec">Add</button></div>
     <div class="dbtns">${s.attend ? `<button class="ghost" id="bNotify" title="Send the time, place and agenda to everyone attending, through Messages">${m.notifiedAt ? 'Notify again' : 'Notify attendees'}</button>` : ''}
-      ${m.status === 'scheduled' ? `<button class="primary" id="bHeld">${s.kind === 'meeting' ? 'Mark held' : 'Mark done'}</button><button class="ghost" id="bSkip">Skip</button>` : '<button class="ghost" id="bReopen">Reopen</button>'}
+      ${m.status === 'scheduled' ? `<button class="primary" id="bHeld">Mark completed</button><button class="ghost" id="bSkip">Skip</button>` : '<button class="ghost" id="bReopen">Reopen</button>'}
       <button class="ghost" id="bPrint">Print ${s.kind === 'meeting' ? 'agenda and minutes' : 'checklist'}</button></div>
     ${m.notifiedAt ? `<p class="hint">Attendees notified ${when(Date.parse(m.notifiedAt))}.</p>` : ''}`;
 }
@@ -178,7 +179,7 @@ function setStatus(status) {
   if (!needMe()) return;
   const s = STEP[S.sel], m = mtg(S.sel);
   store.put('meetings', { id: m.id, status, ...(status === 'held' ? { heldAt: new Date().toISOString(), heldBy: me() } : {}) });
-  if (status === 'held') logIt(`${s.title} ${s.kind === 'meeting' ? 'held' : 'done'} (planning OP ${per().n + 1}). ${(m.done || []).length} of ${s.agenda.length} ${s.kind === 'meeting' ? 'agenda items' : 'checklist items'} covered.${m.notes ? ` Notes: ${m.notes.slice(0, 300)}` : ''}`, { meetingId: m.id });
+  if (status === 'held') logIt(`${s.title} completed (planning OP ${per().n + 1}). ${(m.done || []).length} of ${s.agenda.length} ${s.kind === 'meeting' ? 'agenda items' : 'checklist items'} covered.${m.notes ? ` Notes: ${m.notes.slice(0, 300)}` : ''}`, { meetingId: m.id });
   if (status === 'skipped') logIt(`${s.title} skipped (planning OP ${per().n + 1}).`, { meetingId: m.id });
   if (status === 'held' || status === 'skipped') S.sel = null;
   render();
@@ -190,7 +191,7 @@ function printAgendas(steps) {
     const org = orgFor(s), decs = store.list('log', x => x.meetingId === m.id && x.kind === 'decision');
     return `<section class="page">${i.exercise ? '<div class="exb">EXERCISE · EXERCISE · EXERCISE</div>' : ''}
       <table class="ics"><tr><th class="title" colspan="3">${esc(s.title.toUpperCase())}${s.alias ? ` (${esc(s.alias)})` : ''}</th></tr>
-      <tr><td class="b">Incident: <b>${esc(i.name)}</b></td><td class="b">Held during OP ${p.n}; plans OP ${p.n + 1}</td>
+      <tr><td class="b">Incident: <b>${esc(i.name)}</b></td><td class="b">During OP ${p.n}; plans OP ${p.n + 1}</td>
       <td class="b">${s.kind === 'meeting' ? `${day(Date.parse(m.at))} ${hm(Date.parse(m.at))}, ${m.dur || s.dur} min<br>${esc(place(m))}` : s.kind === 'work' && dueOf(id, times) ? `Due ${day(dueOf(id, times))} ${hm(dueOf(id, times))}` : ''}</td></tr>
       ${s.chair ? `<tr><td class="b" colspan="3">Chair: ${esc(s.chair)} ${esc(holderOf(org, s.chair))}${s.chair !== 'Planning Section Chief' && s.kind === 'meeting' ? ` &nbsp; Facilitator: Planning Section Chief ${esc(holderOf(org, 'Planning Section Chief'))}` : ''}</td></tr>` : ''}</table>
       ${s.attend ? `<table class="ics small"><tr><th>Attending</th><th>Name</th><th style="width:12%">Present</th></tr>${[...new Set(s.attend)].map(pos => `<tr><td>${esc(pos)}</td><td>${esc(holderOf(org, pos))}</td><td>☐</td></tr>`).join('')}</table>` : ''}
