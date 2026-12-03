@@ -36,10 +36,14 @@
 
 <main class="olayout">
   <section class="feedcol" id="feedCol">
+    <button class="rail" id="railFeed" title="Show the log">›<span>Log</span></button>
     <div class="feedtools">
       <input id="fq" placeholder="Search the log">
+      <select id="fPer" title="Show one Operational Period or all of them"></select>
+      <div class="seg" id="fView" role="group" aria-label="View"><button data-view="list" class="on" title="Everything in time order">Timeline</button><button data-view="cols" title="A column for each section">By section</button></div>
       <label class="chk"><input type="checkbox" id="showReports" checked> Field reports</label>
       <label class="chk"><input type="checkbox" id="onlyKey"> Key events only</label>
+      <div class="secchips" id="fSecs" aria-label="Sections shown"></div>
     </div>
     <div class="feed" id="feed" aria-live="polite"></div>
     <form class="composer" id="composer" autocomplete="off">
@@ -72,7 +76,9 @@
     </form>
   </section>
 
+  <div class="splitter" id="split" role="separator" aria-orientation="vertical" aria-label="Drag to resize the log and the panel; double-click to reset" tabindex="0" title="Drag to resize. Drag to either edge to collapse that side. Double-click to reset."></div>
   <aside class="fpanel" id="side">
+    <button class="rail" id="railSide" title="Show People, Org, Assign, Plan, Radio and ICS forms">‹<span>Panel</span></button>
     <div class="tabs otabs" role="tablist">
       <button data-tab="people" class="on">People</button>
       <button data-tab="org">Org</button>

@@ -9,7 +9,7 @@ import { agency, firstPeriodEnd } from './agency.js';
 import { profile } from './shell.js';
 import { loadFacilities } from './facilities.js';
 import { INCIDENT_TYPES, typeOf, tOf, SOURCE } from './fieldlib.js';
-import { ORG, ESF, ORIGINS, seatOf } from './eoc.js';
+import { ORG, ESF, ORIGINS, seatOf, SECTION_OF } from './eoc.js';
 import { carryOf, copyOrg as copyOrgP, planNext, periodLen, retime, lineUp } from './periods.js';
 import { phoneInput, readPhone, fmtPhone } from './phone.js';
 import { TX_COUNTIES, US_STATES, RESOURCE_TYPES, CHECKIN_PLACES, datalist, used, knownAgencies } from './lists.js';
@@ -156,21 +156,94 @@ function feedItems() {
   for (const x of mine('log')) items.push({ t: atOf(x), kind: 'log', x });
   for (const p of mine('roster')) {
     if (onlyKey) continue;
-    items.push({ t: Date.parse(p.checkIn), kind: 'sys', icon: '⇥', text: `${p.name} checked in${p.kind === 'resource' ? `${p.type ? ` (${p.type})` : ''}${p.leader ? `, leader ${p.leader}` : ''}` : p.position ? ` as ${p.position}` : ''}${p.checkInLocation ? ` at ${p.checkInLocation}` : ''}` });
-    if (p.checkOut) items.push({ t: Date.parse(p.checkOut), kind: 'sys', icon: '⇤', text: `${p.name} checked out` });
+    items.push({ t: Date.parse(p.checkIn), kind: 'sys', p, icon: '⇥', text: `${p.name} checked in${p.kind === 'resource' ? `${p.type ? ` (${p.type})` : ''}${p.leader ? `, leader ${p.leader}` : ''}` : p.position ? ` as ${p.position}` : ''}${p.checkInLocation ? ` at ${p.checkInLocation}` : ''}` });
+    if (p.checkOut) items.push({ t: Date.parse(p.checkOut), kind: 'sys', p, icon: '⇤', text: `${p.name} checked out` });
   }
   if ($('#showReports').checked && !onlyKey) for (const r of mine('reports')) items.push({ t: tOf(r), kind: 'rep', r });
   if (!onlyKey) for (const m of mine('messages')) items.push({ t: atOf(m), kind: 'dm', m });
   const txt = (i) => i.kind === 'dm' ? `${i.m.text} ${i.m.from} ${(i.m.to || []).join(' ')} ${i.m.subject}` : i.kind === 'log' ? `${i.x.text} ${i.x.from} ${i.x.to} ${i.x.subject} ${i.x.reply}` : i.kind === 'rep' ? `${typeOf(i.r.type).label} ${i.r.location} ${i.r.narrative} #${i.r.seq}` : i.text;
-  return items.filter(i => (!onlyKey || (i.kind === 'log' && (i.x.key || i.x.kind === 'decision'))) && (!q || txt(i).toLowerCase().includes(q))).sort((a, b) => a.t - b.t);
+  const per = logPer();
+  return items.filter(i => (!onlyKey || (i.kind === 'log' && (i.x.key || i.x.kind === 'decision'))) && (!q || txt(i).toLowerCase().includes(q)) && (!per || periodAt(i.t)?.id === per))
+    .map(i => ({ ...i, sec: sectionOfItem(i) })).sort((a, b) => a.t - b.t);
+}
+
+// ── log views: by Operational Period, and by section ─────────────────────
+const SECS = [
+  ['cmd', 'Command', '#ff9f1c'], ['ops', 'Operations', '#ff4d6d'], ['plans', 'Planning', '#4cc9f0'], ['log', 'Logistics', '#ffd166'],
+  ['fin', 'Finance/Admin', '#78dca0'], ['intel', 'Intelligence/Investigations', '#b892ff'], ['field', 'Field reports', '#8aa0b4'], ['other', 'Unassigned', '#6c7a89'],
+];
+const SEC_OF_GROUP = { policy: 'cmd', mgmt: 'cmd', command: 'cmd', reps: 'cmd', field: 'ops', ops: 'ops', plans: 'plans', log: 'log', fin: 'fin', intel: 'intel' };
+const logView = () => ({ view: 'list', per: 'all', hide: [], ...(store.settings().opsLog || {}) });
+const saveLogView = (v) => store.saveSettings({ opsLog: { ...logView(), ...v } });
+function logPer() { const v = logView().per; if (v === 'all') return null; if (v === 'cur') return currentPeriod()?.id || null; return periods().some(p => p.id === v) ? v : null; }
+/** Which section someone was working in at a time: their seat on that period's org chart, else their check-in position. */
+function sectionOfPerson(name, pos, t) {
+  if (pos && SECTION_OF[pos]) return SEC_OF_GROUP[SECTION_OF[pos]];
+  const p = periodAt(t) || currentPeriod();
+  const o = p && store.list('org', o => o.incidentId === S.incId && o.periodId === p.id && same(o.name, name))[0];
+  const g = o && (o.section || SECTION_OF[o.position]);
+  if (g) return SEC_OF_GROUP[g];
+  const r = mine('roster').find(r => r.kind !== 'resource' && same(r.name, name));
+  return r?.position && SECTION_OF[r.position] ? SEC_OF_GROUP[SECTION_OF[r.position]] : 'other';
+}
+function sectionOfItem(i) {
+  if (i.kind === 'rep') return 'field';
+  if (i.kind === 'dm') return sectionOfPerson(i.m.from, i.m.fromPosition, i.t);
+  if (i.kind === 'sys') return i.p?.kind === 'resource' ? 'plans' : sectionOfPerson(i.p?.name, i.p?.position, i.t);
+  const x = i.x;
+  if (x.requestId) return 'log';
+  if (x.assignmentId) return 'ops';
+  if (x.meetingId) return 'plans';
+  return sectionOfPerson(x.from, x.fromPosition, i.t);
+}
+function renderLogTools(items) {
+  const v = logView(), sel = $('#fPer'), ps = periods(), cur = currentPeriod();
+  sel.innerHTML = `<option value="all">All Operational Periods</option><option value="cur">Current Operational Period${cur ? ` (OP ${cur.n})` : ''}</option>${ps.map(p => `<option value="${p.id}">Operational Period ${p.n} · ${fmtRange(pStart(p), pEnd(p))}</option>`).join('')}`;
+  sel.value = [...sel.options].some(o => o.value === v.per) ? v.per : 'all';
+  $$('#fView [data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === v.view));
+  const n = (k) => items.filter(i => i.sec === k).length;
+  $('#fSecs').innerHTML = SECS.map(([k, l, c]) => `<button data-sec="${k}" class="${v.hide.includes(k) ? '' : 'on'}" style="--sc:${c}" title="Show or hide ${l}">${l}<i>${n(k)}</i></button>`).join('')
+    + (v.hide.length ? '<button class="all" data-sec="*">Show all</button>' : '');
+}
+
+function itemHTML(i) {
+  if (i.kind === 'sys') return `<div class="ent sys"><div class="av">${i.icon}</div><div class="eh"><span class="tm">${hm(i.t)}</span><span>${esc(i.text)}</span></div></div>`;
+  if (i.kind === 'rep') {
+    const r = i.r, t = typeOf(r.type);
+    return `<div class="ent sys rep"><div class="av">${t.icon}</div><div class="eh"><span class="tm">${hm(i.t)}</span><b>Field report #${r.seq}</b><span class="pos">${esc(SOURCE[r.source]?.label || '')}${r.sourceDetail ? ` ${esc(r.sourceDetail)}` : ''}${r.enteredBy ? ` · entered by ${esc(r.enteredBy)}` : ''}</span></div>
+      <div class="eb"><a href="field.html?incident=${encodeURIComponent(S.incId)}">${esc(t.label)}${r.location ? ` · ${esc(r.location)}` : ''}</a>${r.narrative ? ` · ${esc(r.narrative)}` : ''}${r.status === 'confirmed' ? ' · confirmed' : ''}</div></div>`;
+  }
+  if (i.kind === 'dm') {
+    const m = i.m;
+    return `<div class="ent dm"><div class="av" style="background:${colorFor(m.from)}">${initials(m.from)}</div>
+      <div class="eh"><b>${esc(m.from)}</b>${m.fromPosition ? `<span class="pos">${esc(m.fromPosition)}</span>` : ''} <span class="to">→ ${esc((m.to || []).join(', '))}</span><span class="tm">${hm(i.t)}</span><span class="kb message">Message</span>${m.subject ? `<span class="pos"><b>${esc(m.subject)}</b>${m.msgNo ? ` · #${m.msgNo}` : ''}</span>` : ''}</div>
+      <div class="eb">${esc(m.text)}</div>
+      <div class="acts" style="display:flex"><a class="btnlink2" href="messages.html#t=${encodeURIComponent(m.threadId || m.id)}">Open conversation</a></div></div>`;
+  }
+  return entryHTML(i.x);
 }
 function renderFeed(scroll) {
   const f = $('#feed');
   const atBottom = f.scrollHeight - f.scrollTop - f.clientHeight < 80;
   if (!S.incId) { f.innerHTML = '<div class="emptyhint">Start an incident to begin the log.</div>'; return; }
-  const items = feedItems();
+  const all = feedItems(), v = logView();
+  renderLogTools(all);
+  const items = all.filter(i => !v.hide.includes(i.sec));
+  f.classList.toggle('cols', v.view === 'cols');
+  if (v.view === 'cols') {
+    // One column per section shown; each keeps its own scroll, newest at the bottom.
+    const keepTop = new Map($$('.scol', f).map(c => [c.dataset.sec, c.querySelector('.scb').scrollTop]));
+    f.innerHTML = SECS.filter(([k]) => !v.hide.includes(k)).map(([k, l, c]) => {
+      const list = items.filter(i => i.sec === k);
+      let html = '', lastDay = '';
+      for (const i of list) { const d = new Date(i.t).toDateString(); if (d !== lastDay) { lastDay = d; html += `<div class="dayhead">${dayLabel(i.t)}</div>`; } html += itemHTML(i); }
+      return `<section class="scol" data-sec="${k}" style="--sc:${c}"><h4>${esc(l)}<span>${list.length}</span><button data-hidesec="${k}" title="Hide this column">✕</button></h4><div class="scb">${html || '<div class="empty">Nothing yet</div>'}</div></section>`;
+    }).join('') || '<div class="emptyhint">Every section is hidden. Pick one above, or Show all.</div>';
+    for (const c of $$('.scol', f)) { const b = c.querySelector('.scb'); b.scrollTop = keepTop.has(c.dataset.sec) && !scroll ? keepTop.get(c.dataset.sec) : b.scrollHeight; }
+    return;
+  }
   if (!items.length) {
-    f.innerHTML = `<div class="emptyhint"><b>Just start typing below.</b><br>Post what is happening, what you did and what you decided. Message someone with @name. Check people in on the People tab.<br><br>Every entry is filed under the right Operational Period and person, and the ICS forms (201, 202, 203, 205, 205A, 206, 208, 209, 211, 213, 214, 309) are ready on the ICS forms tab.</div>`;
+    f.innerHTML = all.length || logPer() ? '<div class="emptyhint">Nothing matches the filters above.</div>' : `<div class="emptyhint"><b>Just start typing below.</b><br>Post what is happening, what you did and what you decided. Message someone with @name. Check people in on the People tab.<br><br>Every entry is filed under the right Operational Period and person, and the ICS forms (201, 202, 203, 205, 205A, 206, 208, 209, 211, 213, 214, 309) are ready on the ICS forms tab.</div>`;
     return;
   }
   let html = '', lastP = undefined, lastDay = '';
@@ -179,18 +252,7 @@ function renderFeed(scroll) {
     if (p?.id !== lastP) { lastP = p?.id; html += `<div class="phead">${p ? `Operational Period ${p.n} · ${fmtRange(pStart(p), pEnd(p))}` : 'Outside any Operational Period'}</div>`; lastDay = ''; }
     const day = new Date(i.t).toDateString();
     if (day !== lastDay) { lastDay = day; html += `<div class="dayhead">${dayLabel(i.t)}</div>`; }
-    if (i.kind === 'sys') html += `<div class="ent sys"><div class="av">${i.icon}</div><div class="eh"><span class="tm">${hm(i.t)}</span><span>${esc(i.text)}</span></div></div>`;
-    else if (i.kind === 'rep') {
-      const r = i.r, t = typeOf(r.type);
-      html += `<div class="ent sys rep"><div class="av">${t.icon}</div><div class="eh"><span class="tm">${hm(i.t)}</span><b>Field report #${r.seq}</b><span class="pos">${esc(SOURCE[r.source]?.label || '')}${r.sourceDetail ? ` ${esc(r.sourceDetail)}` : ''}${r.enteredBy ? ` · entered by ${esc(r.enteredBy)}` : ''}</span></div>
-        <div class="eb"><a href="field.html?incident=${encodeURIComponent(S.incId)}">${esc(t.label)}${r.location ? ` · ${esc(r.location)}` : ''}</a>${r.narrative ? ` · ${esc(r.narrative)}` : ''}${r.status === 'confirmed' ? ' · confirmed' : ''}</div></div>`;
-    } else if (i.kind === 'dm') {
-      const m = i.m;
-      html += `<div class="ent dm"><div class="av" style="background:${colorFor(m.from)}">${initials(m.from)}</div>
-        <div class="eh"><b>${esc(m.from)}</b>${m.fromPosition ? `<span class="pos">${esc(m.fromPosition)}</span>` : ''} <span class="to">→ ${esc((m.to || []).join(', '))}</span><span class="tm">${hm(i.t)}</span><span class="kb message">Message</span>${m.subject ? `<span class="pos"><b>${esc(m.subject)}</b>${m.msgNo ? ` · #${m.msgNo}` : ''}</span>` : ''}</div>
-        <div class="eb">${esc(m.text)}</div>
-        <div class="acts" style="display:flex"><a class="btnlink2" href="messages.html#t=${encodeURIComponent(m.threadId || m.id)}">Open conversation</a></div></div>`;
-    } else html += entryHTML(i.x);
+    html += itemHTML(i);
   }
   f.innerHTML = html;
   if (scroll || atBottom) f.scrollTop = f.scrollHeight;
@@ -683,6 +745,16 @@ function wire() {
   $('#cHint').addEventListener('click', (e) => { if (e.target.id === 'cancelReply' || e.target.id === 'cancelEdit') { e.preventDefault(); cancelCompose(); } });
   $('#feed').addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b) entryAction(b.closest('[data-id]').dataset.id, b.dataset.a); });
   for (const id of ['#fq', '#showReports', '#onlyKey']) $(id).addEventListener('input', () => renderFeed());
+  $('#fPer').addEventListener('change', (e) => { saveLogView({ per: e.target.value }); renderFeed(true); });
+  $('#fView').addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b) { saveLogView({ view: b.dataset.view }); renderFeed(true); } });
+  $('#fSecs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-sec]'); if (!b) return;
+    const k = b.dataset.sec, hide = new Set(logView().hide);
+    if (k === '*') hide.clear(); else hide.has(k) ? hide.delete(k) : hide.add(k);
+    saveLogView({ hide: [...hide] }); renderFeed(true);
+  });
+  $('#feed').addEventListener('click', (e) => { const b = e.target.closest('[data-hidesec]'); if (b) { saveLogView({ hide: [...new Set([...logView().hide, b.dataset.hidesec])] }); renderFeed(); } });
+  initSplit();
   $('#me').addEventListener('change', () => setMe(me()));
   $('#me').addEventListener('input', renderComposerHint);
 
@@ -773,6 +845,49 @@ function wire() {
   store.on('org', () => { if (!document.activeElement?.closest('#tab-org')) renderOrg(); });
   store.on('log', () => { renderFeed(); renderForms(); });
   setInterval(renderOpChip, 60000);
+}
+// ── resizable split: drag the line; drag to an edge to collapse that side ──
+const SIDE_DEFAULT = 430, SIDE_MIN = 260, FEED_MIN = 320, SNAP = 140;
+function applySplit(v = store.settings().opsSplit || {}) {
+  document.body.classList.toggle('side-min', v.min === 'side');
+  document.body.classList.toggle('feed-min', v.min === 'feed');
+  const w = Math.max(SIDE_MIN, Math.min(v.w || SIDE_DEFAULT, innerWidth - FEED_MIN - 7));
+  $('.olayout').style.setProperty('--sideW', v.w ? `${w}px` : '');
+  $('#split').setAttribute('aria-valuenow', String(w));
+}
+function setSplit(v) { store.saveSettings({ opsSplit: { ...(store.settings().opsSplit || {}), ...v } }); applySplit(); renderFeed(); }
+function initSplit() {
+  const sp = $('#split');
+  sp.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); sp.setPointerCapture(e.pointerId); document.body.classList.add('dragging');
+    const move = (ev) => {
+      const x = Math.max(0, Math.min(innerWidth, ev.clientX)), side = innerWidth - x - 4;
+      // Past the snap point on either edge the side collapses to a rail.
+      if (side < SNAP) { document.body.classList.add('side-min'); document.body.classList.remove('feed-min'); sp.dataset.min = 'side'; delete sp.dataset.w; return; }
+      if (x < SNAP + 60) { document.body.classList.add('feed-min'); document.body.classList.remove('side-min'); sp.dataset.min = 'feed'; delete sp.dataset.w; return; }
+      document.body.classList.remove('side-min', 'feed-min'); sp.dataset.min = '';
+      const w = Math.max(SIDE_MIN, Math.min(side, innerWidth - FEED_MIN - 7));
+      sp.dataset.w = w; $('.olayout').style.setProperty('--sideW', `${w}px`);
+    };
+    const up = () => {
+      sp.removeEventListener('pointermove', move); sp.removeEventListener('pointerup', up); sp.removeEventListener('pointercancel', up);
+      document.body.classList.remove('dragging');
+      setSplit({ ...(sp.dataset.w ? { w: +sp.dataset.w } : {}), min: sp.dataset.min || null });
+      delete sp.dataset.w; delete sp.dataset.min;
+    };
+    sp.addEventListener('pointermove', move); sp.addEventListener('pointerup', up); sp.addEventListener('pointercancel', up);
+  });
+  sp.addEventListener('dblclick', () => setSplit({ w: null, min: null }));
+  sp.addEventListener('keydown', (e) => {
+    const v = store.settings().opsSplit || {}, w = v.w || SIDE_DEFAULT;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); setSplit(v.min === 'side' ? { min: null } : v.min === 'feed' ? {} : { w: Math.min(w + 40, innerWidth - FEED_MIN - 7) }); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); setSplit(v.min === 'feed' ? { min: null } : v.min === 'side' ? {} : w - 40 < SIDE_MIN ? { min: 'side' } : { w: w - 40 }); }
+    if (e.key === 'Home') setSplit({ min: 'feed' }); if (e.key === 'End') setSplit({ min: 'side' });
+  });
+  $('#railSide').addEventListener('click', () => setSplit({ min: null }));
+  $('#railFeed').addEventListener('click', () => setSplit({ min: null }));
+  addEventListener('resize', () => applySplit());
+  applySplit();
 }
 const chPending = new Map();
 function saveChannel(id, k, v) {
