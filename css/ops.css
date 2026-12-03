@@ -44,7 +44,11 @@ body.exercise .olayout { top: 80px; }
 .composer:not(.k-message):not(.k-radio) .msgonly, .composer:not(.k-radio) .radioonly, .composer.k-radio .msgonly2 { display: none; }
 .cmain { display: flex; gap: 8px; margin-top: 6px; align-items: stretch; }
 .cmain textarea { flex: 1; margin: 0; min-height: 52px; font-size: 13.5px; }
-.cside { display: flex; flex-direction: column; gap: 6px; width: 180px; }
+.cside { display: flex; flex-direction: column; gap: 6px; width: 210px; }
+.cside .dtp { margin-top: 0; min-width: 0; }
+.cside .dtp .dtp-text { min-width: 0; font-size: 11.5px; padding: 5px 2px 5px 7px; }
+.cside .dtp .dtp-btn { min-height: 26px; padding: 0 7px; }
+@media (max-width: 1500px) { body.ops .shtz { display: none; } }
 .cside input { background: rgba(5, 9, 14, .6); border: 1px solid var(--line); border-radius: 8px; padding: 5px 7px; font-size: 11.5px; color: var(--muted); }
 .cside button { flex: 1; }
 .chint { color: var(--faint); font-size: 11px; margin-top: 4px; min-height: 14px; }
@@ -101,7 +105,8 @@ body.exercise .olayout { top: 80px; }
   .ops .top-actions { gap: 6px; }
   .ops .top-actions .btnlink2 { display: none; }
   .me input { width: 96px; }
-  .cside { width: 120px; }
+  .cside { width: 150px; }
+  .cside .dtp-z { display: none; }
   .cline { flex-wrap: wrap; } .cline select { flex-basis: 100%; }
   .ent .acts { display: flex; position: static; grid-column: 2; margin-top: 4px; }
 }
@@ -186,3 +191,23 @@ body.dragging { cursor: col-resize; user-select: none; }
 .scol .dayhead { margin: 6px 0 2px; }
 .scol .empty { color: var(--faint); font-size: 12px; text-align: center; padding: 16px 0; }
 .ent .sectag { font-size: 10.5px; border-radius: 5px; padding: 0 5px; border: 1px solid var(--sc); color: var(--muted); }
+/* Typing check at check-in */
+.tyck { margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; }
+.tyck > summary { cursor: pointer; font-weight: 600; padding: 2px 0; }
+.tyck > summary .muted { font-weight: 400; font-size: 11.5px; }
+.tynums { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 0 8px; }
+.tylist { display: grid; gap: 4px; margin-top: 8px; }
+.tyi { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.tri { display: inline-flex; flex: none; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.tri button { width: 30px; height: 26px; padding: 0; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.tri button + button { border-left: 1px solid var(--line); }
+.tri button.yes { background: rgba(61, 220, 151, .2); color: var(--green); }
+.tri button.no { background: rgba(255, 59, 92, .18); color: #ff8095; }
+.tyv { margin-top: 8px; padding: 7px 9px; border-radius: 8px; font-size: 12.5px; border: 1px solid var(--line); }
+.tyv.ok { border-color: rgba(61, 220, 151, .5); background: rgba(61, 220, 151, .08); }
+.tyv.warn { border-color: rgba(255, 159, 28, .55); background: rgba(255, 159, 28, .08); }
+.tyv div { margin-top: 3px; }
+.tyb { display: inline-block; font-size: 10.5px; font-weight: 600; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.tyb.ok { color: var(--green); border-color: rgba(61, 220, 151, .45); }
+.tyb.warn { color: var(--orange); border-color: rgba(255, 159, 28, .5); }
+.askrow { grid-template-columns: 90px 1fr; }

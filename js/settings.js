@@ -6,6 +6,7 @@ import { mountShell, profile } from './shell.js';
 import { agency, saveAgency } from './agency.js';
 import { ALL_POSITIONS } from './icsforms.js';
 import { phoneInput, readPhone } from './phone.js';
+import { BUILT_IN, SOURCES, VERIFY_NOTE, listToText, textToItems } from './typing.js';
 import { TX_COUNTIES, US_STATES, NWS_OFFICES, datalist, knownAgencies } from './lists.js';
 
 mountShell({ module: 'settings' });
@@ -55,6 +56,19 @@ const SECTIONS = {
       <div class="row three"><label>Length (hours)<input id="ag_opHours" type="number" min="1" max="72" value="${esc(a.opHours)}"></label>${field('ag_opShift', 'Shift change (optional)', a.opShift, 'placeholder="07:00"')}</div>
       <p class="hint">With a shift change of 07:00 and 12-hour periods, the first period of a new incident runs to the next 07:00 or 19:00, then 12 hours at a time.</p></div>`;
   },
+  typing() {
+    const t = agency().typing || {}, hidden = new Set(t.hidden || []), custom = t.custom || [];
+    return `<h1>Typing checklists <span class="scope agency">Agency-wide</span><span class="saved">Saved</span></h1>
+    <p class="lead">Lists offered at check-in to confirm a unit meets the type it was ordered as. The check is optional. Turn off lists you never use, and add your own for anything else (ambulances, crews, equipment).</p>
+    <div class="stcard"><h2>Built-in lists</h2><p class="hint">${esc(VERIFY_NOTE)}</p>
+      ${Object.keys(SOURCES).filter(k => k !== 'agency').map(src => `<h3 class="tyh">${esc(SOURCES[src].label)}</h3><p class="hint">${esc(SOURCES[src].long)}</p>
+        <div class="tyall">${BUILT_IN.filter(l => l.src === src).map(l => `<label class="chk"><input type="checkbox" data-tyshow="${l.id}"${hidden.has(l.id) ? '' : ' checked'}> ${esc(l.label)} <span class="muted">(${l.items.length} items)</span></label>`).join('')}</div>`).join('')}</div>
+    <div class="stcard"><h2>Your agency's lists</h2>
+      <p class="hint">One item per line. A line like <code>Tank >= 500</code> or <code>Personnel at least 4</code> asks for a number (tank, pump, 2½" hose, 1½" hose, 1" hose, personnel, hand tools); any other line is a yes or no item. "Fits" lists words in the unit's kind that suggest this list, e.g. <code>ambulance|medic</code>.</p>
+      <div id="tyCustom">${custom.map((l, i) => tyRow(l, i)).join('') || '<p class="muted">None yet.</p>'}</div>
+      <div class="row two"><label>Start from<select id="tyFrom"><option value="">A blank list</option>${BUILT_IN.map(l => `<option value="${l.id}">${esc(l.label)} (${esc(SOURCES[l.src].label)})</option>`).join('')}</select></label><div class="row btns" style="align-self:end"><button id="tyAdd">+ Add a list</button></div></div>
+    </div>`;
+  },
   data() {
     const n = (c) => store.list(c).length;
     let fac = 0; try { fac = JSON.parse(localStorage.getItem('plumescope:facilities') || '[]').length; } catch { /* ignore */ }
@@ -87,6 +101,15 @@ const SECTIONS = {
   },
 };
 
+function tyRow(l, i) {
+  return `<div class="tyrow" data-ty="${i}"><div class="row two"><label>Name<input class="ty_label" value="${esc(l.label || '')}" placeholder="Ambulance, ALS (county standard)"></label><label>Fits<input class="ty_match" value="${esc(l.match || '')}" placeholder="ambulance|medic"></label></div>
+    <label>Items<textarea class="ty_items" rows="5">${esc(listToText(l))}</textarea></label><div class="row btns"><button class="small" data-tydel="${i}">Remove this list</button></div></div>`;
+}
+function saveTyping(patch) { const t = agency().typing || {}; saveAgency({ typing: { hidden: t.hidden || [], custom: t.custom || [], ...patch } }); flash(); }
+function readCustom() {
+  return [...document.querySelectorAll('.tyrow')].map((r, i) => ({ id: (agency().typing?.custom || [])[i]?.id || `agency-${Date.now().toString(36)}-${i}`, label: r.querySelector('.ty_label').value.trim() || 'Untitled list',
+    match: r.querySelector('.ty_match').value.trim(), items: textToItems(r.querySelector('.ty_items').value) }));
+}
 function show(sec) {
   if (!SECTIONS[sec]) sec = 'profile';
   document.querySelectorAll('.stnav a').forEach(a => a.classList.toggle('on', a.dataset.sec === sec));
@@ -103,9 +126,16 @@ body.addEventListener('input', (e) => {
     const k = id.slice(3);
     saveAgency({ [k]: k === 'state' || k === 'nwsOffice' ? v.toUpperCase() : k === 'opHours' ? Math.max(1, +v || 12) : v }); flash();
   } else if (id === 'pr_units') { try { localStorage.setItem('plumescope:units', v); } catch { /* ignore */ } flash(); }
+  else if (e.target.closest('.tyrow')) saveTyping({ custom: readCustom() });
   else if (id === 'pr_meFromProfile') { store.saveSettings({ meFromProfile: v }); flash(); }
 });
 body.addEventListener('click', (e) => {
+  if (e.target.id === 'tyAdd') {
+    const from = BUILT_IN.find(l => l.id === $('#tyFrom').value);
+    saveTyping({ custom: [...readCustom(), { id: `agency-${Date.now().toString(36)}`, label: from ? `${from.label} (our standard)` : 'New list', match: from?.family === 'engine' ? 'engine|brush|pumper' : from?.family === 'tender' ? 'tender|tanker' : '', items: from ? from.items : [] }] });
+    show('typing'); document.querySelector('.tyrow:last-of-type .ty_label')?.focus(); return;
+  }
+  if (e.target.dataset.tydel != null) { if (!confirm('Remove this list?')) return; const c = readCustom(); c.splice(+e.target.dataset.tydel, 1); saveTyping({ custom: c }); show('typing'); return; }
   if (e.target.id === 'dl') {
     const blob = new Blob([JSON.stringify(store.backup())], { type: 'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `em-toolkit-backup_${new Date().toISOString().slice(0, 10)}.json`;
@@ -119,6 +149,7 @@ body.addEventListener('click', (e) => {
   }
 });
 body.addEventListener('change', async (e) => {
+  if (e.target.dataset.tyshow) { const h = new Set(agency().typing?.hidden || []); e.target.checked ? h.delete(e.target.dataset.tyshow) : h.add(e.target.dataset.tyshow); saveTyping({ hidden: [...h] }); return; }
   if (e.target.id !== 'rs' || !e.target.files[0]) return;
   try { const c = store.restore(JSON.parse(await e.target.files[0].text())); toast(`Backup merged: ${Object.entries(c).map(([k, v]) => `${v} ${k}`).join(', ') || 'nothing newer than what is here'}.`); }
   catch (err) { toast(esc(err.message), true); }

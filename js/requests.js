@@ -119,7 +119,7 @@ export function arrive(id, { units = [], location = '', by, position } = {}) {
   const now = new Date().toISOString();
   const recs = store.putMany('roster', list.map(u => ({
     incidentId: r.incidentId, kind: 'resource', name: u.name.trim(), type: r.kind, leader: u.leader || '', personnel: u.personnel || '', phone: u.phone || '',
-    agency: r.supplier || '', origin: r.source || '', checkIn: now, checkInLocation: location || r.deliverTo || '', requestId: r.id, exercise: !!r.exercise,
+    agency: r.supplier || '', origin: r.source || '', checkIn: now, checkInLocation: location || r.deliverTo || '', place: 'staging', placeName: location || r.deliverTo || '', placeAt: now, requestId: r.id, exercise: !!r.exercise,
   })));
   const ids = [...(r.units || []), ...recs.map(x => x.id)];
   const done = ids.length >= qtyOf(r);

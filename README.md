@@ -96,6 +96,25 @@ The names follow the FEMA planning process, with the EOC director and policy gro
 
 The OP chip in the Incident Log opens every Operational Period's start and end for editing. Periods stay back to back: moving an end moves the next start. **Shift change** ends the current Operational Period at a set time (Midnight, 07:00, 19:00 and others are one click) and runs every later period the same length. That length is kept on the incident for periods added later.
 
+## Check-in and staging
+
+Check-in follows deployment practice: it only puts a resource on the incident and says where it goes next. No assignment is given at check-in.
+
+- **Check in** on the Incident Log (People, Unit / team): unit, kind and type, leader, people, agency, where it came from, and **Send to**: a staging area, lodging, the incident base, or straight to an assignment.
+- **Typing check (optional).** Pick a checklist and confirm the unit meets the type it was ordered as. Enter the numbers (tank, pump, hose, personnel, hand tools) and mark each item ✓ or ✗. It says Meets, Below (with what is short) or not finished, and if the numbers meet a lower type, which one. A note records who accepted it as is. Built-in lists:
+  - **NIMS / NWCG**: engines Type 1 to 7 and water tenders (support Types 1 to 3, tactical Types 1 and 2), from the NWCG typing NIMS uses for fire apparatus.
+  - **TIFMAS**: structure engine (Type 1) and wildland engines (Types 3 and 6), with TIFMAS staffing rules and the engine stocking levels posted for deployments.
+  - **Deployment readiness** (crew manifest, PPE, radios, vehicle, self-sufficiency) can be added to any list.
+  - **Your agency's lists** (Settings, Typing checklists): turn built-in lists off and write your own, one item per line (`Tank >= 500` asks for a number).
+  The built-in minimums were written from those sources, not copied from an official file. Confirm them against the current NWCG PMS 200 tables, FEMA RTLT and the TIFMAS Business and Mobilization Procedures.
+- **Operations asks staging.** On Assign, "Ask staging for" (how many, kind and type) sends the assignment to staging instead of naming units.
+- **The Staging board** (`staging.html`) shows every resource as Available, Assigned, Out of service, or at Lodging or base, by staging area, with the typing result on each card. The Staging Area Manager:
+  - sends available units to what Operations asked for (matching units first);
+  - asks the EOC for what staging cannot fill, which becomes a resource request delivered back to staging;
+  - moves units between areas, lodging and base, puts them out of service and back, and releases them.
+  Every step is written to the incident log. Units that arrive on a resource request land in staging as available.
+- **Trends**: the board ends with resources by category for each Operational Period, the change from the one before, and how fast staging filled requests. The Policy Room has the charts.
+
 ## Resource requests
 
 `resources.html` keeps the EOC's requests for outside resources, per incident, on a board: Requested, Approved, Ordered and en route, Arrived, and (under All) Released and cancelled. Urgent requests sort first and anything past its needed-by time is flagged.
@@ -240,6 +259,10 @@ wildland.html         Wildland Fire inside the toolkit header
 wildland/             vendored WFMS copy (tools/sync-wfms.sh refreshes it)
 js/shell.js, css/shell.css  shared header: brand, tool switcher, Log activity, Messages, profile menu
 js/messaging.js       messages, unread counts, who you are on this device; addressing by position and group per period
+js/typing.js          Typing checklists: NWCG and TIFMAS minimums, agency lists, meets / below
+js/checkin.js         The typing check on the check-in form
+js/staginglib.js      Staging rules: status, moves, out of service, deploy, ask the EOC
+js/staging.js         Staging board page (staging.html)
 js/requests.js        resource requests: status flow, source ladder, arrival check-in, release, CSV
 js/resources.js       the Resource Requests page
 js/planningp.js       Planning P steps, agendas, schedule, calendar file

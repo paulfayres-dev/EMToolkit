@@ -162,7 +162,7 @@ function submit() {
     } else if (mode === 'arrive') {
       const units = $$('.urow').map(row => ({ name: row.querySelector('.u_name').value.trim(), leader: row.querySelector('.u_lead').value.trim() }));
       const r = RQ.arrive(id, { units, location: g('#a_loc'), ...w });
-      toast(`Checked in. ${RQ.rrNo(r)}: ${RQ.filled(r)} of ${RQ.qtyOf(r)} arrived. <a href="ops.html?incident=${encodeURIComponent(S.inc)}#assign">Assign them</a>`);
+      toast(`Checked in. ${RQ.rrNo(r)}: ${RQ.filled(r)} of ${RQ.qtyOf(r)} arrived. They are available in <a href="staging.html?incident=${encodeURIComponent(S.inc)}">Staging</a>.`);
     } else if (mode === 'unable') RQ.unable(id, { note: g('#n_note'), ...w });
     else if (mode === 'cancel') RQ.cancel(id, { note: g('#n_note'), ...w });
     else if (mode === 'release') RQ.release(id, { note: g('#n_note'), ...w });

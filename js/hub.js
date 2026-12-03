@@ -31,6 +31,8 @@ const MODULES = [
     text: 'The incident at a glance for elected officials on the policy room TV: map, key numbers, resources by Operational Period, state and federal requests, objectives and decisions.' },
   { id: 'planningp', icon: '🅿', title: 'Planning P and meetings', href: 'planning.html', phases: ['respond', 'recover'],
     text: 'Walk the EOC through the planning cycle: each meeting scheduled from the Operational Period, with its agenda, who attends from the org chart, notes, decisions and IAP approval.' },
+  { id: 'staging', icon: '🅢', title: 'Check-in and staging', href: 'staging.html', phases: ['respond', 'recover'],
+    text: 'Check resources in, with optional NIMS / NWCG and TIFMAS typing checklists. Staging sees everything available, fills what Operations asks for, and asks the EOC for the rest.' },
   { id: 'requests', icon: '📦', title: 'Resource requests', href: 'resources.html', phases: ['respond', 'recover'],
     text: 'Request, approve and order outside resources: local, mutual aid, regional, then a STAR to the state. Track them to arrival and release. Each prints as an ICS 213RR.' },
   { id: 'field', icon: '📻', title: 'Field reports', href: 'field.html', phases: ['respond', 'recover'],

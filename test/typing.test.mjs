@@ -1,0 +1,31 @@
+// Typing checklists: numbers against minimums, ticks, and the type the numbers do meet.
+import { BUILT_IN, listById, evaluate, bestFit, suggest, textToItems, listToText } from '../js/typing.js';
+import { statusOf } from '../js/staginglib.js';
+let fail = 0;
+const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); if (!c) fail++; };
+const t3 = listById('nwcg-engine-3');
+ok(t3 && t3.items.some(i => i.field === 'tank' && i.min === 500) && t3.items.some(i => i.field === 'pump' && i.min === 150), 'Type 3 engine: 500 gal, 150 gpm');
+const full = { values: { tank: 500, pump: 150, hose15: 1000, hose1: 500, personnel: 3 }, checks: {} };
+ok(evaluate(t3, full).result === 'meets', 'meets with every number at the minimum');
+const small = { values: { tank: 300, pump: 150, hose15: 1000, hose1: 500, personnel: 3 }, checks: {} };
+const ev = evaluate(t3, small);
+ok(ev.result === 'below' && /Tank/.test(ev.short[0]) && /has 300/.test(ev.short[0]), 'short tank named: ' + ev.short[0]);
+ok(bestFit(t3, { ...small.values, pump: 60, hose15: 300, hose1: 300 })?.id === 'nwcg-engine-6', 'numbers meet Type 6 instead');
+ok(evaluate(t3, { values: { tank: 600 } }).result === 'incomplete', 'missing numbers: incomplete');
+const tif = listById('tifmas-engine-6');
+ok(tif.items.some(i => i.field === 'tools' && i.min === 5) && tif.items.some(i => i.id === 'engb'), 'TIFMAS Type 6: 5 tools, engine boss');
+const tifAns = { values: { tank: 200, pump: 50, hose15: 300, hose1: 300, personnel: 2, tools: 5 }, checks: Object.fromEntries(tif.items.filter(i => i.kind === 'chk').map(i => [i.id, true])) };
+ok(evaluate(tif, tifAns).result === 'meets', 'TIFMAS Type 6 meets when all ticked');
+ok(evaluate(tif, { ...tifAns, checks: { ...tifAns.checks, firstaid: false } }).short.includes('First aid kit'), 'a missing item is short');
+ok(listById('nwcg-engine-1').items.some(i => i.id === 'master') && listById('nwcg-engine-2').items.every(i => i.id !== 'master'), 'master stream only on Type 1');
+ok(suggest('Engine, Type 6 (brush)')[0].id.endsWith('-6'), 'suggests Type 6 lists for a Type 6 engine');
+ok(suggest('Water Tender')[0].family === 'tender', 'suggests tenders for a tender');
+const items = textToItems('Tank >= 1,000\nFoam proportioner\nPersonnel at least 4');
+ok(items[0].kind === 'num' && items[0].min === 1000 && items[1].kind === 'chk' && items[2].field === 'personnel', 'agency list text parses');
+ok(listToText({ items }).split('\n')[0] === 'Tank >= 1000', 'and prints back');
+ok(BUILT_IN.length === 7 + 5 + 3, 'built-in lists: 7 engines, 5 tenders, 3 TIFMAS');
+// staging status
+const A = [{ id: 'a1', status: 'enroute', resources: ['r1'] }, { id: 'a2', status: 'complete', resources: ['r2'] }];
+ok(statusOf({ id: 'r1' }, A) === 'assigned' && statusOf({ id: 'r2' }, A) === 'available', 'assigned while on an open assignment');
+ok(statusOf({ id: 'r3', oos: true }, A) === 'oos' && statusOf({ id: 'r4', place: 'lodging' }, A) === 'lodging' && statusOf({ id: 'r5', checkOut: 'x' }, A) === 'out', 'oos, lodging, released');
+console.log(fail ? `${fail} FAILED` : 'ALL PASS'); process.exit(fail ? 1 : 0);

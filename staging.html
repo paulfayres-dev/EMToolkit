@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Staging · EM Toolkit</title>
+<meta name="description" content="The Staging Area Manager's board: every resource checked in, where it is and whether it is available, the requests from Operations, and what to ask the EOC for.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='%230d131c' stroke='%234cc9f0' stroke-width='2'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='Arial' font-weight='700' font-size='14' fill='%23ff9f1c'%3ES%3C/text%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/field.css">
+<link rel="stylesheet" href="css/resources.css">
+<link rel="stylesheet" href="css/ops.css">
+<link rel="stylesheet" href="css/staging.css">
+</head>
+<body class="stg">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="rwrap">
+  <div class="rbar">
+    <label>Incident<select id="inc"></select></label>
+    <label>Staging area<select id="area"></select></label>
+    <label>You are<input id="me" list="dirNames" placeholder="Your name" autocomplete="off"></label>
+    <div class="rbtns"><a class="btnlink ghost" id="bCheck" href="ops.html#people" title="Check a resource in on the Incident Log">+ Check in</a><button class="ghost" id="bAreas">Staging areas</button><button class="ghost" id="bCsv" title="Download the roster of resources as a spreadsheet">CSV</button></div>
+  </div>
+  <div class="ssum" id="sum"></div>
+  <div class="sgrid">
+    <section class="sreq"><h2>Requests from Operations <span id="reqN"></span></h2><div id="reqs"></div></section>
+    <section class="sboard" id="board"></section>
+  </div>
+  <section class="strend"><h2>Resources by Operational Period</h2><div id="trend"></div></section>
+  <details class="rhow"><summary>How check-in and staging work</summary>
+    <ol>
+      <li><b>Check in</b> on the Incident Log (People, Unit / team). Check-in only puts the resource on the incident. Optionally run a typing check to confirm the unit meets the type it was ordered as (NIMS / NWCG or TIFMAS lists, or your agency's own).</li>
+      <li><b>Send it on</b>: to a staging area, to lodging or base first, or straight to an assignment. Resources from a resource request arrive at the delivery location, in staging.</li>
+      <li><b>Operations asks staging</b> for what an assignment needs (Incident Log, Assign: "Ask staging for"). It shows here under Requests from Operations.</li>
+      <li><b>Staging deploys</b> what it has. What it cannot fill, the Staging Area Manager asks the EOC for, as a resource request; it arrives back in staging.</li>
+      <li><b>Out of service</b> and <b>back in service</b>, moves between areas, and releases are logged on the incident.</li>
+    </ol>
+  </details>
+</main>
+<div class="modal hidden" id="sModal" role="dialog" aria-modal="true" aria-labelledby="sTitle">
+  <div class="modal-card rrcard"><h3 id="sTitle"></h3><form id="sForm"><div id="sBody"></div>
+    <div class="row btns"><button class="primary" type="submit" id="sOk">Save</button><button type="button" data-close>Cancel</button></div></form></div>
+</div>
+<datalist id="dirNames"></datalist>
+<div id="toast" class="toast hidden" role="status"></div>
+<script type="module" src="js/staging.js"></script>
+</body>
+</html>

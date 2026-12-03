@@ -26,3 +26,7 @@ body.settings { overflow-y: auto; height: auto; min-height: 100%; }
   .stnav { position: static; flex-direction: row; flex-wrap: wrap; }
   .stgrp { display: none; }
 }
+.tyh { font-size: 13px; margin: 12px 0 2px; }
+.tyall { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 2px 12px; }
+.tyrow { border: 1px solid var(--line); border-radius: 10px; padding: 4px 10px 8px; margin-bottom: 10px; }
+.tyrow textarea { font-family: var(--mono); font-size: 12px; }
