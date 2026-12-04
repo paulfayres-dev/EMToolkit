@@ -80,7 +80,17 @@ a.mcard:hover { border-color: var(--line-hi); background: var(--card-hi); transf
 /* ESFs view: collapsible ESF sidebar on the left, cards on the right */
 .esfwrap { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 22px; align-items: start; }
 .esfwrap.collapsed { grid-template-columns: 46px minmax(0, 1fr); }
-.esfside { position: sticky; top: 84px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 6px; }
+.esfside { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 6px; }
+/* Wide screens: the ESF list is a full-height sidebar on the left edge, under the header. */
+@media (min-width: 961px) {
+  body.esfon .esfwrap, body.esfon .esfwrap.collapsed { display: block; }
+  body.esfon .esfside { position: fixed; left: 0; top: var(--hh, 70px); bottom: 0; width: 260px; z-index: 4; border-width: 0 1px 0 0; border-radius: 0; padding: 8px; overflow-y: auto; background: rgba(13, 19, 28, .96); }
+  body.esfon.esfshut .esfside { width: 46px; padding: 8px 0; }
+  body.esfon .hubmain { margin-left: 260px; max-width: none; }
+  body.esfon.esfshut .hubmain { margin-left: 46px; }
+  body.esfon .hubfoot { margin-left: 260px; }
+  body.esfon.esfshut .hubfoot { margin-left: 46px; }
+}
 .esftog { display: flex; align-items: center; gap: 8px; width: 100%; background: transparent; border: 0; border-radius: 8px; padding: 7px 9px; color: var(--muted); font: 600 11.5px inherit; text-transform: uppercase; letter-spacing: .08em; cursor: pointer; }
 .esftog:hover { color: var(--text); background: rgba(255, 255, 255, .04); }
 .esftog .car { font-size: 18px; line-height: 1; color: var(--text); }
@@ -98,6 +108,15 @@ a.mcard:hover { border-color: var(--line-hi); background: var(--card-hi); transf
 .esfnav .ek { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; }
 .esfnav button.empty .et { color: var(--muted); }
 .esfbody .esfh:first-child { margin-top: 0; }
+.esfgh { margin: 10px 9px 3px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: var(--faint, #6b7a8c); }
+.esfgh:first-child { margin-top: 4px; }
+.esfnav button.pos .en { background: transparent; font-size: 14px; }
+.esfnav button.sub { padding-left: 22px; font-size: 12.5px; }
+.esfnav button.sub .en { width: 24px; height: 20px; font-size: 11px; }
+.esfh small { margin-left: 6px; font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; text-transform: none; letter-spacing: 0; }
+.posd { margin: -2px 0 12px; color: var(--muted); max-width: 80ch; }
+.secesfs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 14px; }
+.secesfs .hint { margin: 0 4px 0 0; }
 @media (max-width: 960px) {
   .esfwrap, .esfwrap.collapsed { grid-template-columns: 1fr; }
   .esfside { position: static; }

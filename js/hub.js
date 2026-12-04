@@ -1,5 +1,5 @@
-// Toolkit home: tools by Emergency Support Function or by emergency-management phase. Incidents show only
-// where they belong (Respond, Recover).
+// Toolkit home: Prevent, Protect and Prepare show tools by phase. Respond & Recover is one view, because
+// the two overlap with no clean cutoff: pick an ESF and see its job aid, the incidents and its tools.
 import * as store from './store.js';
 import { esc } from './store.js';
 import { mountShell } from './shell.js';
@@ -13,13 +13,10 @@ const PHASES = {
   prevent: 'Stop an incident from happening: hazard identification and fire-danger awareness.',
   protect: 'Reduce harm to people and critical sites before something happens.',
   prepare: 'Plan, train and exercise: know your facilities, shelters and likely scenarios before the call comes.',
-  respond: 'During an incident: keep the log, track what the field is reporting, assign resources, model the hazard and warn the public.',
-  recover: 'After the event: document damage, close out assignments and finish the incident record.',
-  esf: 'Tools by Emergency Support Function: plan for the work, not the hazard. An incident\'s type picks which ESFs lead and the first steps; the steps hand off from one tool to the next.',
+  rr: 'During and after an incident. Response and recovery overlap, so they share one view, organized by Emergency Support Function: pick your position or ESF and its job aid and tools follow. ESFs sit under the section that directs them. Each incident shows whether it is in response or recovery.',
 };
 
 // href null = planned, not built yet.
-const ALL = ['prevent', 'protect', 'prepare', 'respond', 'recover'];
 const MODULES = [
   { id: 'incidents', esf: [5], icon: '🗂', title: 'Incidents', href: 'ops.html', phases: ['respond', 'recover'], dynamic: true,
     text: 'Open incidents and their next step. The Incident log holds the running log, check-in, plan and radio channels.' },
@@ -55,6 +52,7 @@ const MODULES = [
     text: 'Structures by FEMA damage level from damage-assessment teams; totals roll into the situation summary and ICS 209.', note: 'In Field reports' },
   { id: 'reunify', esf: [6], icon: '🤝', title: 'Family reunification', href: 'reunification.html', planned: true, phases: ['prepare', 'respond', 'recover'],
     text: 'Reunification centers: open a center, take in people who were separated and families looking for them, match, verify ID and authorization, and record every release.' },
+  { id: 'costs', esf: [], icon: '💲', title: 'Cost tracking', href: null, phases: [], text: 'Hours, equipment, contracts and costs by Operational Period, ready for FEMA Public Assistance.' },
   { id: 'shelterops', esf: [6], icon: '🏠', title: 'Shelter operations', href: null, phases: ['respond', 'recover'], text: 'Live shelter population, capacity, pets and access-and-functional-needs counts.' },
   { id: 'hira', esf: [5], icon: '📋', title: 'Hazard analysis (HIRA)', href: null, phases: ['prevent', 'protect', 'prepare'], text: 'Hazard and risk assessment worksheet feeding exercise scenarios.' },
 ];
@@ -70,62 +68,100 @@ function incidentRow(i) {
     <div class="im">${esc(i.type || 'Other')}${rs.length ? ` · ${rs.length} report${rs.length === 1 ? '' : 's'}` : ''}${needs ? ` · <span class="needs">${needs} need a response</span>` : ''}${asg ? ` · ${asg} active assignment${asg === 1 ? '' : 's'}` : ''}${i.status === 'closed' ? ' · closed' : ''}</div>
     ${w ? `<div class="im">${n ? `Next: <a href="${n.href}">${esc(n.title)} →</a>` : 'First steps done'} <span class="faint">(${w.steps.filter(x => x.done).length} of ${w.steps.length})</span></div>` : ''}</div>`;
 }
-/** The Incidents card. Respond: open incidents; Recover: in recovery, then open, then closed; ESFs: open, exercises included. */
-function incidentsCard(view) {
+/** The Incidents card: open incidents, response and recovery, exercises included (marked EX). */
+function incidentsCard() {
   const all = store.list('incidents').sort((a, b) => (a.status === 'closed') - (b.status === 'closed') || b.updatedAt.localeCompare(a.updatedAt));
-  const real = all.filter(i => !i.exercise), open = real.filter(i => i.status !== 'closed');
-  const list = view === 'esf' ? all.filter(i => i.status !== 'closed')
-    : view === 'recover' ? [...open.filter(i => i.phase === 'recovery'), ...open.filter(i => i.phase !== 'recovery'), ...real.filter(i => i.status === 'closed')] : open;
-  const exOpen = view !== 'esf' && all.some(i => i.exercise && i.status !== 'closed');
+  const list = all.filter(i => i.status !== 'closed'), closed = all.length - list.length;
   return `<div class="mcard inccard"><div class="ichead"><span class="mi">🗂</span><h3>Incidents</h3><a class="btnlink" href="ops.html?new=1">+ New incident</a></div>
-    <div class="incs">${list.slice(0, 6).map(incidentRow).join('') || `<p class="muted">${view === 'recover' ? 'No incidents yet.' : 'No open incidents. Create one and pick its type: the first steps follow from it.'}</p>`}</div>
-    ${list.length > 6 ? `<p class="hint">${list.length - 6} more in the Incident log.</p>` : ''}${exOpen ? '<p class="hint">Exercises in progress are in the Incident log.</p>' : ''}
+    <div class="incs">${list.slice(0, 6).map(incidentRow).join('') || `<p class="muted">No open incidents. Create one and pick its type: the first steps follow from it.</p>`}</div>
+    ${list.length > 6 ? `<p class="hint">${list.length - 6} more in the Incident log.</p>` : ''}${closed ? `<p class="hint">${closed} closed in the Incident log.</p>` : ''}
     <div class="mfoot"><a class="go" href="ops.html">Incident log →</a></div></div>`;
 }
-function cardHTML(m, view) {
-  if (m.id === 'incidents') return incidentsCard(view);
+function cardHTML(m) {
+  if (m.id === 'incidents') return incidentsCard();
   const inner = `<div class="mi">${m.icon}</div><h3>${m.title}</h3><p>${m.text}</p>
     <div class="mfoot">${m.note ? `<span class="tag">${m.note}</span>` : ''}${!m.href || m.planned ? '<span class="tag plan">Planned</span>' : ''}${m.href ? `<span class="go">${m.planned ? 'See the plan' : 'Open'} →</span>` : ''}</div>`;
   return m.href ? `<a class="mcard" href="${m.href}">${inner}</a>` : `<div class="mcard planned" aria-disabled="true">${inner}</div>`;
 }
-let esfSel = '1', esfOpen = true;
-try { esfSel = localStorage.getItem('emt:esf') || '1'; esfOpen = localStorage.getItem('emt:esfOpen') !== '0'; } catch { /* storage unavailable */ }
-const toolsFor = (n) => MODULES.filter(m => m.esf?.includes(n)).sort((a, b) => (a.id !== 'incidents') - (b.id !== 'incidents') || (!a.href || !!a.planned) - (!b.href || !!b.planned));
-/** ESFs view: a collapsible sidebar listing the 15 ESFs; the cards for the one picked. */
+/** The Respond & Recover sidebar follows the EOC organization: Policy Group, Command Staff, then the Sections,
+ *  each with its ESFs under it. tools: module ids shown for that position. ESF 15 sits under Operations and
+ *  works for the Public Information Officer. */
+const ORG = [
+  { g: 'Policy Group', items: [
+    { k: 'pg', icon: '🏛', t: 'Policy Group', d: 'Elected and appointed officials: declarations, priorities, policy decisions, approving public messages and spending.', tools: ['policy'] }] },
+  { g: 'Command Staff', items: [
+    { k: 'dir', icon: '⭐', t: 'EOC Director', d: 'Runs the EOC: sets objectives, the schedule and staffing, approves the plan and briefs the Policy Group.', tools: ['planningp', 'policy', 'forms'] },
+    { k: 'pio', icon: '📢', t: 'Public Information', d: 'One voice to the public and the media: warnings, updates and rumor control. ESF 15 supports this position.', tools: ['warn', 'evac'] },
+    { k: 'safety', icon: '🦺', t: 'Safety', d: 'Watches for hazards to EOC and field staff and can stop unsafe work.', tools: ['field', 'plume'] },
+    { k: 'liaison', icon: '🤝', t: 'Liaison', d: 'Point of contact for agency representatives, partners, volunteer groups and mutual aid.', tools: ['staging', 'requests'] }] },
+  { g: 'Sections', items: [
+    { k: 'ops', icon: '🚒', t: 'Operations', d: 'Directs the ESFs that do the work: field resources, assignments, protective actions.', tools: ['assign', 'field', 'staging'], esfs: [1, 3, 4, 6, 8, 9, 10, 11, 12, 13, 15] },
+    { k: 'plan', icon: '🅿', t: 'Planning', d: 'Situation and resource status, the planning cycle, the Incident Action Plan and documentation.', tools: ['planningp', 'forms', 'field', 'pda'], esfs: [5, 14] },
+    { k: 'log', icon: '📦', t: 'Logistics', d: 'Orders, staff, supplies, facilities and communications for the response.', tools: ['requests', 'staging'], esfs: [2, 7] },
+    { k: 'fin', icon: '💲', t: 'Finance & Admin', d: 'Time, costs, procurement and claims: the records that drive reimbursement.', tools: ['costs'], esfs: [] }] },
+];
+const POS = Object.fromEntries(ORG.flatMap(g => g.items).map(x => [x.k, x]));
+let rrSel = 'esf:1', esfOpen = true;
+try {
+  const old = localStorage.getItem('emt:esf');
+  rrSel = localStorage.getItem('emt:rrSel') || (old ? `esf:${old}` : 'esf:1');
+  esfOpen = localStorage.getItem('emt:esfOpen') !== '0';
+} catch { /* storage unavailable */ }
+const toolsFor = (n) => MODULES.filter(m => m.id !== 'incidents' && m.esf?.includes(n)).sort((a, b) => (!a.href || !!a.planned) - (!b.href || !!b.planned));
+const byIds = (ids) => ids.map(id => MODULES.find(m => m.id === id)).filter(Boolean);
+const INC = () => MODULES.find(m => m.id === 'incidents');
+function navBtn(sel, cls, inner) { return `<button role="option" data-sel="${sel}" class="${cls}${rrSel === sel ? ' on' : ''}" aria-selected="${rrSel === sel}">${inner}</button>`; }
+/** Respond & Recover: a collapsible sidebar (Policy Group, Command Staff, Sections with their ESFs); the picked position's Job Aid, the Incidents card, then its tools. */
 function esfView() {
-  const pick = ESFS.find(e => String(e.n) === esfSel) || ESFS[0];
-  const side = `<aside class="esfside" aria-label="Emergency Support Functions">
-    <button class="esftog" aria-expanded="${esfOpen}" aria-controls="esfNav" title="${esfOpen ? 'Hide the ESF list' : 'Show the ESF list'}"><span class="car" aria-hidden="true">${esfOpen ? '‹' : '›'}</span><span class="esflbl">Select ESF</span></button>
-    <nav class="esfnav" id="esfNav" role="listbox" aria-label="Emergency Support Function"${esfOpen ? '' : ' hidden'}>
-    ${ESFS.map(e => { const k = toolsFor(e.n).filter(m => m.href && !m.planned).length; return `<button role="option" data-esf="${e.n}" class="${pick.n === e.n ? 'on' : ''}${k ? '' : ' empty'}" aria-selected="${pick.n === e.n}"><span class="en">${e.n}</span><span class="et">${esc(e.short)}</span>${k ? `<span class="ek">${k}</span>` : ''}</button>`; }).join('')}
-    </nav></aside>`;
-  const aid = { id: 'jobaid', icon: '📘', title: 'Job Aid', href: `jobaid.html?esf=${pick.n}`, text: `What ${esfLabel(pick.n)} does, when to activate it, the first actions, who to coordinate with, records to keep and when to stand down. Add your own leads and contacts; print it for the binder.` };
-  const ms = [aid, ...toolsFor(pick.n)];
-  const body = `<h3 class="esfh"><span>${pick.icon}</span>${esc(esfLabel(pick.n))}</h3><div class="cards">${ms.map(m => cardHTML(m, 'esf')).join('')}</div>${ms.length === 1 ? '<p class="hint">No other tools for this ESF yet. Its work is tracked on the Incident log and in the EOC organization.</p>' : ''}`;
+  const nav = ORG.map(g => `<div class="esfgh">${g.g}</div>${g.items.map(x => navBtn(x.k, 'pos', `<span class="en">${x.icon}</span><span class="et">${esc(x.t)}</span>`)
+    + (x.esfs || []).map(n => { const e = ESFS.find(y => y.n === n), k = toolsFor(n).filter(m => m.href && !m.planned).length;
+      return navBtn(`esf:${n}`, `sub${k ? '' : ' empty'}`, `<span class="en">${n}</span><span class="et">${esc(e.short)}</span>${k ? `<span class="ek">${k}</span>` : ''}`); }).join('')).join('')}`).join('');
+  const side = `<aside class="esfside" aria-label="EOC positions and Emergency Support Functions">
+    <button class="esftog" aria-expanded="${esfOpen}" aria-controls="esfNav" title="${esfOpen ? 'Hide the list' : 'Show the list'}"><span class="car" aria-hidden="true">${esfOpen ? '‹' : '›'}</span><span class="esflbl">Select Position</span></button>
+    <nav class="esfnav" id="esfNav" role="listbox" aria-label="EOC position or ESF"${esfOpen ? '' : ' hidden'}>${nav}</nav></aside>`;
+  let head, ms, note = '';
+  if (rrSel.startsWith('esf:')) {
+    const pick = ESFS.find(e => `esf:${e.n}` === rrSel) || ESFS[0], sec = ORG[2].items.find(x => x.esfs.includes(pick.n));
+    head = `<h3 class="esfh"><span>${pick.icon}</span>${esc(esfLabel(pick.n))}${sec ? `<small>${esc(sec.t)} Section</small>` : ''}</h3>`;
+    ms = [{ id: 'jobaid', icon: '📘', title: 'Job Aid', href: `jobaid.html?esf=${pick.n}`, text: `What ${esfLabel(pick.n)} does, when to activate it, the first actions, who to coordinate with, records to keep and when to stand down. Add your own leads and contacts; print it for the binder.` }, INC(), ...toolsFor(pick.n)];
+    if (ms.length === 2) note = '<p class="hint">No other tools for this ESF yet. Its work is tracked on the Incident log and in the EOC organization.</p>';
+  } else {
+    const x = POS[rrSel] || POS.pg, grp = ORG.find(g => g.items.includes(x)).g;
+    head = `<h3 class="esfh"><span>${x.icon}</span>${esc(x.t)}<small>${esc(grp === 'Sections' ? 'Section' : grp)}</small></h3><p class="posd">${esc(x.d)}</p>`;
+    ms = [{ id: 'jobaid', icon: '📘', title: 'Job Aid', href: null, text: `The ${x.t} job aid: first actions, the Operational Period cycle, who to coordinate with, records and stand-down. Coming after the ESF job aids.` }, INC(), ...byIds(x.tools)];
+    if (x.esfs?.length) note = `<div class="secesfs"><span class="hint">ESFs in this section</span>${x.esfs.map(n => `<button class="small ghost" data-sel="esf:${n}">${n} ${esc(ESFS.find(e => e.n === n).short)}</button>`).join('')}</div>`;
+  }
+  const body = `${head}${note.startsWith('<div') ? note : ''}<div class="cards">${ms.map(m => cardHTML(m)).join('')}</div>${note.startsWith('<p') ? note : ''}`;
   return `<div class="esfwrap${esfOpen ? '' : ' collapsed'}">${side}<div class="esfbody">${body}</div></div>`;
 }
 function setPhase(p) {
   $$('[data-phase]').forEach(b => { const on = b.dataset.phase === p; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
-  $('#phaseTitle').textContent = p === 'esf' ? 'Emergency Support Functions' : p[0].toUpperCase() + p.slice(1);
+  $('#phaseTitle').textContent = p === 'rr' ? 'Respond & Recover' : p[0].toUpperCase() + p.slice(1);
   $('#phaseHint').textContent = PHASES[p];
-  $('#cards').classList.toggle('esfmode', p === 'esf');
-  if (p === 'esf') $('#cards').innerHTML = esfView();
+  $('#cards').classList.toggle('esfmode', p === 'rr');
+  document.body.classList.toggle('esfon', p === 'rr');
+  document.body.classList.toggle('esfshut', p === 'rr' && !esfOpen);
+  setHeaderH();
+  if (p === 'rr') $('#cards').innerHTML = esfView();
   else {
     const ms = MODULES.filter(m => m.phases.includes(p)).sort((a, b) => (b.id === 'incidents') - (a.id === 'incidents') || (!a.href || !!a.planned) - (!b.href || !!b.planned));
-    $('#cards').innerHTML = ms.map(m => cardHTML(m, p)).join('');
+    $('#cards').innerHTML = ms.map(m => cardHTML(m)).join('');
   }
   try { sessionStorage.setItem('emt:phase', p); } catch { /* storage unavailable */ }
 }
 
-let phase = 'esf';
+/** The ESF sidebar runs from the bottom of the header to the bottom of the window. */
+function setHeaderH() { const h = document.querySelector('.hubhead'); if (h) document.body.style.setProperty('--hh', `${h.getBoundingClientRect().height}px`); }
+window.addEventListener('resize', setHeaderH);
+let phase = 'rr';
 $$('[data-phase]').forEach(b => b.addEventListener('click', () => { phase = b.dataset.phase; setPhase(phase); }));
 $('#cards').addEventListener('click', (e) => {
-  if (e.target.closest('.esftog')) { esfOpen = !esfOpen; try { localStorage.setItem('emt:esfOpen', esfOpen ? '1' : '0'); } catch { /* storage unavailable */ } setPhase('esf'); return; }
-  const b = e.target.closest('[data-esf]'); if (!b) return;
-  esfSel = b.dataset.esf; try { localStorage.setItem('emt:esf', esfSel); } catch { /* storage unavailable */ }
+  if (e.target.closest('.esftog')) { esfOpen = !esfOpen; try { localStorage.setItem('emt:esfOpen', esfOpen ? '1' : '0'); } catch { /* storage unavailable */ } setPhase('rr'); return; }
+  const b = e.target.closest('[data-sel]'); if (!b) return;
+  rrSel = b.dataset.sel; try { localStorage.setItem('emt:rrSel', rrSel); } catch { /* storage unavailable */ }
   if (matchMedia('(max-width: 960px)').matches) esfOpen = false;
-  setPhase('esf');
+  setPhase('rr');
 });
 for (const c of ['incidents', 'reports', 'assignments', 'areas', 'log']) store.on(c, () => setPhase(phase));
-try { phase = sessionStorage.getItem('emt:phase') || 'esf'; } catch { /* storage unavailable */ }
-setPhase(PHASES[phase] ? phase : 'respond');
+try { phase = sessionStorage.getItem('emt:phase') || 'rr'; } catch { /* storage unavailable */ }
+setPhase(PHASES[phase] ? phase : 'rr');

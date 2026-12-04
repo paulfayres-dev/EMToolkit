@@ -1,12 +1,12 @@
 # EM Toolkit
 
-One home for several emergency-management tools, organized by **Emergency Support Function** (ESF): you cannot plan for every hazard, but you can plan for the work (evacuation, sheltering, warning, logistics) and the tools that do it. The home page opens grouped by ESF; the five mission areas (Prevent, Protect, Prepare, Respond, Recover) are still one click away.
+One home for several emergency-management tools, organized by **Emergency Support Function** (ESF): you cannot plan for every hazard, but you can plan for the work (evacuation, sheltering, warning, logistics) and the tools that do it. The home page has four tabs: Prevent, Protect, Prepare, and **Respond & Recover**, which are one tab because response and recovery overlap with no clean cutoff. Respond & Recover follows the EOC organization: Policy Group, Command Staff, and the Sections, with each ESF under the section that directs it.
 
 It is built for the **EOC and its interface with incident command**, not to run field command: local dispatch keeps managing local resources, and the EOC is activated when outside resources come in (mutual aid, regional, state, federal, other states). Texas law and practice first.
 
 | Page | What it is |
 |---|---|
-| `index.html` | Toolkit home. **ESFs**: pick an ESF from the collapsible list on the left to see its tools; the first card is always its **Job Aid** (`jobaid.html?esf=<n>`). Or by phase (Prevent to Recover). The Incidents card lists open incidents with each one's next step; ICS forms is its own card |
+| `index.html` | Toolkit home. **Respond & Recover**: pick a position (Policy Group; EOC Director, Public Information, Safety, Liaison; Operations, Planning, Logistics, Finance & Admin) or an ESF from the full-height list on the left. The first card is its **Job Aid** (`jobaid.html?esf=<n>`; position job aids are planned), then the Incidents card (open incidents with each one's next step), then its tools. Prevent, Protect and Prepare show tools by phase |
 | `plume.html` | **PlumeScope**, the hazmat release modeller described below (also critical facilities). **Evacuate this area** hands its threat zone to Evacuation & Shelter |
 | `evacuation.html` | **Evacuation & Shelter** (ESF 1, 6, 13, 15) for any incident: protective action areas, order and lift, routes, traffic control points and shelters, public warning |
 | `ops.html` | **Incident log**: running log, check-in, plan and radio channels, with ICS forms built from them |
@@ -275,7 +275,7 @@ wildland.html         Wildland Fire inside the toolkit header
 wildland/             vendored WFMS copy (tools/sync-wfms.sh refreshes it)
 js/shell.js, css/shell.css  shared header: brand, tool switcher, Log activity, Messages, profile menu
 js/messaging.js       messages, unread counts, who you are on this device; addressing by position and group per period
-js/jobaids.js         ESF job aid content (activate, first actions, coordinate, records, stand down)
+js/jobaids.js         ESF job aid content: a short top layer, "More detail" per section, and sources (ESF 1 done from FEMA, TxDOT and county plans)
 js/jobaid.js          ESF job aid page (jobaid.html), with the agency's own leads and contacts
 js/esf.js             ESFs, tools by ESF, incident-type playbooks and the workflow strip
 js/areas.js           Protective action areas: save, order / lift, geometry, hazard field for routing
