@@ -15,6 +15,7 @@ import { checkMessage, buildCAP, alertPolygon } from './warning.js';
 import { areaMessages, hazardFor } from './areawarn.js';
 import { agency, saveAgency } from './agency.js';
 import { workflowHTML } from './esf.js';
+import { activeClosures, blockClosures } from './closures.js';
 import { when, zoneAbbr } from './when.js';
 import { phoneInput, readPhone, fmtPhone } from './phone.js';
 
@@ -174,7 +175,7 @@ function renderDetail() {
   if (S.warn) renderWarn(a);
 }
 function planHTML(p) {
-  return `<p class="meta">Planned ${esc(when(p.at))}${p.by ? ` by ${esc(p.by)}` : ''}. Longest drive to safety ≈ ${mins(p.longest)}. ${Math.round(p.demand).toLocaleString('en-US')} to public shelter${p.demandAfn ? `, ${p.demandAfn} STEER` : ''}.${p.unreached ? ` <span class="warnl">${p.unreached} road points could not reach safety.</span>` : ''}</p>
+  return `<p class="meta">Planned ${esc(when(p.at))}${p.by ? ` by ${esc(p.by)}` : ''}. Longest drive to safety ≈ ${mins(p.longest)}. ${Math.round(p.demand).toLocaleString('en-US')} to public shelter${p.demandAfn ? `, ${p.demandAfn} STEER` : ''}.${p.unreached ? ` <span class="warnl">${p.unreached} road points could not reach safety.</span>` : ''}${p.blocked ? ` Routed around ${p.blocked} closed road${p.blocked === 1 ? '' : 's'} (<a href="roads.html?incident=${encodeURIComponent(S.inc)}">Road closures</a>).` : ''}</p>
     <table class="evt"><tr><th>Exit / TCP</th><th>Road</th><th>Share</th></tr>${p.exits.map((x, k) => `<tr data-fly="${x.lon},${x.lat}"><td>${k + 1}</td><td>${esc(x.name || 'unnamed road')}</td><td>${Math.round(x.share * 100)}%</td></tr>`).join('')}</table>
     ${p.shelters.length ? `<table class="evt"><tr><th>Shelter</th><th>Assigned / room</th><th>Route</th></tr>${p.shelters.map(x => `<tr data-fly="${x.lon},${x.lat}"><td>${esc(x.name)}${x.afn ? ' <span class="tag">accessible</span>' : ''}${x.pets ? ' <span class="tag">pets</span>' : ''}</td><td>${Math.round(x.gen + x.afnN)} / ${x.cap ?? '?'}</td><td>${x.len ? `from exit ${x.exitNo}: ${mi(x.len)}, ${mins(x.time)}${x.via?.length ? ` via ${esc(x.via.slice(0, 3).join(', '))}` : ''}${x.link ? ` · <a href="${esc(x.link)}" target="_blank" rel="noopener">Directions</a>` : ''}` : 'no route'}</td></tr>`).join('')}</table>`
       : '<p class="hint warnl">No shelters outside the area within reach. Add shelters in Hazmat Plume, Facilities (cat. shelter), then plan again.</p>'}
@@ -208,6 +209,7 @@ async function plan(a) {
     if (G.nodes < 2) throw new Error('No roads found around the area.');
     const H = hazardFromAreas([a]);
     const C = classifyGraph(G, H);
+    const blocked = blockClosures(G, C, activeClosures(a.incidentId));
     const X = areaPlan(G, C, H, { buffer: 250, maxExits: 8 });
     if (X.empty) throw new Error('No roads lie inside the area, so there is nothing to route.');
     if (X.error) throw new Error(X.error);
@@ -233,7 +235,7 @@ async function plan(a) {
         len: d?.length || 0, time: d?.time || 0, via: d?.via || [], link: d ? googleMapsLink(d.coords) : null, coords: d ? d.coords.map(q => [r5(q[0]), r5(q[1])]) : [] };
     }).filter(x => x.gen + x.afnN > 0.5 || x.len).slice(0, 12);
     const corridors = X.corridors.sort((p, q) => q.f - p.f).slice(0, 4000).map(k => { const u = G.from[k.e], v = G.to[k.e]; return { c: [[r5(G.lons[u]), r5(G.lats[u])], [r5(G.lons[v]), r5(G.lats[v])]], f: Math.round(k.f * 100) / 100, color: k.cat ? H.cats[k.cat].color : '#2ee6a6' }; });
-    const p = { at: new Date().toISOString(), by: me() || '', R, residents, pct, demand: demandGen, demandAfn: st.people, longest: X.longest, origins: X.origins, unreached: X.unreached,
+    const p = { at: new Date().toISOString(), by: me() || '', R, residents, pct, demand: demandGen, demandAfn: st.people, longest: X.longest, origins: X.origins, unreached: X.unreached, blocked,
       exits: X.exits.map(x => ({ name: x.name || '', lon: r5(x.lon), lat: r5(x.lat), share: x.share })), shelters, unmet: alloc.unmet, unmetAfn: alloc.unmetAfn, corridors };
     store.put('areas', { id: a.id, plan: p, population: { ...(a.population || {}), residents: residents || a.population?.residents || null, pct } });
     store.put('log', { incidentId: S.inc, kind: 'action', text: `Evacuation routes planned for ${a.name}: ${p.exits.length} exit${p.exits.length === 1 ? '' : 's'} (traffic control points), ${shelters.length} shelter${shelters.length === 1 ? '' : 's'}${p.unmet + p.unmetAfn > 0.5 ? `, shelter room short by about ${Math.round(p.unmet + p.unmetAfn)}` : ''}.`, at: p.at, from: me() || '', fromPosition: who().position, auto: true, areaId: a.id, exercise: !!a.exercise });

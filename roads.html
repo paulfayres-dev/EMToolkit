@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Road Closures · EM Toolkit</title>
+<meta name="description" content="ESF 1 road closure board: every closure, restriction, detour and reopening on a map, with the time, source and who reported it. Feeds road status to the EOC and public information, and evacuation routing.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='%230d131c' stroke='%234cc9f0' stroke-width='2'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='Arial' font-weight='700' font-size='14' fill='%23ff9f1c'%3ER%3C/text%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/evacuation.css">
+<link rel="stylesheet" href="css/esf1.css">
+</head>
+<body class="evx roads">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="evgrid">
+  <aside class="evpanel" id="panel">
+    <div class="evbar">
+      <label>Incident<select id="inc"></select></label>
+      <label>You are<input id="me" list="dirNames" placeholder="Your name" autocomplete="off"></label>
+    </div>
+    <div class="tally" id="tally"></div>
+    <div class="evh"><h2>Road closures</h2>
+      <button class="small primary" id="bAdd">+ Add closure</button>
+      <button class="small" id="bStatus" title="Road status in plain words, for the EOC and public information (ESF 15)">Road status</button>
+      <button class="small" id="bCsv" title="Every closure and reopening, for the record">CSV</button>
+    </div>
+    <section id="form" class="cform hidden"></section>
+    <section id="statusBox" class="cform hidden"></section>
+    <section id="fieldBox"></section>
+    <div class="cfilter" role="group" aria-label="Show"><label><input type="checkbox" id="showRe"> Show reopened</label><label><input type="checkbox" id="onlyEvac"> Evacuation routes only</label></div>
+    <div id="list"></div>
+    <details class="rhow"><summary>How this works</summary>
+      <ol>
+        <li><b>Add a closure</b> for each road that is closed, restricted (emergency vehicles only, high water, local traffic) or down to one lane. Click the map to place it. Say who reported it and when: that is the record.</li>
+        <li><b>Mark evacuation routes.</b> A closure on an evacuation route goes to the top of the list and is flagged.</li>
+        <li><b>Reopen it</b> when the road is open again. Every change goes on the incident log with your name and the time.</li>
+        <li><b>Road status</b> writes the current picture in plain words for the EOC briefing and for public information. Log it as a status report when you send it.</li>
+        <li><b>Evacuation &amp; Shelter</b> routes around every closed road placed on the map when it plans routes.</li>
+        <li>Field reports of a blocked road show at the top until someone adds them to the board or dismisses them.</li>
+      </ol>
+    </details>
+  </aside>
+  <div class="evmap"><div id="map"></div><div class="evlegend" id="legend"></div><div class="placing hidden" id="placing">Click the map where the road is closed. <button class="small" id="bPlaceCancel">Cancel</button></div></div>
+</main>
+<datalist id="dirNames"></datalist>
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="vendor/maplibre-gl.js"></script>
+<script type="module" src="js/roads.js"></script>
+</body>
+</html>

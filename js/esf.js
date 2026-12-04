@@ -32,6 +32,8 @@ export const TOOLS = {
   plume: { label: 'Hazmat Plume', href: 'plume.html', icon: '☁', esf: [10], inc: true },
   wildland: { label: 'Wildland Fire', href: 'wildland.html', icon: '🔥', esf: [4] },
   evac: { label: 'Evacuation & Shelter', href: 'evacuation.html', icon: '🚗', esf: [1, 6, 13], inc: true },
+  roads: { label: 'Road Closures', href: 'roads.html', icon: '🚧', esf: [1, 3, 13], inc: true },
+  transport: { label: 'Transportation', href: 'transport.html', icon: '🚌', esf: [1, 6], inc: true },
   staging: { label: 'Staging', href: 'staging.html', icon: '🅢', esf: [7], inc: true },
   resources: { label: 'Resource Requests', href: 'resources.html', icon: '📦', esf: [7], inc: true },
   assign: { label: 'Assignments', href: 'ops.html#assign', icon: '🚒', esf: [4, 9, 13], inc: true },
@@ -59,6 +61,8 @@ const STEP = {
   shelter: { title: 'Open shelters', esf: 6, tool: 'evac', why: 'Shelters for people displaced from damaged homes, with capacity.', done: (i) => has('areas', i, a => !!a.plan) },
   warn: { title: 'Warn the public', esf: 15, tool: 'evac', why: 'Who must act, what to do, where to go, until when. In English and Spanish.', done: (i) => has('log', i, x => x.kind === 'warning') },
   resources: { title: 'Get the resources', esf: 7, tool: 'staging', why: 'Check resources in, stage them, and ask the EOC for what is short.', done: (i) => has('roster', i, r => r.kind === 'resource') },
+  roads: { title: 'Track road closures', esf: 1, tool: 'roads', why: 'Every closed and restricted road on the map, with who reported it. Evacuation routing avoids them; road status goes to the EOC and the public.', done: (i) => has('closures', i) },
+  transport: { title: 'Move people who cannot leave', esf: 1, tool: 'transport', why: 'Buses and paratransit, pickup points, and ride requests tracked until each person is delivered.', done: (i) => has('rides', i) || has('vehicles', i) },
   plan: { title: 'Plan the next Operational Period', esf: 5, tool: 'planning', why: 'Objectives, the IAP, and the briefing.', done: (i) => has('meetings', i, m => m.status === 'held') },
 };
 /** Incident types (the Incident Log's list), each with its first steps and lead ESFs. */
@@ -67,9 +71,9 @@ export const PLAYBOOKS = {
   'Wildland fire': { lead: [4, 13, 6, 15], steps: ['sizeFire', 'protect', 'evac', 'warn', 'resources', 'plan'] },
   Tornado: { lead: [9, 3, 6, 5], steps: ['sizeDamage', 'sar', 'shelter', 'warn', 'resources', 'plan'] },
   'Severe weather': { lead: [3, 9, 6, 5], steps: ['sizeDamage', 'sar', 'shelter', 'warn', 'resources', 'plan'] },
-  Flood: { lead: [3, 9, 13, 6], steps: ['sizeFlood', 'protect', 'evac', 'warn', 'sar', 'resources', 'plan'] },
-  'Winter storm': { lead: [12, 3, 6, 8], steps: ['sizeGen', 'shelter', 'warn', 'resources', 'plan'] },
-  'Hurricane / tropical': { lead: [5, 13, 6, 1], steps: ['sizeGen', 'protect', 'evac', 'warn', 'resources', 'plan'] },
+  Flood: { lead: [3, 9, 13, 6], steps: ['sizeFlood', 'roads', 'protect', 'evac', 'transport', 'warn', 'sar', 'resources', 'plan'] },
+  'Winter storm': { lead: [12, 3, 6, 8], steps: ['sizeGen', 'roads', 'shelter', 'warn', 'resources', 'plan'] },
+  'Hurricane / tropical': { lead: [5, 13, 6, 1], steps: ['sizeGen', 'protect', 'evac', 'transport', 'warn', 'roads', 'resources', 'plan'] },
   Earthquake: { lead: [9, 3, 6, 8], steps: ['sizeDamage', 'sar', 'shelter', 'warn', 'resources', 'plan'] },
   Other: { lead: [5], steps: ['sizeGen', 'protect', 'warn', 'resources', 'plan'] },
 };

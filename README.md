@@ -8,7 +8,9 @@ It is built for the **EOC and its interface with incident command**, not to run 
 |---|---|
 | `index.html` | Toolkit home. **Respond & Recover**: pick a position (Policy Group; EOC Director, Public Information, Safety, Liaison; Operations, Planning, Logistics, Finance & Admin) or an ESF from the full-height list on the left. The first card is its **Job Aid** (`jobaid.html?esf=<n>`; position job aids are planned), then the Incidents card (open incidents with each one's next step), then its tools. Prevent, Protect and Prepare show tools by phase |
 | `plume.html` | **PlumeScope**, the hazmat release modeller described below (also critical facilities). **Evacuate this area** hands its threat zone to Evacuation & Shelter |
-| `evacuation.html` | **Evacuation & Shelter** (ESF 1, 6, 13, 15) for any incident: protective action areas, order and lift, routes, traffic control points and shelters, public warning |
+| `evacuation.html` | **Evacuation & Shelter** (ESF 1, 6, 13, 15) for any incident: protective action areas, order and lift, routes, traffic control points and shelters, public warning. Routes go around closed roads on the Road Closures board |
+| `roads.html` | **Road Closures** (ESF 1): every closure, restriction, one-lane section and reopening on a map, with the time, source and who reported it; evacuation routes flagged; field reports of blocked roads queued to add; road status in plain words for the EOC and ESF 15 (log it as a status report); CSV. Every change is on the incident log |
+| `transport.html` | **Transportation** (ESF 1): vehicles and drivers (seats, wheelchair spaces, hours from check-in to release, CSV for Finance), pickup points, and ride requests tracked from waiting to delivered, with Refer to ESF 8 for medical transport. STEER registrants inside ordered evacuation areas are counted, never named; ride names stay off the log |
 | `ops.html` | **Incident log**: running log, check-in, plan and radio channels, with ICS forms built from them |
 | `field.html` | **Field reports**: 911, responder radio, amateur radio and spotter reports on a map |
 | `planning.html` | **Planning P**: each Operational Period's meetings scheduled automatically, with agendas, attendees from the org chart, notes, decisions and IAP approval |
@@ -281,6 +283,9 @@ js/esf.js             ESFs, tools by ESF, incident-type playbooks and the workfl
 js/areas.js           Protective action areas: save, order / lift, geometry, hazard field for routing
 js/areawarn.js        Public warning drafts for an area, any hazard
 js/evacuation.js      Evacuation & Shelter page (evacuation.html)
+js/closures.js        Road closures: records, logging, road status text, CSV, blocking closed roads in routing
+js/roads.js           Road Closures page (roads.html)
+js/transport.js       Transportation page (transport.html): vehicles, pickup points, ride requests
 js/typing.js          Typing checklists: NWCG and TIFMAS minimums, agency lists, meets / below
 js/checkin.js         The typing check on the check-in form
 js/staginglib.js      Staging rules: status, moves, out of service, deploy, ask the EOC

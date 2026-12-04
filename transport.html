@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transportation · EM Toolkit</title>
+<meta name="description" content="ESF 1 transportation tracker: buses, paratransit and drivers; pickup points; ride requests from people who cannot leave on their own, tracked until each is delivered; and vehicle hours for reimbursement.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='%230d131c' stroke='%234cc9f0' stroke-width='2'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='Arial' font-weight='700' font-size='14' fill='%23ff9f1c'%3ET%3C/text%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/evacuation.css">
+<link rel="stylesheet" href="css/esf1.css">
+</head>
+<body class="trx">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="trwrap">
+  <div class="trtop">
+    <label>Incident<select id="inc"></select></label>
+    <label>You are<input id="me" list="dirNames" placeholder="Your name" autocomplete="off"></label>
+    <div class="btns trbtn"><button class="small" id="bCsvV" title="Vehicles and drivers with hours, for Finance and reimbursement">Vehicle hours CSV</button><button class="small" id="bCsvR" title="Every ride request and what happened to it">Ride requests CSV</button></div>
+  </div>
+  <div class="tally" id="tally"></div>
+  <div id="steer"></div>
+  <div class="trgrid">
+    <section class="trcol" id="colR">
+      <div class="evh"><h2>Ride requests</h2><button class="small primary" data-add="ride">+ Ride request</button></div>
+      <div class="cform hidden" id="fRide"></div>
+      <div class="cfilter"><label><input type="checkbox" id="showDone"> Show delivered and cancelled</label></div>
+      <div id="rides"></div>
+    </section>
+    <section class="trcol" id="colV">
+      <div class="evh"><h2>Vehicles and drivers</h2><button class="small primary" data-add="veh">+ Vehicle</button></div>
+      <div class="cform hidden" id="fVeh"></div>
+      <div id="vehs"></div>
+    </section>
+    <section class="trcol" id="colP">
+      <div class="evh"><h2>Pickup points</h2><button class="small primary" data-add="pick">+ Pickup point</button></div>
+      <div class="cform hidden" id="fPick"></div>
+      <div id="picks"></div>
+      <details class="rhow"><summary>How this works</summary>
+        <ol>
+          <li><b>Vehicles:</b> check in each bus, paratransit vehicle or van with its seats, wheelchair spaces, driver and where it is parked. Its hours run from check-in to release; the CSV is for Finance and FEMA Public Assistance.</li>
+          <li><b>Pickup points</b> are fixed places people go to wait for a ride. Note water, restrooms and cooling if the wait may be long, and walk-ups waiting there.</li>
+          <li><b>Ride requests</b> are people who cannot leave on their own: no vehicle, a disability, or a facility with residents. Take the address, how many people and wheelchairs, and what they need. Assign a vehicle, then mark picked up and delivered.</li>
+          <li><b>Medical transport</b> (a stretcher, oxygen that needs a medic, a hospital patient) goes to ESF 8, not a bus. Mark it "Refer to ESF 8" and it is logged.</li>
+          <li><b>STEER:</b> the counts above are registrants inside ordered evacuation areas, from the Facilities library. Use them to plan vehicles. Names are never shown here.</li>
+          <li>Check-ins, releases, pickup points opening and closing, and referrals go on the incident log. Ride requests keep names on this device only; the log uses the request number.</li>
+        </ol>
+      </details>
+    </section>
+  </div>
+</main>
+<datalist id="dirNames"></datalist>
+<datalist id="destList"></datalist>
+<div id="toast" class="toast hidden" role="status"></div>
+<script type="module" src="js/transport.js"></script>
+</body>
+</html>
