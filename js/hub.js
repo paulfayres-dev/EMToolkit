@@ -1,5 +1,5 @@
 // Toolkit home: tools by Emergency Support Function or by emergency-management phase. Incidents show only
-// where they belong (Respond, Recover); exercises live under Prepare.
+// where they belong (Respond, Recover).
 import * as store from './store.js';
 import { esc } from './store.js';
 import { mountShell } from './shell.js';
@@ -12,7 +12,7 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 const PHASES = {
   prevent: 'Stop an incident from happening: hazard identification and fire-danger awareness.',
   protect: 'Reduce harm to people and critical sites before something happens.',
-  prepare: 'Plan, train and exercise: know your facilities, shelters and likely scenarios before the call comes. Exercises live here.',
+  prepare: 'Plan, train and exercise: know your facilities, shelters and likely scenarios before the call comes.',
   respond: 'During an incident: keep the log, track what the field is reporting, assign resources, model the hazard and warn the public.',
   recover: 'After the event: document damage, close out assignments and finish the incident record.',
   esf: 'Tools by Emergency Support Function: plan for the work, not the hazard. An incident\'s type picks which ESFs lead and the first steps; the steps hand off from one tool to the next.',
@@ -102,10 +102,7 @@ function renderSide(phase) {
     const list = phase === 'respond' ? open : [...open.filter(i => i.phase === 'recovery'), ...open.filter(i => i.phase !== 'recovery'), ...real.filter(i => i.status === 'closed')];
     html = `<div class="hbox"><div class="hboxhead"><h3>${phase === 'respond' ? 'Active incidents' : 'Incidents'}</h3><a class="small btnlink" href="ops.html?new=1">+ New incident</a></div>
       ${list.length ? incidentRows(list) : `<p class="muted">${phase === 'respond' ? 'No active incidents.' : 'No incidents yet.'}</p>`}
-      ${ex.some(i => i.status !== 'closed') ? `<p class="hint">Exercises in progress are under <a href="#" data-goto="prepare">Prepare</a>.</p>` : ''}</div>`;
-  } else if (phase === 'prepare') {
-    html = `<div class="hbox"><div class="hboxhead"><h3>Exercises</h3><a class="small btnlink" href="ops.html?new=1&exercise=1">+ New exercise</a></div>
-      ${ex.length ? incidentRows(ex) : '<p class="muted">No exercises yet. An exercise uses the same log, field reports and forms as a real incident, all marked EXERCISE.</p>'}</div>`;
+      ${ex.some(i => i.status !== 'closed') ? '<p class="hint">Exercises in progress are in the <a href="ops.html">Incident log</a>.</p>' : ''}</div>`;
   }
   $('#hSide').innerHTML = html;
   $('#hubMain').classList.toggle('noside', !html);
