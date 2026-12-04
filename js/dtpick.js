@@ -7,6 +7,10 @@
 // minute pickers. Values are local wall-clock times; callers save them as
 // UTC (toISOString). Set data-tz on an input to show it in another zone.
 import { tzAbbrev, zonedToDate, deviceTimeZone } from './tz.js';
+import * as store from './store.js';
+import { agency } from './agency.js';
+import { currentPeriodOf, periodsOf, periodLen } from './periods.js';
+import { STEP, scheduleTimes } from './planningp.js';
 
 const pad2 = (n) => String(n).padStart(2, '0');
 const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
@@ -47,6 +51,53 @@ function nowParts(inp) {
   if (tz) { const s = new Intl.DateTimeFormat('en-CA', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date()); const o = Object.fromEntries(s.map(x => [x.type, x.value])); return { y: +o.year, mo: +o.month - 1, d: +o.day, h: +o.hour % 24, mi: +o.minute }; }
   const d = new Date();
   return { y: d.getFullYear(), mo: d.getMonth(), d: d.getDate(), h: d.getHours(), mi: d.getMinutes() };
+}
+/** Wall-clock parts of an instant in the input's zone. */
+function partsAt(inp, ms) {
+  const tz = inp.dataset.tz || deviceTimeZone();
+  const o = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(ms)).map(x => [x.type, x.value]));
+  return { y: +o.year, mo: +o.month - 1, d: +o.day, h: +o.hour % 24, mi: +o.minute };
+}
+/** The incident the page is about: ?incident=, else the last one opened, else the latest open one. */
+function pageIncident() {
+  try {
+    const open = store.list('incidents', i => i.status !== 'closed').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const want = new URLSearchParams(location.search).get('incident') || store.settings().lastIncident;
+    return open.find(i => i.id === want) || open[0] || null;
+  } catch { return null; }
+}
+/** Shift changes: the agency's shift change time (07:00 if unset), every Operational Period length through the day. */
+function shiftTimes(inc) {
+  let a = {}; try { a = agency(); } catch { /* storage unavailable */ }
+  const len = inc ? periodLen(inc.id) / 3600000 : Math.max(1, +a.opHours || 12);
+  const m = String(a.opShift || '').match(/^(\d{1,2}):?(\d{2})$/), h0 = m ? +m[1] : 7, m0 = m ? +m[2] : 0;
+  const out = [];
+  for (let k = 0; k * len < 24 && out.length < 6; k++) { const t = (h0 * 60 + m0 + k * len * 60) % 1440; out.push(`${pad2(Math.floor(t / 60))}:${pad2(Math.round(t % 60))}`); }
+  return { len, set: !!m, times: [...new Set(out)].sort() };
+}
+const SHORT = { admin: 'Policy', brief201: '201 brief', initial: 'Initial cmd', objectives: 'Objectives', cgs: 'C&GS', tactics: 'Tactics', planning: 'Planning', briefing: 'Briefing' };
+/** Meetings on the incident's Planning P for the current Operational Period (stored times, else the template's). */
+function meetingTimes(inc) {
+  if (!inc) return null;
+  try {
+    const per = currentPeriodOf(inc.id); if (!per) return null;
+    const ms = store.list('meetings', x => x.periodId === per.id && !x.deletedAt);
+    let rows = ms.filter(x => STEP[x.step]?.kind === 'meeting' && x.status !== 'skipped').map(x => [x.step, Date.parse(x.at)]);
+    if (!rows.length) {
+      const first = periodsOf(inc.id)[0]?.id === per.id;
+      rows = Object.entries(scheduleTimes(per, { first, incidentStart: Date.parse(inc.startedAt || inc.createdAt) })).filter(([id]) => STEP[id]?.kind === 'meeting');
+    }
+    return { n: per.n, rows: rows.filter(([, t]) => Number.isFinite(t)).sort((x, y) => x[1] - y[1]) };
+  } catch { return null; }
+}
+function quickRows(inp) {
+  const inc = pageIncident(), sh = shiftTimes(inc), mt = meetingTimes(inc);
+  const shift = `<div class="dtp-ql">Shift change <small>${sh.len}-hour${sh.set ? '' : ', set yours in Settings'}</small></div>
+    <div class="dtp-quick">${sh.times.map(t => `<button type="button" data-q="${t}" title="Shift change at ${t}">${t}</button>`).join('')}</div>`;
+  const plan = mt?.rows.length ? `<div class="dtp-ql">Planning P <small>Operational Period ${mt.n}</small></div>
+    <div class="dtp-quick dtp-qp">${mt.rows.map(([id, t]) => { const p = partsAt(inp, t), hm = `${pad2(p.h)}:${pad2(p.mi)}`;
+      return `<button type="button" data-qt="${t}" title="${STEP[id].title}, ${compose('date', p)} ${hm}"><b>${hm}</b><span>${SHORT[id] || STEP[id].short}</span></button>`; }).join('')}</div>` : '';
+  return shift + plan;
 }
 function text(inp) {
   const p = parts(inp), k = kindOf(inp);
@@ -178,7 +229,7 @@ function drawPop() {
     const mins = []; for (let m = 0; m < 60; m += step) mins.push(m);
     if (!mins.includes(mm)) mins.push(mm), mins.sort((a, b) => a - b);
     h += `<div class="dtp-time"><span>Time <small>24-hour</small></span><select data-h aria-label="Hour">${Array.from({ length: 24 }, (_, i) => `<option value="${i}"${i === hh ? ' selected' : ''}>${pad2(i)}</option>`).join('')}</select><b>:</b><select data-m aria-label="Minute">${mins.map(m => `<option value="${m}"${m === mm ? ' selected' : ''}>${pad2(m)}</option>`).join('')}</select><span class="dtp-pz">${abbr(inp)}</span></div>
-      <div class="dtp-quick">${['00:00', '06:00', '07:00', '12:00', '18:00', '19:00'].map(t => `<button type="button" data-q="${t}">${t}</button>`).join('')}</div>`;
+      ${quickRows(inp)}`;
   }
   h += `<div class="dtp-foot"><button type="button" data-now>${k === 'date' ? 'Today' : 'Now'}</button>${inp.required ? '' : '<button type="button" data-clear>Clear</button>'}<button type="button" class="dtp-done" data-done>Done</button></div>`;
   pop.innerHTML = h;
@@ -195,6 +246,8 @@ function onPopClick(e) {
   if (d.nav) { view.mo += +d.nav; if (view.mo < 0) { view.mo = 11; view.y--; } if (view.mo > 11) { view.mo = 0; view.y++; } drawPop(); return; }
   if (d.d) { update(p => { p.y = view.y; p.mo = view.mo; p.d = +d.d; }); if (kindOf(popFor) === 'date') closePop(true); else pop.querySelector('[data-d].sel')?.focus(); return; }
   if (d.q) { const [h, m] = d.q.split(':').map(Number); update(p => { p.h = h; p.mi = m; }); return; }
+  // A meeting: its date too, unless the field is time only.
+  if (d.qt) { const t = partsAt(popFor, +d.qt); update(p => { if (kindOf(popFor) !== 'time') { p.y = t.y; p.mo = t.mo; p.d = t.d; view = { y: t.y, mo: t.mo }; } p.h = t.h; p.mi = t.mi; }); return; }
   if (d.now != null) { const n = nowParts(popFor); view = { y: n.y, mo: n.mo }; set(popFor, compose(kindOf(popFor), n)); return; }
   if (d.clear != null) { set(popFor, ''); closePop(true); return; }
   if (d.done != null) closePop(true);

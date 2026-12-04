@@ -42,7 +42,11 @@ input.dtp-native { position: absolute !important; left: 0; bottom: 0; width: 1px
 .dtp-pop select { width: 58px; margin: 0; background-color: rgba(5, 9, 14, .6); border: 1px solid var(--line, rgba(140,170,210,.14)); border-radius: 8px;
   padding: 6px 8px; color: var(--text, #e6edf5); font: 600 14px var(--mono, ui-monospace, monospace); }
 .dtp-pz { color: var(--muted, #8b9bb0); font: 600 11px var(--mono, ui-monospace, monospace); min-width: 3ch; }
-.dtp-quick { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.dtp-quick { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.dtp-ql { margin-top: 9px; font-size: 11px; font-weight: 600; color: var(--muted, #8b9bb0); }
+.dtp-ql small { font-weight: 400; color: var(--faint, #5c6b80); margin-left: 4px; }
+.dtp-qp button { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 3px 2px; min-width: 52px; }
+.dtp-qp button span { font: 10px var(--sans, Inter, system-ui, sans-serif); color: var(--muted, #8b9bb0); }
 .dtp-quick button { flex: 1 0 auto; background: rgba(255,255,255,.03); border: 1px solid var(--line, rgba(140,170,210,.14)); border-radius: 7px; padding: 3px 0; font: 11px var(--mono, ui-monospace, monospace) !important; }
 .dtp-quick button:hover { border-color: var(--line-hi, rgba(140,190,255,.32)); }
 .dtp-foot { display: flex; gap: 6px; margin-top: 10px; }
