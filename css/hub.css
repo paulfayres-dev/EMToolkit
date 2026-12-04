@@ -77,9 +77,19 @@ a.mcard:hover { border-color: var(--line-hi); background: var(--card-hi); transf
 .inc .im a { color: var(--accent); }
 .inc .faint { color: var(--faint); }
 @media (max-width: 700px) { .mcard.inccard { grid-column: auto; } }
-/* ESFs view: list on the left, cards on the right */
-.esfwrap { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 22px; align-items: start; }
-.esfnav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 84px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 6px; }
+/* ESFs view: collapsible ESF sidebar on the left, cards on the right */
+.esfwrap { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 22px; align-items: start; }
+.esfwrap.collapsed { grid-template-columns: 46px minmax(0, 1fr); }
+.esfside { position: sticky; top: 84px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 6px; }
+.esftog { display: flex; align-items: center; gap: 8px; width: 100%; background: transparent; border: 0; border-radius: 8px; padding: 7px 9px; color: var(--muted); font: 600 11.5px inherit; text-transform: uppercase; letter-spacing: .08em; cursor: pointer; }
+.esftog:hover { color: var(--text); background: rgba(255, 255, 255, .04); }
+.esftog .car { font-size: 18px; line-height: 1; color: var(--text); }
+.esfwrap:not(.collapsed) .esftog { flex-direction: row-reverse; justify-content: space-between; }
+.esfwrap.collapsed .esfside { padding: 6px 0; }
+.esfwrap.collapsed .esftog { flex-direction: column; gap: 10px; padding: 8px 0 12px; }
+.esfwrap.collapsed .esflbl { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; }
+.esfnav { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
+.esfnav[hidden] { display: none; }
 .esfnav button { display: flex; align-items: center; gap: 10px; text-align: left; background: transparent; border: 0; border-radius: 8px; padding: 7px 9px; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
 .esfnav button:hover { background: rgba(255, 255, 255, .04); }
 .esfnav button.on { background: rgba(76, 201, 240, .16); box-shadow: 0 0 0 1px rgba(76, 201, 240, .45) inset; }
@@ -89,8 +99,9 @@ a.mcard:hover { border-color: var(--line-hi); background: var(--card-hi); transf
 .esfnav button.empty .et { color: var(--muted); }
 .esfbody .esfh:first-child { margin-top: 0; }
 @media (max-width: 960px) {
-  .esfwrap { grid-template-columns: 1fr; }
-  .esfnav { position: static; flex-direction: row; overflow-x: auto; }
-  .esfnav button { flex: none; }
-  .esfnav .et { white-space: nowrap; }
+  .esfwrap, .esfwrap.collapsed { grid-template-columns: 1fr; }
+  .esfside { position: static; }
+  .esfwrap.collapsed .esftog { flex-direction: row; padding: 7px 9px; }
+  .esfwrap.collapsed .esflbl { writing-mode: horizontal-tb; transform: none; }
+  .esfwrap .esftog .car { transform: rotate(90deg); }
 }

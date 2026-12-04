@@ -6,7 +6,7 @@ It is built for the **EOC and its interface with incident command**, not to run 
 
 | Page | What it is |
 |---|---|
-| `index.html` | Toolkit home. **ESFs**: pick an ESF from the list to see its tools. Or by phase (Prevent to Recover). The Incidents card lists open incidents with each one's next step; ICS forms is its own card |
+| `index.html` | Toolkit home. **ESFs**: pick an ESF from the collapsible list on the left to see its tools; the first card is always its **Job Aid** (`jobaid.html?esf=<n>`). Or by phase (Prevent to Recover). The Incidents card lists open incidents with each one's next step; ICS forms is its own card |
 | `plume.html` | **PlumeScope**, the hazmat release modeller described below (also critical facilities). **Evacuate this area** hands its threat zone to Evacuation & Shelter |
 | `evacuation.html` | **Evacuation & Shelter** (ESF 1, 6, 13, 15) for any incident: protective action areas, order and lift, routes, traffic control points and shelters, public warning |
 | `ops.html` | **Incident log**: running log, check-in, plan and radio channels, with ICS forms built from them |
@@ -275,6 +275,8 @@ wildland.html         Wildland Fire inside the toolkit header
 wildland/             vendored WFMS copy (tools/sync-wfms.sh refreshes it)
 js/shell.js, css/shell.css  shared header: brand, tool switcher, Log activity, Messages, profile menu
 js/messaging.js       messages, unread counts, who you are on this device; addressing by position and group per period
+js/jobaids.js         ESF job aid content (activate, first actions, coordinate, records, stand down)
+js/jobaid.js          ESF job aid page (jobaid.html), with the agency's own leads and contacts
 js/esf.js             ESFs, tools by ESF, incident-type playbooks and the workflow strip
 js/areas.js           Protective action areas: save, order / lift, geometry, hazard field for routing
 js/areawarn.js        Public warning drafts for an area, any hazard

@@ -88,26 +88,21 @@ function cardHTML(m, view) {
     <div class="mfoot">${m.note ? `<span class="tag">${m.note}</span>` : ''}${!m.href || m.planned ? '<span class="tag plan">Planned</span>' : ''}${m.href ? `<span class="go">${m.planned ? 'See the plan' : 'Open'} →</span>` : ''}</div>`;
   return m.href ? `<a class="mcard" href="${m.href}">${inner}</a>` : `<div class="mcard planned" aria-disabled="true">${inner}</div>`;
 }
-let esfSel = 'all';
-try { esfSel = sessionStorage.getItem('emt:esf') || 'all'; } catch { /* storage unavailable */ }
+let esfSel = '1', esfOpen = true;
+try { esfSel = localStorage.getItem('emt:esf') || '1'; esfOpen = localStorage.getItem('emt:esfOpen') !== '0'; } catch { /* storage unavailable */ }
 const toolsFor = (n) => MODULES.filter(m => m.esf?.includes(n)).sort((a, b) => (a.id !== 'incidents') - (b.id !== 'incidents') || (!a.href || !!a.planned) - (!b.href || !!b.planned));
-/** ESFs view: a list of the 15 ESFs on the left; the cards for the one picked. */
+/** ESFs view: a collapsible sidebar listing the 15 ESFs; the cards for the one picked. */
 function esfView() {
-  const pick = esfSel === 'all' ? null : ESFS.find(e => String(e.n) === esfSel);
-  const nav = `<nav class="esfnav" role="listbox" aria-label="Emergency Support Function">
-    <button role="option" data-esf="all" class="${!pick ? 'on' : ''}" aria-selected="${!pick}"><span class="en">All</span><span class="et">Every ESF</span></button>
-    ${ESFS.map(e => { const k = toolsFor(e.n).filter(m => m.href && !m.planned).length; return `<button role="option" data-esf="${e.n}" class="${pick?.n === e.n ? 'on' : ''}${k ? '' : ' empty'}" aria-selected="${pick?.n === e.n}"><span class="en">${e.n}</span><span class="et">${esc(e.short)}</span>${k ? `<span class="ek">${k}</span>` : ''}</button>`; }).join('')}
-  </nav>`;
-  let body;
-  if (pick) {
-    const ms = toolsFor(pick.n);
-    body = `<h3 class="esfh"><span>${pick.icon}</span>${esc(esfLabel(pick.n))}</h3>${ms.length ? `<div class="cards">${ms.map(m => cardHTML(m, 'esf')).join('')}</div>` : '<p class="muted">No tools for this ESF yet. Its work is tracked on the Incident log and in the EOC organization.</p>'}`;
-  } else {
-    const seen = new Set();
-    body = ESFS.map(e => { const ms = toolsFor(e.n).filter(m => !seen.has(m.id)); ms.forEach(m => seen.add(m.id)); return ms.length ? `<section class="esfg"><h3 class="esfh"><span>${e.icon}</span>${esc(esfLabel(e.n))}</h3><div class="cards">${ms.map(m => cardHTML(m, 'esf')).join('')}</div></section>` : ''; }).join('')
-      + '<p class="hint">Each tool shows under the first ESF it serves. Pick an ESF on the left to see every tool for it.</p>';
-  }
-  return `<div class="esfwrap">${nav}<div class="esfbody">${body}</div></div>`;
+  const pick = ESFS.find(e => String(e.n) === esfSel) || ESFS[0];
+  const side = `<aside class="esfside" aria-label="Emergency Support Functions">
+    <button class="esftog" aria-expanded="${esfOpen}" aria-controls="esfNav" title="${esfOpen ? 'Hide the ESF list' : 'Show the ESF list'}"><span class="car" aria-hidden="true">${esfOpen ? '‹' : '›'}</span><span class="esflbl">Select ESF</span></button>
+    <nav class="esfnav" id="esfNav" role="listbox" aria-label="Emergency Support Function"${esfOpen ? '' : ' hidden'}>
+    ${ESFS.map(e => { const k = toolsFor(e.n).filter(m => m.href && !m.planned).length; return `<button role="option" data-esf="${e.n}" class="${pick.n === e.n ? 'on' : ''}${k ? '' : ' empty'}" aria-selected="${pick.n === e.n}"><span class="en">${e.n}</span><span class="et">${esc(e.short)}</span>${k ? `<span class="ek">${k}</span>` : ''}</button>`; }).join('')}
+    </nav></aside>`;
+  const aid = { id: 'jobaid', icon: '📘', title: 'Job Aid', href: `jobaid.html?esf=${pick.n}`, text: `What ${esfLabel(pick.n)} does, when to activate it, the first actions, who to coordinate with, records to keep and when to stand down. Add your own leads and contacts; print it for the binder.` };
+  const ms = [aid, ...toolsFor(pick.n)];
+  const body = `<h3 class="esfh"><span>${pick.icon}</span>${esc(esfLabel(pick.n))}</h3><div class="cards">${ms.map(m => cardHTML(m, 'esf')).join('')}</div>${ms.length === 1 ? '<p class="hint">No other tools for this ESF yet. Its work is tracked on the Incident log and in the EOC organization.</p>' : ''}`;
+  return `<div class="esfwrap${esfOpen ? '' : ' collapsed'}">${side}<div class="esfbody">${body}</div></div>`;
 }
 function setPhase(p) {
   $$('[data-phase]').forEach(b => { const on = b.dataset.phase === p; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
@@ -124,7 +119,13 @@ function setPhase(p) {
 
 let phase = 'esf';
 $$('[data-phase]').forEach(b => b.addEventListener('click', () => { phase = b.dataset.phase; setPhase(phase); }));
-$('#cards').addEventListener('click', (e) => { const b = e.target.closest('[data-esf]'); if (!b) return; esfSel = b.dataset.esf; try { sessionStorage.setItem('emt:esf', esfSel); } catch { /* storage unavailable */ } setPhase('esf'); });
+$('#cards').addEventListener('click', (e) => {
+  if (e.target.closest('.esftog')) { esfOpen = !esfOpen; try { localStorage.setItem('emt:esfOpen', esfOpen ? '1' : '0'); } catch { /* storage unavailable */ } setPhase('esf'); return; }
+  const b = e.target.closest('[data-esf]'); if (!b) return;
+  esfSel = b.dataset.esf; try { localStorage.setItem('emt:esf', esfSel); } catch { /* storage unavailable */ }
+  if (matchMedia('(max-width: 960px)').matches) esfOpen = false;
+  setPhase('esf');
+});
 for (const c of ['incidents', 'reports', 'assignments', 'areas', 'log']) store.on(c, () => setPhase(phase));
 try { phase = sessionStorage.getItem('emt:phase') || 'esf'; } catch { /* storage unavailable */ }
 setPhase(PHASES[phase] ? phase : 'respond');
