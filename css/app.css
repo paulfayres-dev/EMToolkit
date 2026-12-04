@@ -40,6 +40,12 @@ a:hover { text-decoration: underline; }
 .seg button { background: transparent; border: 0; padding: 6px 10px; color: var(--muted); cursor: pointer; }
 .seg button.on { background: rgba(76, 201, 240, .14); color: var(--text); }
 button { cursor: pointer; }
+/* Base look for any button without its own style (zero specificity, so every class rule wins). */
+:where(button) { background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 7px 12px; color: var(--text); }
+:where(button):hover { border-color: var(--line-hi); background: var(--card-hi); }
+button.primary { background: var(--accent, #4cc9f0); border: 1px solid var(--accent, #4cc9f0); color: #04131c; font-weight: 700; border-radius: 9px; padding: 7px 14px; }
+button.primary:hover { filter: brightness(1.08); background: var(--accent, #4cc9f0); }
+button.primary.small { padding: 4px 10px; }
 button.ghost, .row.btns button, .maptools button, button.small, .tabs button, .searchrow button, .runbar button, .popover button, .modal button {
   background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 7px 11px; color: var(--text); transition: border-color .15s, background .15s; }
 button.ghost:hover, .row.btns button:hover, .maptools button:hover, button.small:hover, .searchrow button:hover, .modal button:hover { border-color: var(--line-hi); background: var(--card-hi); }

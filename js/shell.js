@@ -3,6 +3,7 @@
 import * as store from './store.js';
 import { esc } from './store.js';
 import { currentUser, setCurrentUser, unreadCount, directory } from './messaging.js';
+import { unreadTaskNotes } from './tasks.js';
 import { ACT_MODES } from './icsforms.js';
 import './dtpick.js';
 import { createEditor } from './richtext.js';
@@ -24,6 +25,7 @@ export const MODULES = [
   { id: 'resources', label: 'Resource Requests', href: 'resources.html', icon: '📦', incident: true },
   { id: 'plume', label: 'Hazmat Plume', href: 'plume.html', icon: '☁' },
   { id: 'wildland', label: 'Wildland Fire', href: 'wildland.html', icon: '🔥' },
+  { id: 'tasks', label: 'Tasks', href: 'tasks.html', icon: '☑' },
   { id: 'messages', label: 'Messages', href: 'messages.html', icon: '✉' },
   { id: 'activity', label: 'My Activity', href: 'activity.html', icon: '✎' },
 ];
@@ -64,6 +66,7 @@ export function mountShell({ module, header = document.querySelector('header'), 
       <a class="shbtn shactlog${module === 'activity' ? ' on' : ''}" href="activity.html" title="Your Activity Log: calls, emails, meetings and posts for any dates, with your ICS 214"><span class="shi" aria-hidden="true">📋</span><span class="shl">Activity Log</span></a>
       <button class="shbtn shlog" title="Quick add: log a call, email, meeting or anything you did. Works any time, with or without an incident."><span class="shi" aria-hidden="true">＋</span><span class="shl">Quick Add</span></button>
     </div>
+    <a class="shbtn shtask${module === 'tasks' ? ' on' : ''}" href="tasks.html" title="Tasks"><span class="shi" aria-hidden="true">☑</span><span class="shl">Tasks</span><b class="shbadge hidden"></b></a>
     <a class="shbtn shmsg${module === 'messages' ? ' on' : ''}" href="messages.html" title="Messages"><span class="shi" aria-hidden="true">✉</span><span class="shl">Messages</span><b class="shbadge hidden"></b></a>`;
   // Each page's own tools (incident picker, map style, drawers) sit in a bar under the header,
   // so the header keeps only the toolkit: brand, switcher, Activity Log, Quick Add, Messages, profile.
@@ -80,12 +83,15 @@ export function mountShell({ module, header = document.querySelector('header'), 
   av.innerHTML = `<button class="shavbtn" aria-haspopup="true" aria-expanded="false" title="Profile and settings"></button><div class="shmenu shright hidden" role="menu"></div>`;
   (after ? header.querySelector(after) : null)?.after(av) ?? header.append(av);
   av.before(tools);
-  const badge = () => { const n = unreadCount(), b = tools.querySelector('.shbadge'); b.textContent = n > 99 ? '99+' : n; b.classList.toggle('hidden', !n); tools.querySelector('.shmsg').title = n ? `Messages: ${n} unread` : 'Messages'; };
+  const badge = () => {
+    const put = (sel, n, word) => { const a = tools.querySelector(sel), b = a.querySelector('.shbadge'); b.textContent = n > 99 ? '99+' : n; b.classList.toggle('hidden', !n); a.title = n ? `${word}: ${n} unread` : word; };
+    put('.shmsg', unreadCount(), 'Messages'); put('.shtask', unreadTaskNotes(), 'Tasks');
+  };
   const tz = tools.querySelector('.shtz'), tzTick = () => { tz.textContent = zoneAbbr(); tz.title = `${zoneNote()} Zone: ${zone()}.`; tz.setAttribute('aria-label', `Times in ${zoneAbbr()}, ${utcOffset()}`); };
   tzTick(); setInterval(tzTick, 60000);
   renderAvatar(av); badge();
   store.on('settings', () => { renderAvatar(av); badge(); });
-  store.on('messages', badge); store.on('roster', badge);
+  store.on('messages', badge); store.on('roster', badge); store.on('tasknotes', badge); store.on('org', badge);
   window.addEventListener('storage', (e) => { if (e.key === 'emt:settings') { renderAvatar(av); badge(); } });
   tools.querySelector('.shlog').addEventListener('click', () => openActivity({ module }));
 

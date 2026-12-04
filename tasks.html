@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tasks · EM Toolkit</title>
+<meta name="description" content="Task board for the EOC: create, receive, delegate and follow up on tasks with subtasks at any depth, from the Policy Group to the EOC Director, section chiefs and their people. Searchable, with notifications on each hand-off.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='%230d131c' stroke='%234cc9f0' stroke-width='2'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='Arial' font-weight='700' font-size='14' fill='%232ee6a6'%3E%E2%9C%93%3C/text%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/esf1.css">
+<link rel="stylesheet" href="css/tasks.css">
+</head>
+<body class="tkx">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="tkwrap">
+  <div class="tktop">
+    <label>Incident<select id="inc"></select></label>
+    <label>You are<input id="me" list="dirNames" placeholder="Your name" autocomplete="off"></label>
+    <label class="tksearch">Search<input id="q" type="search" placeholder="Number, words, person, position, update" autocomplete="off"></label>
+    <button class="primary" id="bNew">+ New task</button>
+  </div>
+  <div class="tkbar">
+    <div class="seg" role="group" aria-label="View"><button data-view="board" class="on">Board</button><button data-view="tree">Tree</button></div>
+    <div class="seg" role="group" aria-label="Show"><button data-who="all" class="on">All</button><button data-who="mine">For me</button><button data-who="from">From me</button><button data-who="touched">I've touched</button></div>
+    <span class="tkcount" id="count"></span>
+  </div>
+  <div id="notes"></div>
+  <div class="tkgrid">
+    <section id="main" aria-label="Tasks"></section>
+    <aside id="side" class="tkside" aria-label="Task detail"></aside>
+  </div>
+  <details class="rhow"><summary>How this works</summary>
+    <ol>
+      <li><b>Give a task</b> to a position (Operations Section Chief), a group (Planning Section) or a person. Positions and groups reach whoever holds that seat on the incident's org chart for the current Operational Period.</li>
+      <li><b>Receive one</b> from the Policy Group or anyone outside the toolkit: the EOC Director enters it and fills in "Received from".</li>
+      <li><b>Delegate</b> by adding subtasks: the Director gives subtasks to section chiefs, chiefs give sub-subtasks to units and people, as many levels deep as needed. Numbers show the chain: T3, T3.1, T3.1.2.</li>
+      <li><b>Notifications</b> go only to the people directly on each hand-off. The assignee is told when a task is given, reassigned, changed, reopened or cancelled. The sender, the level above, is told when it is accepted, needs help or is done. A note goes to the other side.</li>
+      <li><b>Everyone who has touched a task</b> (gave it, received it or updated it) sees its full history, and the board is open to the whole EOC, so the picture is common.</li>
+      <li>Task given, done and cancelled go on the incident log. Search covers numbers, words, names, positions and updates.</li>
+      <li>No sign-in yet: a notification reaches whoever opens the toolkit under that name, or holding that seat, in this browser. Until the toolkit syncs between computers, use one shared EOC computer or pass backups.</li>
+    </ol>
+  </details>
+</main>
+<datalist id="dirNames"></datalist>
+<datalist id="toList"></datalist>
+<div id="toast" class="toast hidden" role="status"></div>
+<script type="module" src="js/taskboard.js"></script>
+</body>
+</html>

@@ -34,8 +34,10 @@
     <div id="list"></div>
     <details class="rhow"><summary>How this works</summary>
       <ol>
-        <li><b>Add a closure</b> for each road that is closed, restricted (emergency vehicles only, high water, local traffic) or down to one lane. Click the map to place it. Say who reported it and when: that is the record.</li>
-        <li><b>Mark evacuation routes.</b> A closure on an evacuation route goes to the top of the list and is flagged.</li>
+        <li><b>Add a closure</b> as the radio report comes in: tap the status, type the road and the cross street (suggestions come from the map, and you can type anything), tap the direction, reason and source, and add the unit. The time reported is when you opened the form; change it if the report is older. Enter moves to the next box, then saves. Add the rest later under More details.</li>
+        <li><b>Placing it.</b> The road and cross street put the closure on the map at their intersection. If that does not work, or the closure is between intersections, click the map; the road under the click fills in.</li>
+        <li><b>Evacuation routes are flagged automatically</b> when the closure sits on a planned evacuation corridor, shelter route or exit from Evacuation &amp; Shelter. Override it under More details. Flagged closures go to the top of the list.</li>
+        <li><b>Detour and signs are worked out automatically</b> from the roads: the shortest open route between the intersections on each side of the closure, around other closures, for each direction that is closed. The sign list gives the Road Closed, Road Closed Ahead, Detour and End Detour locations. Confirm both with TxDOT or the road owner's traffic engineer. A detour typed by hand under More details takes its place.</li>
         <li><b>Reopen it</b> when the road is open again. Every change goes on the incident log with your name and the time.</li>
         <li><b>Road status</b> writes the current picture in plain words for the EOC briefing and for public information. Log it as a status report when you send it.</li>
         <li><b>Evacuation &amp; Shelter</b> routes around every closed road placed on the map when it plans routes.</li>
@@ -46,6 +48,7 @@
   <div class="evmap"><div id="map"></div><div class="evlegend" id="legend"></div><div class="placing hidden" id="placing">Click the map where the road is closed. <button class="small" id="bPlaceCancel">Cancel</button></div></div>
 </main>
 <datalist id="dirNames"></datalist>
+<datalist id="roadNames"></datalist>
 <div id="toast" class="toast hidden" role="status"></div>
 <script src="vendor/maplibre-gl.js"></script>
 <script type="module" src="js/roads.js"></script>

@@ -56,6 +56,7 @@ const MODULES = [
     text: 'Structures by FEMA damage level from damage-assessment teams; totals roll into the situation summary and ICS 209.', note: 'In Field reports' },
   { id: 'reunify', esf: [6], icon: '🤝', title: 'Family reunification', href: 'reunification.html', planned: true, phases: ['prepare', 'respond', 'recover'],
     text: 'Reunification centers: open a center, take in people who were separated and families looking for them, match, verify ID and authorization, and record every release.' },
+  { id: 'tasks', esf: [], icon: '☑', title: 'Tasks', href: 'tasks.html', phases: [], text: 'Give, receive, delegate and follow up: Policy Group to EOC Director, Director to sections, chiefs to their people, as many levels as needed. Search the board; the level above is told when each is done.' },
   { id: 'costs', esf: [], icon: '💲', title: 'Cost tracking', href: null, phases: [], text: 'Hours, equipment, contracts and costs by Operational Period, ready for FEMA Public Assistance.' },
   { id: 'shelterops', esf: [6], icon: '🏠', title: 'Shelter operations', href: null, phases: ['respond', 'recover'], text: 'Live shelter population, capacity, pets and access-and-functional-needs counts.' },
   { id: 'hira', esf: [5], icon: '📋', title: 'Hazard analysis (HIRA)', href: null, phases: ['prevent', 'protect', 'prepare'], text: 'Hazard and risk assessment worksheet feeding exercise scenarios.' },
@@ -113,7 +114,7 @@ try {
 } catch { /* storage unavailable */ }
 const toolsFor = (n) => MODULES.filter(m => m.id !== 'incidents' && m.esf?.includes(n)).sort((a, b) => (!a.href || !!a.planned) - (!b.href || !!b.planned));
 const byIds = (ids) => ids.map(id => MODULES.find(m => m.id === id)).filter(Boolean);
-const INC = () => MODULES.find(m => m.id === 'incidents');
+const INC = () => MODULES.find(m => m.id === 'incidents'), TASKS = () => MODULES.find(m => m.id === 'tasks');
 function navBtn(sel, cls, inner) { return `<button role="option" data-sel="${sel}" class="${cls}${rrSel === sel ? ' on' : ''}" aria-selected="${rrSel === sel}">${inner}</button>`; }
 /** Respond & Recover: a collapsible sidebar (Policy Group, Command Staff, Sections with their ESFs); the picked position's Job Aid, the Incidents card, then its tools. */
 function esfView() {
@@ -127,12 +128,12 @@ function esfView() {
   if (rrSel.startsWith('esf:')) {
     const pick = ESFS.find(e => `esf:${e.n}` === rrSel) || ESFS[0], sec = ORG[2].items.find(x => x.esfs.includes(pick.n));
     head = `<h3 class="esfh"><span>${pick.icon}</span>${esc(esfLabel(pick.n))}${sec ? `<small>${esc(sec.t)} Section</small>` : ''}</h3>`;
-    ms = [{ id: 'jobaid', icon: '📘', title: 'Job Aid', href: `jobaid.html?esf=${pick.n}`, text: `What ${esfLabel(pick.n)} does, when to activate it, the first actions, who to coordinate with, records to keep and when to stand down. Add your own leads and contacts; print it for the binder.` }, INC(), ...toolsFor(pick.n)];
-    if (ms.length === 2) note = '<p class="hint">No other tools for this ESF yet. Its work is tracked on the Incident log and in the EOC organization.</p>';
+    ms = [{ id: 'jobaid', icon: '📘', title: 'Job Aid', href: `jobaid.html?esf=${pick.n}`, text: `What ${esfLabel(pick.n)} does, when to activate it, the first actions, who to coordinate with, records to keep and when to stand down. Add your own leads and contacts; print it for the binder.` }, INC(), TASKS(), ...toolsFor(pick.n)];
+    if (ms.length === 3) note = '<p class="hint">No other tools for this ESF yet. Its work is tracked on the Incident log and in the EOC organization.</p>';
   } else {
     const x = POS[rrSel] || POS.pg, grp = ORG.find(g => g.items.includes(x)).g;
     head = `<h3 class="esfh"><span>${x.icon}</span>${esc(x.t)}<small>${esc(grp === 'Sections' ? 'Section' : grp)}</small></h3><p class="posd">${esc(x.d)}</p>`;
-    ms = [{ id: 'jobaid', icon: '📘', title: 'Job Aid', href: null, text: `The ${x.t} job aid: first actions, the Operational Period cycle, who to coordinate with, records and stand-down. Coming after the ESF job aids.` }, INC(), ...byIds(x.tools)];
+    ms = [{ id: 'jobaid', icon: '📘', title: 'Job Aid', href: null, text: `The ${x.t} job aid: first actions, the Operational Period cycle, who to coordinate with, records and stand-down. Coming after the ESF job aids.` }, INC(), TASKS(), ...byIds(x.tools)];
     if (x.esfs?.length) note = `<div class="secesfs"><span class="hint">ESFs in this section</span>${x.esfs.map(n => `<button class="small ghost" data-sel="esf:${n}">${n} ${esc(ESFS.find(e => e.n === n).short)}</button>`).join('')}</div>`;
   }
   const body = `${head}${note.startsWith('<div') ? note : ''}<div class="cards">${ms.map(m => cardHTML(m)).join('')}</div>${note.startsWith('<p') ? note : ''}`;

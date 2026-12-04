@@ -9,7 +9,8 @@ It is built for the **EOC and its interface with incident command**, not to run 
 | `index.html` | Toolkit home. **Respond & Recover**: pick a position (Policy Group; EOC Director, Public Information, Safety, Liaison; Operations, Planning, Logistics, Finance & Admin) or an ESF from the full-height list on the left. The first card is its **Job Aid** (`jobaid.html?esf=<n>`; position job aids are planned), then the Incidents card (open incidents with each one's next step), then its tools. Prevent, Protect and Prepare show tools by phase |
 | `plume.html` | **PlumeScope**, the hazmat release modeller described below (also critical facilities). **Evacuate this area** hands its threat zone to Evacuation & Shelter |
 | `evacuation.html` | **Evacuation & Shelter** (ESF 1, 6, 13, 15) for any incident: protective action areas, order and lift, routes, traffic control points and shelters, public warning. Routes go around closed roads on the Road Closures board |
-| `roads.html` | **Road Closures** (ESF 1): every closure, restriction, one-lane section and reopening on a map, with the time, source and who reported it; evacuation routes flagged; field reports of blocked roads queued to add; road status in plain words for the EOC and ESF 15 (log it as a status report); CSV. Every change is on the incident log |
+| `roads.html` | **Road Closures** (ESF 1): quick entry for radio reports (status, road, cross street, direction, reason, source and unit; time reported filled in automatically, with an override). Road names are suggested from OpenStreetMap as you type, and the road and cross street place the closure at their intersection. Evacuation routes are flagged automatically from the Evacuation & Shelter plans. Each closure gets an automatic detour for each closed direction and a list of sign locations (MUTCD R11-2, W20-3, M4-9, M4-8a) to confirm with TxDOT or the road owner. Field reports of blocked roads queued to add; road status in plain words for the EOC and ESF 15; CSV. Every change is on the incident log |
+| `tasks.html` | **Tasks**: create, receive, delegate and follow up on tasks, with subtasks at any depth (Policy Group to EOC Director to section chiefs to their people; numbered T3, T3.1, T3.1.2). Notifications go only to the two people on each hand-off (the assignee when given, changed or reopened; the sender when accepted, needing help or done); everyone who touched a task sees its full history. Board and tree views, searchable. No sign-in or sync between computers yet: a notification reaches whoever opens the toolkit under that name or seat in this browser |
 | `transport.html` | **Transportation** (ESF 1): vehicles and drivers (seats, wheelchair spaces, hours from check-in to release, CSV for Finance), pickup points, and ride requests tracked from waiting to delivered, with Refer to ESF 8 for medical transport. STEER registrants inside ordered evacuation areas are counted, never named; ride names stay off the log |
 | `ops.html` | **Incident log**: running log, check-in, plan and radio channels, with ICS forms built from them |
 | `field.html` | **Field reports**: 911, responder radio, amateur radio and spotter reports on a map |
@@ -283,9 +284,12 @@ js/esf.js             ESFs, tools by ESF, incident-type playbooks and the workfl
 js/areas.js           Protective action areas: save, order / lift, geometry, hazard field for routing
 js/areawarn.js        Public warning drafts for an area, any hazard
 js/evacuation.js      Evacuation & Shelter page (evacuation.html)
-js/closures.js        Road closures: records, logging, road status text, CSV, blocking closed roads in routing
+js/closures.js        Road closures: records, logging, road status text, CSV, automatic evacuation-route flag, blocking closed roads in routing
+js/roadnet.js         Road network for closures: name suggestions, placing by intersection, the road under a click, automatic detour and sign locations
 js/roads.js           Road Closures page (roads.html)
 js/transport.js       Transportation page (transport.html): vehicles, pickup points, ride requests
+js/tasks.js           Tasks: records, subtasks at any depth, hand-off notifications, search
+js/taskboard.js       Task board page (tasks.html)
 js/typing.js          Typing checklists: NWCG and TIFMAS minimums, agency lists, meets / below
 js/checkin.js         The typing check on the check-in form
 js/staginglib.js      Staging rules: status, moves, out of service, deploy, ask the EOC
