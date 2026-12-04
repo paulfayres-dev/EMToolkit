@@ -57,8 +57,22 @@ export function mountShell({ module, header = document.querySelector('header'), 
 
   const tools = document.createElement('div');
   tools.className = 'shtools';
-  tools.innerHTML = `<span class="shtz" title="">${zoneAbbr()}</span><button class="shlog" title="Log an activity: a call, email, meeting or anything you did. Works any time, with or without an incident."><span class="shi">✎</span><span class="shl">Log activity</span></button>
-    <a class="shmsg${module === 'messages' ? ' on' : ''}" href="messages.html" title="Messages"><span class="shi">✉</span><b class="shbadge hidden"></b></a>`;
+  tools.innerHTML = `<span class="shtz" title="">${zoneAbbr()}</span>
+    <div class="shactg" role="group" aria-label="Activity">
+      <a class="shbtn shactlog${module === 'activity' ? ' on' : ''}" href="activity.html" title="Your Activity Log: calls, emails, meetings and posts for any dates, with your ICS 214"><span class="shi" aria-hidden="true">📋</span><span class="shl">Activity Log</span></a>
+      <button class="shbtn shlog" title="Quick add: log a call, email, meeting or anything you did. Works any time, with or without an incident."><span class="shi" aria-hidden="true">＋</span><span class="shl">Quick Add</span></button>
+    </div>
+    <a class="shbtn shmsg${module === 'messages' ? ' on' : ''}" href="messages.html" title="Messages"><span class="shi" aria-hidden="true">✉</span><span class="shl">Messages</span><b class="shbadge hidden"></b></a>`;
+  // Each page's own tools (incident picker, map style, drawers) sit in a bar under the header,
+  // so the header keeps only the toolkit: brand, switcher, Activity Log, Quick Add, Messages, profile.
+  const pageTools = header.classList.contains('topbar') ? [...header.querySelectorAll(':scope > .incbar, :scope > .top-actions')] : [];
+  if (pageTools.length) {
+    const sub = document.createElement('div');
+    sub.className = 'subbar'; sub.setAttribute('role', 'toolbar'); sub.setAttribute('aria-label', 'Page tools');
+    pageTools.forEach(el => sub.append(el));
+    header.after(sub);
+    document.body.classList.add('subbarred');
+  }
   const av = document.createElement('div');
   av.className = 'shav';
   av.innerHTML = `<button class="shavbtn" aria-haspopup="true" aria-expanded="false" title="Profile and settings"></button><div class="shmenu shright hidden" role="menu"></div>`;

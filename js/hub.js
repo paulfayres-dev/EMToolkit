@@ -21,10 +21,6 @@ const PHASES = {
 // href null = planned, not built yet.
 const ALL = ['prevent', 'protect', 'prepare', 'respond', 'recover'];
 const MODULES = [
-  { id: 'activity', esf: [5], icon: '✎', title: 'My activity', href: 'activity.html', phases: ALL,
-    text: 'Calls, emails, meetings and site visits, day to day or on an incident. Log one from the ✎ button in the header on any page; print your ICS 214 for any dates.' },
-  { id: 'messages', esf: [2], icon: '✉', title: 'Messages', href: 'messages.html', phases: ALL,
-    text: 'Message people by name or ICS position. Every message and its reply is kept as an ICS 213 for the incident or for day-to-day work.' },
   { id: 'incidents', esf: [5], icon: '🗂', title: 'Incidents', href: 'ops.html', phases: ['respond', 'recover'], dynamic: true,
     text: 'Open incidents and their next step. The Incident log holds the running log, check-in, plan and radio channels.' },
   { id: 'forms', esf: [5], icon: '📄', title: 'ICS forms', href: 'ops.html#forms', phases: ['respond', 'recover'],

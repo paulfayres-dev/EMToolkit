@@ -20,7 +20,7 @@ It is built for the **EOC and its interface with incident command**, not to run 
 | `reunification.html` | **Family reunification** (planned): the workflow design for reunification centers, for review before it is built |
 | `settings.html` | Profile and preferences (you), agency settings, data and backup, accounts (planned) |
 
-Every page shares one header (`js/shell.js`): the EM Toolkit brand (back to home), a switcher between tools, **✎ Log activity** (a call, email, meeting or site visit, day to day or on an incident, from any page), **✉ Messages** with an unread count, and the profile menu in the upper right (Profile, Preferences, Agency settings, Data and backup, Accounts and sharing).
+Every page shares one header (`js/shell.js`): the EM Toolkit brand (back to home), a switcher between tools, **📋 Activity Log** (your calls, emails, meetings and posts, with your ICS 214), **＋ Quick Add** right beside it (log an activity from any page, with or without an incident), **✉ Messages** with an unread count, and the profile menu (Profile, Preferences, Agency settings, Data and backup, Accounts and sharing). A page's own tools (incident picker, map style, drawers) sit in a bar just below the header.
 
 Deep links: `evacuation.html?incident=<id>&area=<id>`, `plume.html?incident=<id>`, `plume.html?open=facilities`, `plume.html?open=warning`, `field.html?incident=<id>`, `field.html?new=1`, `ops.html?incident=<id>`, `ops.html?new=1&exercise=1`, `ops.html#assign`, `ops.html?incident=<id>&assign=<reportId>`, `settings.html#agency`.
 

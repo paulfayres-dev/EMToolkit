@@ -28,11 +28,7 @@ body.shelled .topbar { gap: 12px; }
 @media (max-width: 900px) { .shml { display: none; } .shmodbtn { padding: 6px 4px; } .shmenu.shright { position: fixed; top: 60px; right: 8px; } }
 .shtools { display: flex; align-items: center; gap: 6px; flex: none; margin-left: auto; }
 .shtools + .shav { margin-left: 4px; }
-.shlog { display: flex; align-items: center; gap: 6px; background: rgba(255, 159, 28, .12); border: 1px solid rgba(255, 159, 28, .45); color: #ffd29a; border-radius: 9px; padding: 6px 11px; font-weight: 600; font-size: 13px; white-space: nowrap; }
-.shlog:hover { background: rgba(255, 159, 28, .22); }
 .shtz { align-self: center; font: 600 11px var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 7px; padding: 3px 6px; white-space: nowrap; cursor: help; }
-.shmsg { position: relative; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; border: 1px solid var(--line); color: var(--text) !important; text-decoration: none !important; font-size: 17px; }
-.shmsg:hover, .shmsg.on { background: var(--card-hi); border-color: var(--line-hi); }
 .shbadge { position: absolute; top: -6px; right: -7px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #ff3b5c; color: #fff; font-size: 11px; line-height: 18px; text-align: center; font-weight: 700; }
 .shbadge.hidden { display: none; }
 .shactm .modal-card { max-width: 560px; }
@@ -42,7 +38,6 @@ body.shelled .topbar { gap: 12px; }
 .shmodes button.on { border-color: var(--accent); color: var(--text); background: rgba(76, 201, 240, .12); }
 .shtoast { z-index: 3000; }
 .shtoast a { color: var(--accent); }
-@media (max-width: 900px) { .shlog .shl { display: none; } .shlog { padding: 6px 9px; } }
 /* Phone field: country code + digits */
 .phin { display: flex; gap: 4px; width: 100%; min-width: 0; margin-top: 4px; }
 label .phin { margin-top: 4px; }
@@ -56,3 +51,26 @@ label .phin { margin-top: 4px; }
 .shfld { display: block; margin: 8px 0 0; min-width: 0; }
 .shlab { display: block; color: var(--muted); font-size: 11.5px; }
 .shlab small { color: var(--faint); }
+/* Header: Activity log + quick add, Messages. Icon and words; icons only when the header is tight. */
+.shbtn { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 11px; border-radius: 9px; border: 1px solid var(--line); background: transparent; color: var(--text) !important; text-decoration: none !important; font: 600 13px var(--sans, inherit); white-space: nowrap; cursor: pointer; }
+.shbtn:hover, .shbtn.on { background: var(--card-hi); border-color: var(--line-hi); }
+.shbtn .shi { font-size: 15px; line-height: 1; }
+.shactg { display: inline-flex; }
+.shactg .shbtn:first-child { border-radius: 9px 0 0 9px; }
+.shactg .shlog { border-radius: 0 9px 9px 0; margin-left: -1px; background: rgba(255, 159, 28, .12); border-color: rgba(255, 159, 28, .45); color: #ffd29a !important; }
+.shactg .shlog:hover { background: rgba(255, 159, 28, .22); }
+.shactg .shlog .shi { font-weight: 700; }
+@media (max-width: 760px) { .shbtn .shl { display: none; } .shbtn { padding: 0 10px; } }
+/* Page tools bar under the header */
+.subbar { position: fixed; top: 56px; left: 0; right: 0; height: 46px; z-index: 19; display: flex; align-items: center; gap: 10px; padding: 0 14px; background: rgba(8, 12, 18, .92); border-bottom: 1px solid var(--line); backdrop-filter: blur(10px); overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+.subbar > * { flex: none; }
+.subbar .top-actions { margin-left: auto; flex-wrap: nowrap; }
+.subbar .incbar { display: flex; align-items: center; gap: 8px; }
+.subbar button, .subbar .btnlink2 { white-space: nowrap; }
+body.subbarred .layout, body.subbarred .flayout, body.subbarred .olayout { top: 102px; }
+body.subbarred .exbanner { top: 102px; }
+body.subbarred.exercise .flayout, body.subbarred.exercise .olayout { top: 126px; }
+body.subbarred .drawer { top: 114px; }
+body.subbarred .topbar { height: 56px; flex-wrap: nowrap; }
+@media (max-width: 900px) { .subbar { padding: 0 10px; gap: 8px; } .subbar .top-actions { margin-left: 0; } }
+.subbar .incbar { order: 0 !important; flex-basis: auto !important; }
