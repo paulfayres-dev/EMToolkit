@@ -66,3 +66,31 @@ a.mcard:hover { border-color: var(--line-hi); background: var(--card-hi); transf
 .esfh span { font-size: 15px; }
 .hside .inc a { color: inherit; }
 .hside .im a { color: var(--accent); }
+/* Incidents card */
+.mcard.inccard { grid-column: span 2; gap: 4px; }
+.inccard .ichead { display: flex; align-items: center; gap: 10px; }
+.inccard .ichead .mi { font-size: 24px; }
+.inccard .ichead h3 { flex: 1; }
+.inccard .incs { display: flex; flex-direction: column; }
+.inccard .inc { margin-top: 6px; }
+.inc .in a { color: var(--text); }
+.inc .im a { color: var(--accent); }
+.inc .faint { color: var(--faint); }
+@media (max-width: 700px) { .mcard.inccard { grid-column: auto; } }
+/* ESFs view: list on the left, cards on the right */
+.esfwrap { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 22px; align-items: start; }
+.esfnav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 84px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 6px; }
+.esfnav button { display: flex; align-items: center; gap: 10px; text-align: left; background: transparent; border: 0; border-radius: 8px; padding: 7px 9px; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.esfnav button:hover { background: rgba(255, 255, 255, .04); }
+.esfnav button.on { background: rgba(76, 201, 240, .16); box-shadow: 0 0 0 1px rgba(76, 201, 240, .45) inset; }
+.esfnav .en { flex: none; width: 26px; height: 22px; display: grid; place-items: center; border-radius: 6px; background: rgba(255, 255, 255, .06); font-weight: 700; font-size: 11.5px; }
+.esfnav .et { flex: 1; line-height: 1.25; }
+.esfnav .ek { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; }
+.esfnav button.empty .et { color: var(--muted); }
+.esfbody .esfh:first-child { margin-top: 0; }
+@media (max-width: 960px) {
+  .esfwrap { grid-template-columns: 1fr; }
+  .esfnav { position: static; flex-direction: row; overflow-x: auto; }
+  .esfnav button { flex: none; }
+  .esfnav .et { white-space: nowrap; }
+}

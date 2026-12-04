@@ -25,8 +25,10 @@ const MODULES = [
     text: 'Calls, emails, meetings and site visits, day to day or on an incident. Log one from the ✎ button in the header on any page; print your ICS 214 for any dates.' },
   { id: 'messages', esf: [2], icon: '✉', title: 'Messages', href: 'messages.html', phases: ALL,
     text: 'Message people by name or ICS position. Every message and its reply is kept as an ICS 213 for the incident or for day-to-day work.' },
-  { id: 'ops', esf: [5], icon: '🗂', title: 'Incident log & ICS forms', href: 'ops.html', phases: ['respond', 'recover'],
-    text: 'Post updates, decisions, messages and radio traffic; check people in. ICS 201–214 and 309 build themselves from the log for any Operational Period.' },
+  { id: 'incidents', esf: [5], icon: '🗂', title: 'Incidents', href: 'ops.html', phases: ['respond', 'recover'], dynamic: true,
+    text: 'Open incidents and their next step. The Incident log holds the running log, check-in, plan and radio channels.' },
+  { id: 'forms', esf: [5], icon: '📄', title: 'ICS forms', href: 'ops.html#forms', phases: ['respond', 'recover'],
+    text: 'ICS 201 to 214 and 309 build themselves from the incident log for any Operational Period: preview, print, or the whole IAP packet.' },
   { id: 'assign', esf: [4, 9, 13], icon: '🚒', title: 'Assignments & resources', href: 'ops.html#assign', phases: ['respond'],
     text: 'Send units and teams to open needs, track en route, on scene and complete, and see who is available. Builds the ICS 204.', note: 'In Incident log' },
   { id: 'policy', esf: [5], icon: '📺', title: 'Policy room dashboard', href: 'policy.html', phases: ['respond', 'recover'],
@@ -61,67 +63,72 @@ const MODULES = [
   { id: 'hira', esf: [5], icon: '📋', title: 'Hazard analysis (HIRA)', href: null, phases: ['prevent', 'protect', 'prepare'], text: 'Hazard and risk assessment worksheet feeding exercise scenarios.' },
 ];
 
-function incidentRows(list) {
-  const reps = store.list('reports');
-  return list.slice(0, 8).map(i => {
-    const rs = reps.filter(r => r.incidentId === i.id);
-    const needs = rs.filter(r => r.needsResponse && !r.resolved && r.status !== 'false' && r.status !== 'duplicate').length;
-    const asg = store.list('assignments', a => a.incidentId === i.id && !['complete', 'cancelled'].includes(a.status)).length;
-    return `<a class="inc ${i.status === 'closed' ? 'closed' : ''}" href="ops.html?incident=${encodeURIComponent(i.id)}">
-      <div class="in">${i.exercise ? '<span class="ex">EX</span>' : ''}${esc(i.name)}${i.status !== 'closed' ? `<span class="iph ${i.phase === 'recovery' ? 'rec' : ''}">${i.phase === 'recovery' ? 'Recovery' : 'Response'}</span>` : ''}</div>
-      <div class="im">${esc(i.type || '')} · ${rs.length} report${rs.length === 1 ? '' : 's'}${needs ? ` · <span class="needs">${needs} need a response</span>` : ''}${asg ? ` · ${asg} active assignment${asg === 1 ? '' : 's'}` : ''}${i.status === 'closed' ? ' · closed' : ''}</div></a>`;
-  }).join('') + (list.length > 8 ? `<p class="hint">${list.length - 8} more in the Incident log.</p>` : '');
+/** One incident row: name to the Incident log, counts, and the next step in its ESF workflow. */
+function incidentRow(i) {
+  const rs = store.list('reports', r => r.incidentId === i.id);
+  const needs = rs.filter(r => r.needsResponse && !r.resolved && r.status !== 'false' && r.status !== 'duplicate').length;
+  const asg = store.list('assignments', a => a.incidentId === i.id && !['complete', 'cancelled'].includes(a.status)).length;
+  const w = i.status !== 'closed' ? workflowFor(i) : null, n = w?.next;
+  return `<div class="inc ${i.status === 'closed' ? 'closed' : ''}">
+    <div class="in">${i.exercise ? '<span class="ex">EX</span>' : ''}<a href="ops.html?incident=${encodeURIComponent(i.id)}">${esc(i.name)}</a>${i.status !== 'closed' ? `<span class="iph ${i.phase === 'recovery' ? 'rec' : ''}">${i.phase === 'recovery' ? 'Recovery' : 'Response'}</span>` : ''}</div>
+    <div class="im">${esc(i.type || 'Other')}${rs.length ? ` · ${rs.length} report${rs.length === 1 ? '' : 's'}` : ''}${needs ? ` · <span class="needs">${needs} need a response</span>` : ''}${asg ? ` · ${asg} active assignment${asg === 1 ? '' : 's'}` : ''}${i.status === 'closed' ? ' · closed' : ''}</div>
+    ${w ? `<div class="im">${n ? `Next: <a href="${n.href}">${esc(n.title)} →</a>` : 'First steps done'} <span class="faint">(${w.steps.filter(x => x.done).length} of ${w.steps.length})</span></div>` : ''}</div>`;
 }
-function nextSteps() {
-  const open = store.list('incidents', i => i.status !== 'closed').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 8);
-  return open.map(i => { const w = workflowFor(i), n = w?.next, done = w ? w.steps.filter(s => s.done).length : 0;
-    return `<div class="inc"><div class="in">${i.exercise ? '<span class="ex">EX</span>' : ''}<a href="ops.html?incident=${encodeURIComponent(i.id)}">${esc(i.name)}</a></div>
-      <div class="im">${esc(i.type || 'Other')} · ${done} of ${w?.steps.length || 0} steps${n ? ` · next: <a href="${n.href}">${esc(n.title)} →</a>` : ' · first steps done'}</div></div>`; }).join('');
+/** The Incidents card. Respond: open incidents; Recover: in recovery, then open, then closed; ESFs: open, exercises included. */
+function incidentsCard(view) {
+  const all = store.list('incidents').sort((a, b) => (a.status === 'closed') - (b.status === 'closed') || b.updatedAt.localeCompare(a.updatedAt));
+  const real = all.filter(i => !i.exercise), open = real.filter(i => i.status !== 'closed');
+  const list = view === 'esf' ? all.filter(i => i.status !== 'closed')
+    : view === 'recover' ? [...open.filter(i => i.phase === 'recovery'), ...open.filter(i => i.phase !== 'recovery'), ...real.filter(i => i.status === 'closed')] : open;
+  const exOpen = view !== 'esf' && all.some(i => i.exercise && i.status !== 'closed');
+  return `<div class="mcard inccard"><div class="ichead"><span class="mi">🗂</span><h3>Incidents</h3><a class="btnlink" href="ops.html?new=1">+ New incident</a></div>
+    <div class="incs">${list.slice(0, 6).map(incidentRow).join('') || `<p class="muted">${view === 'recover' ? 'No incidents yet.' : 'No open incidents. Create one and pick its type: the first steps follow from it.'}</p>`}</div>
+    ${list.length > 6 ? `<p class="hint">${list.length - 6} more in the Incident log.</p>` : ''}${exOpen ? '<p class="hint">Exercises in progress are in the Incident log.</p>' : ''}
+    <div class="mfoot"><a class="go" href="ops.html">Incident log →</a></div></div>`;
 }
-function cardHTML(m) {
+function cardHTML(m, view) {
+  if (m.id === 'incidents') return incidentsCard(view);
   const inner = `<div class="mi">${m.icon}</div><h3>${m.title}</h3><p>${m.text}</p>
     <div class="mfoot">${m.note ? `<span class="tag">${m.note}</span>` : ''}${!m.href || m.planned ? '<span class="tag plan">Planned</span>' : ''}${m.href ? `<span class="go">${m.planned ? 'See the plan' : 'Open'} →</span>` : ''}</div>`;
   return m.href ? `<a class="mcard" href="${m.href}">${inner}</a>` : `<div class="mcard planned" aria-disabled="true">${inner}</div>`;
 }
-function esfCards() {
-  const byE = ESFS.map(e => ({ e, ms: MODULES.filter(m => m.esf?.includes(e.n)).sort((a, b) => (!a.href || !!a.planned) - (!b.href || !!b.planned)) }));
-  const none = byE.filter(x => !x.ms.length).map(x => esfLabel(x.e.n));
-  return byE.filter(x => x.ms.length).map(({ e, ms }) => `<section class="esfg"><h3 class="esfh"><span>${e.icon}</span>ESF ${e.n} <b>${esc(e.short)}</b></h3><div class="cards">${ms.map(cardHTML).join('')}</div></section>`).join('')
-    + (none.length ? `<p class="hint">No tools yet for ${esc(none.join('; '))}. Their work is tracked on the Incident log and in the EOC organization.</p>` : '');
-}
-function renderSide(phase) {
-  const all = store.list('incidents').sort((a, b) => (a.status === 'closed') - (b.status === 'closed') || b.updatedAt.localeCompare(a.updatedAt));
-  const real = all.filter(i => !i.exercise), ex = all.filter(i => i.exercise);
-  let html = '';
-  if (phase === 'esf') {
-    html = `<div class="hbox"><div class="hboxhead"><h3>Open incidents: next step</h3><a class="small btnlink" href="ops.html?new=1">+ New incident</a></div>
-      ${nextSteps() || '<p class="muted">No open incidents. Create one on the Incident log and pick its type: the first steps follow from it.</p>'}</div>`;
-  } else if (phase === 'respond' || phase === 'recover') {
-    // An open incident is reachable from both Respond and Recover; Recover also lists closed ones.
-    const open = real.filter(i => i.status !== 'closed');
-    const list = phase === 'respond' ? open : [...open.filter(i => i.phase === 'recovery'), ...open.filter(i => i.phase !== 'recovery'), ...real.filter(i => i.status === 'closed')];
-    html = `<div class="hbox"><div class="hboxhead"><h3>${phase === 'respond' ? 'Active incidents' : 'Incidents'}</h3><a class="small btnlink" href="ops.html?new=1">+ New incident</a></div>
-      ${list.length ? incidentRows(list) : `<p class="muted">${phase === 'respond' ? 'No active incidents.' : 'No incidents yet.'}</p>`}
-      ${ex.some(i => i.status !== 'closed') ? '<p class="hint">Exercises in progress are in the <a href="ops.html">Incident log</a>.</p>' : ''}</div>`;
+let esfSel = 'all';
+try { esfSel = sessionStorage.getItem('emt:esf') || 'all'; } catch { /* storage unavailable */ }
+const toolsFor = (n) => MODULES.filter(m => m.esf?.includes(n)).sort((a, b) => (a.id !== 'incidents') - (b.id !== 'incidents') || (!a.href || !!a.planned) - (!b.href || !!b.planned));
+/** ESFs view: a list of the 15 ESFs on the left; the cards for the one picked. */
+function esfView() {
+  const pick = esfSel === 'all' ? null : ESFS.find(e => String(e.n) === esfSel);
+  const nav = `<nav class="esfnav" role="listbox" aria-label="Emergency Support Function">
+    <button role="option" data-esf="all" class="${!pick ? 'on' : ''}" aria-selected="${!pick}"><span class="en">All</span><span class="et">Every ESF</span></button>
+    ${ESFS.map(e => { const k = toolsFor(e.n).filter(m => m.href && !m.planned).length; return `<button role="option" data-esf="${e.n}" class="${pick?.n === e.n ? 'on' : ''}${k ? '' : ' empty'}" aria-selected="${pick?.n === e.n}"><span class="en">${e.n}</span><span class="et">${esc(e.short)}</span>${k ? `<span class="ek">${k}</span>` : ''}</button>`; }).join('')}
+  </nav>`;
+  let body;
+  if (pick) {
+    const ms = toolsFor(pick.n);
+    body = `<h3 class="esfh"><span>${pick.icon}</span>${esc(esfLabel(pick.n))}</h3>${ms.length ? `<div class="cards">${ms.map(m => cardHTML(m, 'esf')).join('')}</div>` : '<p class="muted">No tools for this ESF yet. Its work is tracked on the Incident log and in the EOC organization.</p>'}`;
+  } else {
+    const seen = new Set();
+    body = ESFS.map(e => { const ms = toolsFor(e.n).filter(m => !seen.has(m.id)); ms.forEach(m => seen.add(m.id)); return ms.length ? `<section class="esfg"><h3 class="esfh"><span>${e.icon}</span>${esc(esfLabel(e.n))}</h3><div class="cards">${ms.map(m => cardHTML(m, 'esf')).join('')}</div></section>` : ''; }).join('')
+      + '<p class="hint">Each tool shows under the first ESF it serves. Pick an ESF on the left to see every tool for it.</p>';
   }
-  $('#hSide').innerHTML = html;
-  $('#hubMain').classList.toggle('noside', !html);
+  return `<div class="esfwrap">${nav}<div class="esfbody">${body}</div></div>`;
 }
 function setPhase(p) {
   $$('[data-phase]').forEach(b => { const on = b.dataset.phase === p; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
-  $('#phaseTitle').textContent = p === 'esf' ? 'By Emergency Support Function' : p[0].toUpperCase() + p.slice(1);
+  $('#phaseTitle').textContent = p === 'esf' ? 'Emergency Support Functions' : p[0].toUpperCase() + p.slice(1);
   $('#phaseHint').textContent = PHASES[p];
-  if (p === 'esf') { $('#cards').innerHTML = esfCards(); $('#cards').classList.add('esfmode'); renderSide(p); try { sessionStorage.setItem('emt:phase', p); } catch { /* storage unavailable */ } return; }
-  $('#cards').classList.remove('esfmode');
-  const ms = MODULES.filter(m => m.phases.includes(p)).sort((a, b) => (!a.href || !!a.planned) - (!b.href || !!b.planned));
-  $('#cards').innerHTML = ms.map(cardHTML).join('');
-  renderSide(p);
+  $('#cards').classList.toggle('esfmode', p === 'esf');
+  if (p === 'esf') $('#cards').innerHTML = esfView();
+  else {
+    const ms = MODULES.filter(m => m.phases.includes(p)).sort((a, b) => (b.id === 'incidents') - (a.id === 'incidents') || (!a.href || !!a.planned) - (!b.href || !!b.planned));
+    $('#cards').innerHTML = ms.map(m => cardHTML(m, p)).join('');
+  }
   try { sessionStorage.setItem('emt:phase', p); } catch { /* storage unavailable */ }
 }
 
 let phase = 'esf';
 $$('[data-phase]').forEach(b => b.addEventListener('click', () => { phase = b.dataset.phase; setPhase(phase); }));
-$('#hSide').addEventListener('click', (e) => { const g = e.target.closest('[data-goto]'); if (g) { e.preventDefault(); phase = g.dataset.goto; setPhase(phase); } });
-for (const c of ['incidents', 'reports', 'assignments', 'areas', 'log']) store.on(c, () => renderSide(phase));
+$('#cards').addEventListener('click', (e) => { const b = e.target.closest('[data-esf]'); if (!b) return; esfSel = b.dataset.esf; try { sessionStorage.setItem('emt:esf', esfSel); } catch { /* storage unavailable */ } setPhase('esf'); });
+for (const c of ['incidents', 'reports', 'assignments', 'areas', 'log']) store.on(c, () => setPhase(phase));
 try { phase = sessionStorage.getItem('emt:phase') || 'esf'; } catch { /* storage unavailable */ }
 setPhase(PHASES[phase] ? phase : 'respond');
