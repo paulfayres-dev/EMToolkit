@@ -130,6 +130,8 @@ function assess() {
   if (!S.area) return;
   const A = { lat: S.area.lat, lon: S.area.lon, radius: S.area.radius, tz: S.info?.tz };
   for (const h of HAZ) { try { S.A[h.id] = h.assess(S.D, A); } catch (err) { S.A[h.id] = { level: 0, alerts: [], lines: [`Could not read: ${err.message}`], summary: 'Unavailable' }; } }
+  // The hub's card shows these levels between visits.
+  if (S.updated) store.saveSettings({ hzLast: { at: S.updated, area: S.info ? `${S.info.city}, ${S.info.state}` : S.area.label, items: HAZ.map(h => ({ id: h.id, label: h.label, level: S.A[h.id].level, summary: S.A[h.id].summary || '' })) } });
 }
 /** Tell the room about a new alert for the area since the last look. */
 function notifyNew() {

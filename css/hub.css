@@ -124,3 +124,8 @@ a.mcard:hover { border-color: var(--line-hi); background: var(--card-hi); transf
   .esfwrap.collapsed .esflbl { writing-mode: horizontal-tb; transform: none; }
   .esfwrap .esftog .car { transform: rotate(90deg); }
 }
+.hzcard-area { margin-bottom: 4px; }
+.hzcard { list-style: none; padding: 0; margin: 0 0 6px; font-size: 12.5px; }
+.hzcard li { border-left: 3px solid var(--c); padding: 2px 0 2px 8px; margin: 3px 0; }
+.hzcard li span { color: var(--c); font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.hzcard small { color: var(--muted); }

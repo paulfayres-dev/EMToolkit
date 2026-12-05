@@ -18,7 +18,7 @@ const PHASES = {
 
 // href null = planned, not built yet.
 const MODULES = [
-  { id: 'hazards', esf: [5], icon: '⚠', title: 'Hazard awareness', href: 'hazards.html', phases: ['prepare', 'protect', 'respond', 'recover'],
+  { id: 'hazards', esf: [], icon: '⚠', title: 'Hazard awareness', href: 'hazards.html', phases: ['prepare', 'respond', 'recover'], dynamic: true,
     text: 'Every annex hazard for your area on one board: SPC outlooks, watches and mesoscale discussions, NWS warnings, radar and storm reports; hurricanes, floods and river gauges, winter, heat, wind, fire weather, earthquakes, tsunamis and volcanoes. One briefing for the EOC.' },
   { id: 'incidents', esf: [5], icon: '🗂', title: 'Incidents', href: 'ops.html', phases: ['respond', 'recover'], dynamic: true,
     text: 'Open incidents and their next step. The Incident log holds the running log, check-in, plan and radio channels.' },
@@ -84,8 +84,18 @@ function incidentsCard() {
     ${list.length > 6 ? `<p class="hint">${list.length - 6} more in the Incident log.</p>` : ''}${closed ? `<p class="hint">${closed} closed in the Incident log.</p>` : ''}
     <div class="mfoot"><a class="go" href="ops.html">Incident log →</a></div></div>`;
 }
+/** Hazard awareness card: the levels from the last time the Hazard Awareness page looked. */
+function hazardsCard(m) {
+  const h = store.settings().hzLast, LV = ['None', 'Monitor', 'Elevated', 'High', 'Extreme'], CL = ['#3a4a5e', '#2ee6a6', '#ffd166', '#ff9f1c', '#ff3b5c'];
+  const up = (h?.items || []).filter(x => x.level > 0).sort((a, b) => b.level - a.level);
+  const mins = h ? Math.round((Date.now() - Date.parse(h.at)) / 60000) : 0;
+  const body = !h ? `<p>${m.text}</p>` : `<p class="hzcard-area">${esc(h.area)}, checked ${mins < 1 ? 'just now' : mins < 90 ? `${mins} min ago` : `${Math.round(mins / 60)} h ago`}${mins > 30 ? '. Open it to refresh' : ''}:</p>
+    ${up.length ? `<ul class="hzcard">${up.slice(0, 4).map(x => `<li style="--c:${CL[x.level]}"><b>${esc(x.label)}</b> <span>${LV[x.level]}</span><br><small>${esc(x.summary)}</small></li>`).join('')}</ul>` : '<p>Nothing above normal.</p>'}`;
+  return `<a class="mcard" href="${m.href}"><div class="mi">${m.icon}</div><h3>${m.title}</h3>${body}<div class="mfoot"><span class="go">Open →</span></div></a>`;
+}
 function cardHTML(m) {
   if (m.id === 'incidents') return incidentsCard();
+  if (m.id === 'hazards') return hazardsCard(m);
   const inner = `<div class="mi">${m.icon}</div><h3>${m.title}</h3><p>${m.text}</p>
     <div class="mfoot">${m.note ? `<span class="tag">${m.note}</span>` : ''}${!m.href || m.planned ? '<span class="tag plan">Planned</span>' : ''}${m.href ? `<span class="go">${m.planned ? 'See the plan' : 'Open'} →</span>` : ''}</div>`;
   return m.href ? `<a class="mcard" href="${m.href}">${inner}</a>` : `<div class="mcard planned" aria-disabled="true">${inner}</div>`;
@@ -95,15 +105,15 @@ function cardHTML(m) {
  *  works for the Public Information Officer. */
 const ORG = [
   { g: 'Policy Group', items: [
-    { k: 'pg', icon: '🏛', t: 'Policy Group', d: 'Elected and appointed officials: declarations, priorities, policy decisions, approving public messages and spending.', tools: ['policy', 'hazards'] }] },
+    { k: 'pg', icon: '🏛', t: 'Policy Group', d: 'Elected and appointed officials: declarations, priorities, policy decisions, approving public messages and spending.', tools: ['policy'] }] },
   { g: 'Command Staff', items: [
-    { k: 'dir', icon: '⭐', t: 'EOC Director', d: 'Runs the EOC: sets objectives, the schedule and staffing, approves the plan and briefs the Policy Group.', tools: ['hazards', 'planningp', 'policy', 'forms'] },
-    { k: 'pio', icon: '📢', t: 'Public Information', d: 'One voice to the public and the media: warnings, updates and rumor control. ESF 15 supports this position.', tools: ['hazards', 'warn', 'evac'] },
-    { k: 'safety', icon: '🦺', t: 'Safety', d: 'Watches for hazards to EOC and field staff and can stop unsafe work.', tools: ['hazards', 'field', 'plume'] },
+    { k: 'dir', icon: '⭐', t: 'EOC Director', d: 'Runs the EOC: sets objectives, the schedule and staffing, approves the plan and briefs the Policy Group.', tools: ['planningp', 'policy', 'forms'] },
+    { k: 'pio', icon: '📢', t: 'Public Information', d: 'One voice to the public and the media: warnings, updates and rumor control. ESF 15 supports this position.', tools: ['warn', 'evac'] },
+    { k: 'safety', icon: '🦺', t: 'Safety', d: 'Watches for hazards to EOC and field staff and can stop unsafe work.', tools: ['field', 'plume'] },
     { k: 'liaison', icon: '🤝', t: 'Liaison', d: 'Point of contact for agency representatives, partners, volunteer groups and mutual aid.', tools: ['staging', 'requests'] }] },
   { g: 'Sections', items: [
     { k: 'ops', icon: '🚒', t: 'Operations', d: 'Directs the ESFs that do the work: field resources, assignments, protective actions.', tools: ['assign', 'field', 'staging'], esfs: [1, 3, 4, 6, 8, 9, 10, 11, 12, 13, 15] },
-    { k: 'plan', icon: '🅿', t: 'Planning', d: 'Situation and resource status, the planning cycle, the Incident Action Plan and documentation.', tools: ['hazards', 'planningp', 'forms', 'field', 'pda'], esfs: [5, 14] },
+    { k: 'plan', icon: '🅿', t: 'Planning', d: 'Situation and resource status, the planning cycle, the Incident Action Plan and documentation.', tools: ['planningp', 'forms', 'field', 'pda'], esfs: [5, 14] },
     { k: 'log', icon: '📦', t: 'Logistics', d: 'Orders, staff, supplies, facilities and communications for the response.', tools: ['requests', 'staging'], esfs: [2, 7] },
     { k: 'fin', icon: '💲', t: 'Finance & Admin', d: 'Time, costs, procurement and claims: the records that drive reimbursement.', tools: ['costs'], esfs: [] }] },
 ];
@@ -116,7 +126,7 @@ try {
 } catch { /* storage unavailable */ }
 const toolsFor = (n) => MODULES.filter(m => m.id !== 'incidents' && m.esf?.includes(n)).sort((a, b) => (!a.href || !!a.planned) - (!b.href || !!b.planned));
 const byIds = (ids) => ids.map(id => MODULES.find(m => m.id === id)).filter(Boolean);
-const INC = () => MODULES.find(m => m.id === 'incidents'), TASKS = () => MODULES.find(m => m.id === 'tasks');
+const INC = () => MODULES.find(m => m.id === 'incidents'), TASKS = () => MODULES.find(m => m.id === 'tasks'), HAZ = () => MODULES.find(m => m.id === 'hazards');
 function navBtn(sel, cls, inner) { return `<button role="option" data-sel="${sel}" class="${cls}${rrSel === sel ? ' on' : ''}" aria-selected="${rrSel === sel}">${inner}</button>`; }
 /** Respond & Recover: a collapsible sidebar (Policy Group, Command Staff, Sections with their ESFs); the picked position's Job Aid, the Incidents card, then its tools. */
 function esfView() {
@@ -130,12 +140,12 @@ function esfView() {
   if (rrSel.startsWith('esf:')) {
     const pick = ESFS.find(e => `esf:${e.n}` === rrSel) || ESFS[0], sec = ORG[2].items.find(x => x.esfs.includes(pick.n));
     head = `<h3 class="esfh"><span>${pick.icon}</span>${esc(esfLabel(pick.n))}${sec ? `<small>${esc(sec.t)} Section</small>` : ''}</h3>`;
-    ms = [{ id: 'jobaid', icon: '📘', title: 'Job Aid', href: `jobaid.html?esf=${pick.n}`, text: `What ${esfLabel(pick.n)} does, when to activate it, the first actions, who to coordinate with, records to keep and when to stand down. Add your own leads and contacts; print it for the binder.` }, INC(), TASKS(), ...toolsFor(pick.n)];
-    if (ms.length === 3) note = '<p class="hint">No other tools for this ESF yet. Its work is tracked on the Incident log and in the EOC organization.</p>';
+    ms = [{ id: 'jobaid', icon: '📘', title: 'Job Aid', href: `jobaid.html?esf=${pick.n}`, text: `What ${esfLabel(pick.n)} does, when to activate it, the first actions, who to coordinate with, records to keep and when to stand down. Add your own leads and contacts; print it for the binder.` }, INC(), TASKS(), HAZ(), ...toolsFor(pick.n)];
+    if (ms.length === 4) note = '<p class="hint">No other tools for this ESF yet. Its work is tracked on the Incident log and in the EOC organization.</p>';
   } else {
     const x = POS[rrSel] || POS.pg, grp = ORG.find(g => g.items.includes(x)).g;
     head = `<h3 class="esfh"><span>${x.icon}</span>${esc(x.t)}<small>${esc(grp === 'Sections' ? 'Section' : grp)}</small></h3><p class="posd">${esc(x.d)}</p>`;
-    ms = [{ id: 'jobaid', icon: '📘', title: 'Job Aid', href: null, text: `The ${x.t} job aid: first actions, the Operational Period cycle, who to coordinate with, records and stand-down. Coming after the ESF job aids.` }, INC(), TASKS(), ...byIds(x.tools)];
+    ms = [{ id: 'jobaid', icon: '📘', title: 'Job Aid', href: null, text: `The ${x.t} job aid: first actions, the Operational Period cycle, who to coordinate with, records and stand-down. Coming after the ESF job aids.` }, INC(), TASKS(), HAZ(), ...byIds(x.tools)];
     if (x.esfs?.length) note = `<div class="secesfs"><span class="hint">ESFs in this section</span>${x.esfs.map(n => `<button class="small ghost" data-sel="esf:${n}">${n} ${esc(ESFS.find(e => e.n === n).short)}</button>`).join('')}</div>`;
   }
   const body = `${head}${note.startsWith('<div') ? note : ''}<div class="cards">${ms.map(m => cardHTML(m)).join('')}</div>${note.startsWith('<p') ? note : ''}`;
