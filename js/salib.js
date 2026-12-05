@@ -114,9 +114,27 @@ export function opsItems(data, { ops = ALL_OPS, now = Date.now() } = {}) {
 }
 function groupBy(xs, f) { const m = new Map(); for (const x of xs) { const k = f(x); m.set(k, [...(m.get(k) || []), x]); } return m; }
 
-/** Hazard assessments (from hazwatch.assessAll) as items for the chosen hazards. */
+/**
+ * Hazard assessments (from hazwatch.assessAll) as items, only for hazards that
+ * are actually present (rank above 0). When one product drives several of the
+ * SPC severe hazards (a Tornado Watch covering severe storms, wind and hail),
+ * they fold into one item instead of repeating it.
+ */
 export function hazardItems(assessed, hazards, HAZ) {
-  return HAZ.filter(h => hazards.includes(h.id) && assessed[h.id]).map(h => ({ kind: 'hazard', id: h.id, icon: h.icon, level: assessed[h.id].level, term: assessed[h.id].term || '', color: assessed[h.id].color || '', title: h.label, detail: assessed[h.id].summary || '', lines: [...assessed[h.id].alerts.map(a => a.text), ...assessed[h.id].lines], href: `hazards.html` }));
+  const out = [];
+  for (const h of HAZ.filter(h => hazards.includes(h.id) && assessed[h.id]?.level > 0)) {
+    const a = assessed[h.id], lines = [...a.alerts.map(x => x.text), ...a.lines];
+    const same = SVR.includes(h.id) && a.term ? out.find(x => SVR.includes(x.id) && x.term === a.term) : null;
+    if (same) {
+      same.also.push(h.label.toLowerCase()); same.level = Math.max(same.level, a.level);
+      same.lines = [...new Set([...same.lines, ...lines])];
+      same.title = same.also.length > 1 ? `${same.also.slice(0, -1).join(', ')} and ${same.also.at(-1)}` : same.also[0];
+      same.title = same.title.charAt(0).toUpperCase() + same.title.slice(1);
+      continue;
+    }
+    out.push({ kind: 'hazard', id: h.id, icon: h.icon, level: a.level, term: a.term || '', color: a.color || '', title: h.label, also: [h.label.toLowerCase()], detail: a.summary || '', lines, href: 'hazards.html' });
+  }
+  return out;
 }
 /** The internet reading as an item (level from IODA: drop 2, outage 3). */
 export function internetItem(net) {

@@ -182,9 +182,11 @@ function renderItems() {
   $('#needH').textContent = `Above normal this Operational Period (${S.items.length})`;
   $('#items').innerHTML = S.items.map((it, i) => itemHTML(it, i)).join('') || `<p class="saquiet">Nothing above normal ${S.esf ? `for ${esc(esfLabel(S.esf))} ` : ''}this Operational Period.${!S.area ? ' Hazards appear once an area is set.' : ''}</p>`;
   $('#watchH').textContent = `Also watching (${S.watching.length})`;
-  $('#watching').innerHTML = S.watching.map((it, i) => itemHTML(it, `w${i}`)).join('') || '<p class="hint">Nothing at Monitor level.</p>';
-  const off = HAZ_IDS.filter(h => !v.hazards.includes(h));
-  if (S.esf && off.length) $('#items').insertAdjacentHTML('beforeend', `<p class="hint">Not in this view: ${esc(off.map(id => HAZ.find(h => h.id === id).label.toLowerCase()).join(', '))}. See them in the whole EOC view or Hazard Awareness.</p>`);
+  $('#watchBox').classList.toggle('hidden', !S.watching.length);
+  $('#watching').innerHTML = S.watching.map((it, i) => itemHTML(it, `w${i}`)).join('') || '<p class="hint">Nothing else to watch.</p>';
+  // Only name hazards left out of this view when they are actually above normal.
+  const off = HAZ.filter(h => !v.hazards.includes(h.id) && (S.A[h.id]?.level || 0) >= SHOW_FROM);
+  if (S.esf && off.length) $('#items').insertAdjacentHTML('beforeend', `<p class="hint">Also above normal, outside this view: ${esc(off.map(h => h.label.toLowerCase()).join(', '))}. See the whole EOC view or Hazard Awareness.</p>`);
 }
 $('#panel').addEventListener('click', (e) => {
   const el = e.target.closest('.saitem'); if (!el || e.target.closest('a, summary, details')) return;

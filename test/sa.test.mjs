@@ -6,7 +6,8 @@ const { inArea } = await import('../js/watcharea.js');
 const { anchored, saPeriod, setStatus, current, exerciseStatus, history, LEVELS, LEVEL_ORDER, levelText, levelShort, meansOf } = await import('../js/eocstatus.js');
 const { windowed } = await import('../js/hazwatch.js');
 const H = await import('../js/hazfeeds.js');
-const { opsItems, viewFor, ESF_VIEWS, summaryText, internetItem } = await import('../js/salib.js');
+const { opsItems, viewFor, ESF_VIEWS, summaryText, internetItem, hazardItems, HAZ_IDS } = await import('../js/salib.js');
+const { HAZ } = await import('../js/hazwatch.js');
 const store = await import('../js/store.js');
 let fail = 0;
 const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); if (!c) fail++; };
@@ -121,5 +122,11 @@ ok(H.alertTerm({ event: 'Tornado Warning', parameters: { tornadoDamageThreat: ['
 ok(H.fireCat({ LABEL: 'CRIT', LABEL2: 'Critical' }, 'windrh') === 'CRITICAL' && H.fireCat({ LABEL: 'EXTM', LABEL2: 'Extremely Critical' }, 'windrh') === 'EXTREME' && H.fireCat({ LABEL: 'SDRT', LABEL2: 'Scattered Dry Thunderstorms' }, 'dryt') === 'SCTDRYT' && H.fireCat({ LABEL: 'No Areas' }, 'windrh') === null, 'fire weather outlook categories read in SPC\'s words');
 const fr = H.assessFire({ alertsHere: [], fire1: { areas: { features: [{ properties: { cat: 'CRITICAL' }, geometry: big }] } } }, AA);
 ok(fr.term === 'Critical' && fr.level === 3 && /SPC Day 1 fire weather outlook: Critical/.test(fr.lines[0]), 'fire weather: SPC Critical area over the county');
+// Only hazards that are present, and one item when one product drives several.
+const AS = Object.fromEntries(HAZ_IDS.map(id => [id, { level: 0, term: 'None', alerts: [], lines: [] }]));
+Object.assign(AS, { severe: { level: 3, term: 'Tornado Watch', alerts: [], lines: ['Tornado Watch 601'] }, tornado: { level: 4, term: 'Tornado Warning', alerts: [], lines: [] }, tstmwind: { level: 2, term: 'Tornado Watch', alerts: [], lines: ['Tornado Watch 601'] }, hail: { level: 2, term: 'Tornado Watch', alerts: [], lines: [] } });
+const hi = hazardItems(AS, HAZ_IDS, HAZ);
+ok(hi.length === 2 && hi.some(i => i.title === 'Tornadoes') && hi.some(i => i.title === 'Severe thunderstorms, damaging thunderstorm winds and large hail' && i.level === 3 && i.lines.length === 1), 'quiet hazards left out; one watch is one item: ' + hi.map(i => i.title).join(' | '));
+ok(hazardItems({ ...AS, severe: { ...AS.severe, level: 0 }, tornado: { ...AS.tornado, level: 0 }, tstmwind: { ...AS.tstmwind, level: 0 }, hail: { ...AS.hail, level: 0 } }, HAZ_IDS, HAZ).length === 0, 'nothing present, nothing listed');
 console.log(fail ? `${fail} FAILED` : 'ALL PASS');
 process.exit(fail ? 1 : 0);
