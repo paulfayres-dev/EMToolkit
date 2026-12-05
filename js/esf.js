@@ -38,6 +38,7 @@ export const TOOLS = {
   staging: { label: 'Staging', href: 'staging.html', icon: '🅢', esf: [7], inc: true },
   resources: { label: 'Resource Requests', href: 'resources.html', icon: '📦', esf: [7], inc: true },
   assign: { label: 'Assignments', href: 'ops.html#assign', icon: '🚒', esf: [4, 9, 13], inc: true },
+  comms: { label: 'Communications', href: 'comms.html', icon: '📡', esf: [2], inc: true },
   messages: { label: 'Messages', href: 'messages.html', icon: '✉', esf: [2] },
   reunify: { label: 'Family Reunification', href: 'reunification.html', icon: '🤝', esf: [6] },
 };
@@ -64,6 +65,7 @@ const STEP = {
   resources: { title: 'Get the resources', esf: 7, tool: 'staging', why: 'Check resources in, stage them, and ask the EOC for what is short.', done: (i) => has('roster', i, r => r.kind === 'resource') },
   roads: { title: 'Track road closures', esf: 1, tool: 'roads', why: 'Every closed and restricted road on the map, with who reported it. Evacuation routing avoids them; road status goes to the EOC and the public.', done: (i) => has('closures', i) },
   transport: { title: 'Move people who cannot leave', esf: 1, tool: 'transport', why: 'Buses and paratransit, pickup points, and ride requests tracked until each person is delivered.', done: (i) => has('rides', i) || has('vehicles', i) },
+  comms: { title: 'Check communications', esf: 2, tool: 'comms', why: 'Every system up, degraded or down, with restoration times, and the backup way to talk for each link.', done: (i) => has('commsys', i, s => s.status !== 'unknown') },
   plan: { title: 'Plan the next Operational Period', esf: 5, tool: 'planning', why: 'Objectives, the IAP, and the briefing.', done: (i) => has('meetings', i, m => m.status === 'held') },
 };
 /** Incident types (the Incident Log's list), each with its first steps and lead ESFs. */
@@ -74,8 +76,8 @@ export const PLAYBOOKS = {
   'Severe weather': { lead: [3, 9, 6, 5], steps: ['sizeDamage', 'sar', 'shelter', 'warn', 'resources', 'plan'] },
   Flood: { lead: [3, 9, 13, 6], steps: ['sizeFlood', 'roads', 'protect', 'evac', 'transport', 'warn', 'sar', 'resources', 'plan'] },
   'Winter storm': { lead: [12, 3, 6, 8], steps: ['sizeGen', 'roads', 'shelter', 'warn', 'resources', 'plan'] },
-  'Hurricane / tropical': { lead: [5, 13, 6, 1], steps: ['sizeGen', 'protect', 'evac', 'transport', 'warn', 'roads', 'resources', 'plan'] },
-  Earthquake: { lead: [9, 3, 6, 8], steps: ['sizeDamage', 'sar', 'shelter', 'warn', 'resources', 'plan'] },
+  'Hurricane / tropical': { lead: [5, 13, 6, 1], steps: ['sizeGen', 'protect', 'evac', 'transport', 'warn', 'roads', 'comms', 'resources', 'plan'] },
+  Earthquake: { lead: [9, 3, 6, 8], steps: ['sizeDamage', 'sar', 'shelter', 'comms', 'warn', 'resources', 'plan'] },
   Other: { lead: [5], steps: ['sizeGen', 'protect', 'warn', 'resources', 'plan'] },
 };
 export const playbookOf = (type) => PLAYBOOKS[type] || PLAYBOOKS.Other;

@@ -1,0 +1,27 @@
+/* Communications (ESF 2) */
+.cmx a.lbtn { display: inline-block; background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 4px 9px; font-size: 12px; color: var(--text); text-decoration: none; }
+.cmx a.lbtn:hover { border-color: var(--line-hi); background: var(--card-hi); }
+.cmx .trgrid { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.1fr) minmax(0, .9fr); }
+.ccard .an.cmi { background: none; font-size: 17px; width: 26px; }
+.cmnote { color: var(--text) !important; font-size: 12px !important; }
+.cmst { margin: 4px 0 8px; }
+.cmst button { border-left: 3px solid var(--c); }
+.cmst button.on { background: var(--c); border-color: var(--c); color: #111; font-weight: 700; }
+.ccard .cd label { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--muted); margin-bottom: 6px; }
+.cmrow { display: grid; grid-template-columns: 1fr; gap: 0 10px; }
+.cmrow.two { grid-template-columns: 1fr 1fr; }
+.cmstart { border: 1px dashed var(--line); border-radius: 10px; padding: 8px 12px 12px; }
+.cmpace .am span { white-space: normal; }
+.cmpl.down input { border-color: var(--red, #ff3b5c); text-decoration: line-through; }
+.cmpl em { font-style: normal; }
+.cmch { width: 100%; border-collapse: collapse; font-size: 12.5px; margin: 4px 0; }
+.cmch th { text-align: left; font-weight: 600; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; border-bottom: 1px solid var(--line); padding: 4px 6px; }
+.cmch td { border-bottom: 1px solid var(--line); padding: 4px 6px; }
+.cmch .mono { font-family: var(--mono, ui-monospace, monospace); }
+.cmpri { border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; margin: 14px 0 0; font-size: 12.5px; }
+.cmpri h3 { margin: 4px 0; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.cmpri ul { margin: 4px 0; padding-left: 18px; }
+.cmpri li { margin: 4px 0; }
+#statusBox textarea { width: 100%; font: 12.5px var(--mono, ui-monospace, monospace); }
+@media (max-width: 1100px) { .cmx .trgrid { grid-template-columns: 1fr 1fr; } #colS { grid-column: 1 / -1; } }
+@media (max-width: 700px) { .cmx .trgrid { grid-template-columns: 1fr; } .cmrow.two { grid-template-columns: 1fr; } }

@@ -675,15 +675,42 @@ function savePlanField(k, v) {
 }
 
 // ── radio channels ───────────────────────────────────────────────────────
-// National interoperability channels (NIFOG) and the amateur 2 m calling frequency.
-// Check against your state TICP before use.
-const PRESETS = [
-  { name: 'VCALL10', function: 'Calling', rx: '155.7525', rxTone: '156.7', tx: '155.7525', txTone: '156.7', mode: 'A', remarks: 'National VHF calling' },
-  { name: 'VTAC11', function: 'Tactical', rx: '151.1375', rxTone: '156.7', tx: '151.1375', txTone: '156.7', mode: 'A', remarks: 'National VHF interop' },
-  { name: 'VTAC12', function: 'Tactical', rx: '154.4525', rxTone: '156.7', tx: '154.4525', txTone: '156.7', mode: 'A', remarks: 'National VHF interop' },
-  { name: 'VTAC13', function: 'Tactical', rx: '158.7375', rxTone: '156.7', tx: '158.7375', txTone: '156.7', mode: 'A', remarks: 'National VHF interop' },
-  { name: 'VTAC14', function: 'Tactical', rx: '159.4725', rxTone: '156.7', tx: '159.4725', txTone: '156.7', mode: 'A', remarks: 'National VHF interop' },
-  { name: '2M CALL', function: 'Amateur', rx: '146.520', rxTone: '', tx: '146.520', txTone: '', mode: 'A', remarks: 'Amateur 2 m simplex calling; licensed operators only' },
+// Interoperability channels from the Texas Statewide Interoperability Channel Plan v24.1 (TxDPS SWIC, March 2024),
+// which follows the national (NIFOG) names, plus the amateur 2 m calling frequency.
+// Using them needs the agency's signed TSICP MOU with DPS.
+export const PRESETS = [
+  { name: 'VCALL10', function: 'Calling', rx: '155.7525', rxTone: '156.7', tx: '155.7525', txTone: '156.7', mode: 'A', remarks: 'Statewide calling; dispatch and ICPs monitor', group: 'VHF' },
+  { name: 'VTAC11', function: 'Tactical', rx: '151.1375', rxTone: '156.7', tx: '151.1375', txTone: '156.7', mode: 'A', remarks: 'Generic public safety tactical', group: 'VHF' },
+  { name: 'VTAC12', function: 'Tactical', rx: '154.4525', rxTone: '156.7', tx: '154.4525', txTone: '156.7', mode: 'A', remarks: 'Generic public safety tactical', group: 'VHF' },
+  { name: 'VTAC13', function: 'Tactical', rx: '158.7375', rxTone: '156.7', tx: '158.7375', txTone: '156.7', mode: 'A', remarks: 'Generic public safety tactical', group: 'VHF' },
+  { name: 'VTAC14', function: 'Tactical', rx: '159.4725', rxTone: '156.7', tx: '159.4725', txTone: '156.7', mode: 'A', remarks: 'Generic public safety tactical', group: 'VHF' },
+  { name: 'VTAC36', function: 'Tactical repeater', rx: '151.1375', rxTone: '156.7', tx: '159.4725', txTone: '136.5', mode: 'A', remarks: 'Preferred VHF repeater', group: 'VHF' },
+  { name: 'VFIRE21', function: 'Fire tactical', rx: '154.2800', rxTone: '156.7', tx: '154.2800', txTone: '156.7', mode: 'A', remarks: 'Fire tactical', group: 'VHF' },
+  { name: 'VFIRE22', function: 'Fire tactical', rx: '154.2650', rxTone: '156.7', tx: '154.2650', txTone: '156.7', mode: 'A', remarks: 'Fire tactical', group: 'VHF' },
+  { name: 'VFIRE23', function: 'Fire tactical', rx: '154.2950', rxTone: '156.7', tx: '154.2950', txTone: '156.7', mode: 'A', remarks: 'Fire tactical', group: 'VHF' },
+  { name: 'VMED28', function: 'Medical tactical', rx: '155.3400', rxTone: '156.7', tx: '155.3400', txTone: '156.7', mode: 'A', remarks: 'Medical tactical and air to ground with medical aircraft', group: 'VHF' },
+  { name: 'VMED29', function: 'Medical tactical', rx: '155.3475', rxTone: '156.7', tx: '155.3475', txTone: '156.7', mode: 'A', remarks: 'Medical tactical', group: 'VHF' },
+  { name: 'VLAW31', function: 'Law tactical', rx: '155.4750', rxTone: '156.7', tx: '155.4750', txTone: '156.7', mode: 'A', remarks: 'Law enforcement tactical', group: 'VHF' },
+  { name: 'VLAW32', function: 'Law tactical', rx: '155.4825', rxTone: '156.7', tx: '155.4825', txTone: '156.7', mode: 'A', remarks: 'Law enforcement tactical', group: 'VHF' },
+  { name: 'TXCALL1D', function: 'Calling (mobile)', rx: '154.9500', rxTone: '156.7', tx: '154.9500', txTone: '156.7', mode: 'A', remarks: 'Texas mobile-to-mobile calling, direct', group: 'VHF' },
+  { name: 'UCALL40', function: 'Calling', rx: '453.2125', rxTone: '156.7', tx: '458.2125', txTone: '156.7', mode: 'A', remarks: 'UHF calling, repeater', group: 'UHF' },
+  { name: 'UCALL40D', function: 'Calling', rx: '453.2125', rxTone: '156.7', tx: '453.2125', txTone: '156.7', mode: 'A', remarks: 'UHF calling, direct', group: 'UHF' },
+  { name: 'UTAC41', function: 'Tactical repeater', rx: '453.4625', rxTone: '156.7', tx: '458.4625', txTone: '156.7', mode: 'A', remarks: 'UHF tactical repeater', group: 'UHF' },
+  { name: 'UTAC42', function: 'Tactical repeater', rx: '453.7125', rxTone: '156.7', tx: '458.7125', txTone: '156.7', mode: 'A', remarks: 'UHF tactical repeater', group: 'UHF' },
+  { name: 'UTAC43', function: 'Tactical repeater', rx: '453.8625', rxTone: '156.7', tx: '458.8625', txTone: '156.7', mode: 'A', remarks: 'UHF tactical repeater', group: 'UHF' },
+  { name: '8CALL90', function: 'Calling', rx: '851.0125', rxTone: '156.7', tx: '806.0125', txTone: '156.7', mode: 'A', remarks: '800 calling, repeater', group: '800 MHz' },
+  { name: '8CALL90D', function: 'Calling', rx: '851.0125', rxTone: '156.7', tx: '851.0125', txTone: '156.7', mode: 'A', remarks: '800 calling, direct', group: '800 MHz' },
+  { name: '8TAC91', function: 'Tactical repeater', rx: '851.5125', rxTone: '156.7', tx: '806.5125', txTone: '156.7', mode: 'A', remarks: 'Assigned on scene by IC or COML', group: '800 MHz' },
+  { name: '8TAC92', function: 'Tactical repeater', rx: '852.0125', rxTone: '156.7', tx: '807.0125', txTone: '156.7', mode: 'A', remarks: 'Assigned on scene by IC or COML', group: '800 MHz' },
+  { name: '8TAC93', function: 'Tactical repeater', rx: '852.5125', rxTone: '156.7', tx: '807.5125', txTone: '156.7', mode: 'A', remarks: 'Assigned on scene by IC or COML', group: '800 MHz' },
+  { name: '8TAC94', function: 'Tactical repeater', rx: '853.0125', rxTone: '156.7', tx: '808.0125', txTone: '156.7', mode: 'A', remarks: 'Assigned on scene by IC or COML', group: '800 MHz' },
+  { name: '7CALL50', function: 'Calling', rx: '769.24375', rxTone: '$F7E', tx: '799.24375', txTone: '$293', mode: 'D', remarks: '700 calling, repeater; no encryption', group: '700 MHz (P25)' },
+  { name: '7CALL50D', function: 'Calling', rx: '769.24375', rxTone: '$F7E', tx: '769.24375', txTone: '$293', mode: 'D', remarks: '700 calling, direct; no encryption', group: '700 MHz (P25)' },
+  { name: '7TAC51', function: 'Tactical repeater', rx: '769.14375', rxTone: '$F7E', tx: '799.14375', txTone: '$293', mode: 'D', remarks: '700 tactical repeater', group: '700 MHz (P25)' },
+  { name: '7TAC52', function: 'Tactical repeater', rx: '769.64375', rxTone: '$F7E', tx: '799.64375', txTone: '$293', mode: 'D', remarks: '700 tactical repeater', group: '700 MHz (P25)' },
+  { name: '7TAC53', function: 'Tactical repeater', rx: '770.14375', rxTone: '$F7E', tx: '800.14375', txTone: '$293', mode: 'D', remarks: '700 tactical repeater', group: '700 MHz (P25)' },
+  { name: '7TAC54', function: 'Tactical repeater', rx: '770.64375', rxTone: '$F7E', tx: '800.64375', txTone: '$293', mode: 'D', remarks: '700 tactical repeater', group: '700 MHz (P25)' },
+  { name: '2M CALL', function: 'Amateur', rx: '146.520', rxTone: '', tx: '146.520', txTone: '', mode: 'A', remarks: 'Amateur 2 m simplex calling; licensed operators only', group: 'Amateur' },
 ];
 const CH_FIELDS = [['name', 'Channel name / talkgroup'], ['function', 'Function'], ['assignment', 'Assignment'], ['rx', 'RX freq'], ['rxTone', 'RX tone/NAC'], ['tx', 'TX freq'], ['txTone', 'TX tone/NAC'], ['mode', 'Mode A/D/M'], ['zone', 'Zone'], ['num', 'Ch #'], ['remarks', 'Remarks']];
 function renderRadio() {
@@ -695,8 +722,8 @@ function renderRadio() {
       <div class="row three">${CH_FIELDS.slice(3, 6).map(([k, l]) => `<label>${l}<input data-cf="${k}" value="${esc(c[k] || '')}"></label>`).join('')}</div>
       <div class="row three">${CH_FIELDS.slice(6, 9).map(([k, l]) => `<label>${l}<input data-cf="${k}" value="${esc(c[k] || '')}"></label>`).join('')}</div>
       <div class="row two" style="grid-template-columns:70px 1fr auto;align-items:end">${CH_FIELDS.slice(9).map(([k, l]) => `<label>${l}<input data-cf="${k}" value="${esc(c[k] || '')}"></label>`).join('')}<button class="small" data-chdel="${c.id}">Remove</button></div></div>`).join('') || '<p class="muted">No channels yet.</p>'}
-    <div class="row btns"><button id="chAdd">+ Channel</button><select id="chPreset" style="flex:1"><option value="">Add a national interop channel…</option>${PRESETS.map((x, i) => `<option value="${i}">${x.name} ${x.rx}</option>`).join('')}</select></div>
-    <p class="hint">Preset frequencies are from the National Interoperability Field Operations Guide. Confirm against your state's communications plan before assigning.</p></div>
+    <div class="row btns"><button id="chAdd">+ Channel</button><select id="chPreset" style="flex:1"><option value="">Add an interoperability channel…</option>${[...new Set(PRESETS.map(x => x.group))].map(g => `<optgroup label="${g}">${PRESETS.map((x, i) => x.group === g ? `<option value="${i}">${x.name} ${x.rx}${x.function ? ` · ${x.function}` : ''}</option>` : '').join('')}</optgroup>`).join('')}</select></div>
+    <p class="hint">Presets are from the Texas Statewide Interoperability Channel Plan (v24.1, March 2024), which uses the national channel names. Your agency must have signed the TSICP MOU with DPS to use them; calling channels carry no encryption. Check the current plan and your radios' programming before assigning.</p></div>
   <div class="sec"><h3>Special instructions <span class="gets">→ ICS 205</span></h3>${p ? `<textarea data-pf="radioNotes" rows="3" placeholder="e.g. Command on TAC 1; all units check in with Staging on arrival; ARES net control at the EOC.">${esc(p.radioNotes || '')}</textarea>` : ''}</div>`;
   $('#chanList').innerHTML = chs.map(c => `<option value="${esc(c.name)}">${esc(c.function || '')}</option>`).join('');
 }
@@ -961,7 +988,7 @@ setKind('update');
   const q = new URL(location.href).searchParams;
   if (q.get('new') === '1') { S.newExercise = q.get('exercise') === '1'; openIncModal(true); S.newExercise = false; }
   const ht = location.hash.slice(1);
-  if (['assign', 'org', 'plan', 'forms'].includes(ht)) { setTab(ht); setMob(ht); }
+  if (['assign', 'org', 'plan', 'forms', 'radio'].includes(ht)) { setTab(ht); setMob(ht); }
   const need = q.get('assign');
   if (need && S.incId) { const r = store.get('reports', need); if (r) { S.asgPre = { needs: [r.id], work: `${typeOf(r.type).label}${r.narrative ? `: ${r.narrative}` : ''} (field report #${r.seq})`, location: r.location || '' }; setTab('assign'); setMob('assign'); renderAssign(); } }
 }

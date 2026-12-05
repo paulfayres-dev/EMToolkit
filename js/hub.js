@@ -44,6 +44,8 @@ const MODULES = [
     text: 'Every closure, restriction and reopening on a map, with the time, source and who reported it. Road status in plain words for the EOC and the public; evacuation routing avoids closed roads.' },
   { id: 'transport', esf: [1, 6], icon: '🚌', title: 'Transportation', href: 'transport.html', phases: ['respond'],
     text: 'Buses, paratransit and drivers; pickup points; ride requests for people who cannot leave on their own, tracked to delivery; vehicle hours for reimbursement.' },
+  { id: 'comms', esf: [2], icon: '📡', title: 'Communications', href: 'comms.html', phases: ['respond', 'recover'],
+    text: 'Every system the EOC depends on (radio, 911, phones, cellular, internet, alerting, amateur radio, satellite) as up, degraded or down, with tickets and restoration times; a PACE plan for each link; radios and phones handed out; a status summary for the briefing.' },
   { id: 'evac', esf: [1, 6, 13], icon: '🚗', title: 'Evacuation & shelter', href: 'evacuation.html', phases: ['respond', 'prepare'],
     text: 'Protective action areas for any incident: order and lift evacuations and shelter in place, plan exits, traffic control points and shelters on real roads, and warn the public.' },
   { id: 'fac', esf: [6, 8], icon: '🏫', title: 'Critical facilities & shelters', href: 'plume.html?open=facilities', phases: ['prepare', 'protect', 'respond'],
@@ -114,7 +116,7 @@ const ORG = [
   { g: 'Sections', items: [
     { k: 'ops', icon: '🚒', t: 'Operations', d: 'Directs the ESFs that do the work: field resources, assignments, protective actions.', tools: ['assign', 'field', 'staging'], esfs: [1, 3, 4, 6, 8, 9, 10, 11, 12, 13, 15] },
     { k: 'plan', icon: '🅿', t: 'Planning', d: 'Situation and resource status, the planning cycle, the Incident Action Plan and documentation.', tools: ['planningp', 'forms', 'field', 'pda'], esfs: [5, 14] },
-    { k: 'log', icon: '📦', t: 'Logistics', d: 'Orders, staff, supplies, facilities and communications for the response.', tools: ['requests', 'staging'], esfs: [2, 7] },
+    { k: 'log', icon: '📦', t: 'Logistics', d: 'Orders, staff, supplies, facilities and communications for the response.', tools: ['requests', 'staging', 'comms'], esfs: [2, 7] },
     { k: 'fin', icon: '💲', t: 'Finance & Admin', d: 'Time, costs, procurement and claims: the records that drive reimbursement.', tools: ['costs'], esfs: [] }] },
 ];
 const POS = Object.fromEntries(ORG.flatMap(g => g.items).map(x => [x.k, x]));

@@ -27,7 +27,7 @@ function render() {
   $('#aid').innerHTML = `
     <h1><span class="jai">${e.icon}</span>${esc(esfLabel(n))} <span class="jat">Job Aid</span></h1>
     <p class="japurp">${esc(J.purpose)}</p>
-    <p class="hint">Federal coordinating agency: ${esc(J.fed)}.${J.state ? ` Texas primary agency: ${esc(J.state)}.` : ''} ${esc(SOURCE_NOTE)}</p>
+    <p class="hint">Federal coordinating agency: ${esc(J.fed)}.${J.state ? ` In Texas: ${esc(J.state)}.` : ''} ${esc(SOURCE_NOTE)}</p>
     ${J.more ? '<p class="jatools2"><button class="small ghost" id="openAll">Open all detail</button></p>' : ''}
     <div class="jagrid">
       ${SECS.map(([k, h]) => `<section class="jas${k === 'first' ? ' first' : ''}"><h2>${h}</h2>${k === 'first' ? `<ol>${J.first.map(x => `<li><label class="jack"><input type="checkbox"> <span>${esc(x)}</span></label></li>`).join('')}</ol>` : list(J[k])}${more(J, k)}</section>`).join('')}

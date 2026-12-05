@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Communications · EM Toolkit</title>
+<meta name="description" content="ESF 2 communications board: every system (radio, 911, phones, cellular, internet, alerting, amateur radio, satellite) with its status, ticket and restoration time; a PACE plan for each link the EOC must keep open; radios and phones handed out and returned; and a status summary for the briefing.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='%230d131c' stroke='%234cc9f0' stroke-width='2'/%3E%3Cpath d='M16 22 V12 M11 9 a7 7 0 0 0 0 9 M21 9 a7 7 0 0 1 0 9' fill='none' stroke='%232ee6a6' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/evacuation.css">
+<link rel="stylesheet" href="css/esf1.css">
+<link rel="stylesheet" href="css/comms.css">
+</head>
+<body class="trx cmx">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="trwrap">
+  <div class="trtop">
+    <label>Incident<select id="inc"></select></label>
+    <label>You are<input id="me" list="dirNames" placeholder="Your name" autocomplete="off"></label>
+    <div class="btns trbtn"><button class="small primary-soft" id="bStatus" title="Communications status in plain words for the briefing">Comms status</button><a class="lbtn" id="lRadio" title="Channels and talkgroups for the ICS 205">Radio plan (ICS 205)</a><button class="small" id="bCsvS" title="Every system and each status change">Systems CSV</button><button class="small" id="bCsvG" title="Radios and phones handed out and returned">Equipment CSV</button></div>
+  </div>
+  <div class="tally" id="tally"></div>
+  <section class="cform hidden" id="statusBox"></section>
+  <div class="trgrid">
+    <section class="trcol" id="colS">
+      <div class="evh"><h2>Systems</h2><button class="small primary" data-add="sys">+ System</button></div>
+      <div class="cform hidden" id="fSys"></div>
+      <div class="cfilter"><label><input type="checkbox" id="showRetired"> Show removed</label><span id="checkAll"></span></div>
+      <div id="systems"></div>
+    </section>
+    <section class="trcol" id="colP">
+      <div class="evh"><h2>PACE plan</h2></div>
+      <p class="hint">For each link, the Primary way to talk, then the Alternate, Contingency and Emergency ways. Name the system in the box and the board tells you which way to use when one goes down.</p>
+      <div id="pace"></div>
+      <div class="evh"><h2>Radio channels</h2></div>
+      <div id="chans"></div>
+    </section>
+    <section class="trcol" id="colG">
+      <div class="evh"><h2>Equipment out</h2><button class="small primary" data-add="gear">+ Hand out</button></div>
+      <div class="cform hidden" id="fGear"></div>
+      <div class="cfilter"><label><input type="checkbox" id="showReturned"> Show returned</label></div>
+      <div id="gear"></div>
+      <div class="cmpri" id="priority"></div>
+      <details class="rhow"><summary>How this works</summary>
+        <ol>
+          <li><b>Systems:</b> add each system you depend on, or start with the usual list. Mark each Up, Degraded or Down after you check it. A change goes on the incident log with the time and who reported it; a system not checked in the last hour is flagged.</li>
+          <li><b>Outages:</b> note the provider's ticket number and the restoration time they give. Ask for restoration times on every call; the EOC Director and ESF 15 will ask you.</li>
+          <li><b>PACE:</b> agree the four ways for each link before you need them, and tell everyone on that link. When a system named in the Primary is down, the board shows the next way that still works.</li>
+          <li><b>Radio channels</b> are kept on the Incident Log's Radio tab, which prints the ICS 205. Assign channels to arriving units at check-in.</li>
+          <li><b>Equipment:</b> every radio, satellite phone or hotspot handed out is tracked until it comes back. The CSV is the accountability list for demobilization.</li>
+          <li><b>Comms status</b> writes the current picture in plain words for the briefing and the Situation Report, and can put it on the log.</li>
+        </ol>
+      </details>
+    </section>
+  </div>
+</main>
+<datalist id="dirNames"></datalist>
+<datalist id="sysNames"></datalist>
+<div id="toast" class="toast hidden" role="status"></div>
+<script type="module" src="js/comms.js"></script>
+</body>
+</html>
