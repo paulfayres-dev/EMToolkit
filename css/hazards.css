@@ -55,3 +55,8 @@ details.hzal .faint { font-size: 12px; }
 .hzearl summary { cursor: pointer; color: var(--muted); }
 .hzmapbar.hidden { display: none; }
 .evlegend.hidden { display: none; }
+.hzquiet { margin-top: 4px; border: 1px solid var(--line); border-radius: 10px; padding: 0 8px; }
+.hzquiet > summary { cursor: pointer; padding: 8px 2px; font-size: 12px; color: var(--muted); list-style-position: inside; }
+.hzquiet[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.hzquiet .hzrow { opacity: .8; margin-bottom: 4px; }
+.hzallq { margin: 2px 0 6px; padding: 10px 12px; border-left: 4px solid #2ee6a6; border-radius: 8px; background: var(--card, #111a24); font-size: 13px; }

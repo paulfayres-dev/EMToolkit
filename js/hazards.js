@@ -90,18 +90,33 @@ $('#upd').addEventListener('click', (e) => {
 function lv(a) { return `<span class="hzlv" style="--c:${a.color || (H.LEVELS[a.level] || H.LEVELS[0]).color}">${esc(a.term || 'None')}</span>`; }
 function render() {
   if (!S.area) { $('#board').innerHTML = ''; $('#detail').innerHTML = ''; return; }
-  $('#board').innerHTML = HAZ.map(h => {
-    const a = S.A[h.id]; if (!a) return '';
-    return `<button class="hzrow${h.id === S.sel ? ' on' : ''}" data-h="${h.id}" style="--c:${H.LEVELS[a.level].color}"><span class="hzi" aria-hidden="true">${h.icon}</span><span class="hzn"><b>${esc(h.label)}</b><span>${esc(a.summary || '')}</span></span>${lv(a)}</button>`;
-  }).join('');
+  // Only what is happening shows; the quiet hazards fold into one line that opens to the rest.
+  const row = (h) => { const a = S.A[h.id], also = fold[h.id] || []; const name = also.length ? [h.label, ...also.map(x => x.label.toLowerCase())].join(', ').replace(/, ([^,]*)$/, ' and $1') : h.label;
+    return `<button class="hzrow${h.id === S.sel || also.some(x => x.id === S.sel) ? ' on' : ''}" data-h="${h.id}" style="--c:${H.LEVELS[a.level].color}"><span class="hzi" aria-hidden="true">${h.icon}</span><span class="hzn"><b>${esc(name)}</b><span>${esc(a.summary || '')}</span></span>${a.level > 0 ? lv(a) : ''}</button>`; };
+  const have = HAZ.filter(h => S.A[h.id]), quiet = have.filter(h => !(S.A[h.id].level > 0));
+  // One product driving several SPC severe hazards (a Tornado Watch for storms, wind and hail) is one row; the outlook tabs in its detail still show each.
+  const SVR = ['severe', 'tornado', 'tstmwind', 'hail'], fold = {}, act = [];
+  for (const h of have.filter(h => S.A[h.id].level > 0)) {
+    const k = SVR.includes(h.id) ? act.find(x => SVR.includes(x.id) && S.A[x.id].term === S.A[h.id].term) : null;
+    if (k) (fold[k.id] ||= []).push(h); else act.push(h);
+  }
+  act.sort((a, b) => S.A[b.id].level - S.A[a.id].level);
+  // Open on the most pressing hazard unless the person picked a quiet one on purpose this visit.
+  if (act.length && !act.some(h => h.id === S.sel || (fold[h.id] || []).some(x => x.id === S.sel)) && !S.pickedQuiet) { S.sel = act[0].id; otlkFor(); applyPreset(); }
+  if (!act.length && !S.pickedQuiet) S.sel = null;
+  const open = S.quietOpen || quiet.some(h => h.id === S.sel);
+  $('#board').innerHTML = (act.length ? act.map(row).join('') : `<p class="hzallq">Nothing reported for ${esc(S.area.label)}: no watches, warnings, outlook risk areas or other hazards right now.</p>`)
+    + (quiet.length ? `<details class="hzquiet"${open ? ' open' : ''}><summary>Nothing reported (${quiet.length}): ${esc(quiet.map(h => h.label.toLowerCase()).join(', '))}</summary>${quiet.map(row).join('')}</details>` : '');
   renderDetail();
 }
 const FAR = { quake: 400, volcano: 900, tropical: 700, tsunami: 900 };
-$('#board').addEventListener('click', (e) => { const b = e.target.closest('[data-h]'); if (!b) return; const was = FAR[S.sel]; S.sel = b.dataset.h; store.saveSettings({ hzSel: S.sel }); otlkFor(); render(); applyPreset(); drawMap(was !== FAR[S.sel]); });
+$('#board').addEventListener('toggle', (e) => { if (e.target.classList?.contains('hzquiet')) S.quietOpen = e.target.open; }, true);
+$('#board').addEventListener('click', (e) => { const b = e.target.closest('[data-h]'); if (!b) return; const was = FAR[S.sel]; S.sel = b.dataset.h; S.pickedQuiet = !(S.A[S.sel]?.level > 0); store.saveSettings({ hzSel: S.sel }); otlkFor(); render(); applyPreset(); drawMap(was !== FAR[S.sel]); });
 /** Each SPC hazard opens on its own outlook: categorical for severe thunderstorms, the probability for the rest. */
 function otlkFor() { const k = hz(S.sel).otlk; if (k) S.otlk = { day: S.otlk.day === 3 && k !== 'cat' ? 1 : S.otlk.day, kind: k }; }
 otlkFor();
 function renderDetail() {
+  if (!S.sel) { $('#detail').innerHTML = '<p class="hint">Open any hazard under "Nothing reported" to see its detail and map.</p>'; return; }
   const h = hz(S.sel), a = S.A[h.id]; if (!a) { $('#detail').innerHTML = ''; return; }
   const steps = ACTIONS[h.id] ? Object.entries(ACTIONS[h.id]).filter(([k]) => +k <= a.level) : [];
   const acts = steps.length ? steps[steps.length - 1][1] : [], earlier = steps.slice(0, -1).flatMap(([, xs]) => xs);
