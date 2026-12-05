@@ -134,6 +134,15 @@ Every working map (Hazard Awareness, Road Closures, Evacuation & Shelter, Field 
 
 **Boundaries** for Texas come from the Census Bureau's TIGERweb service: the state line, all 254 county lines (labeled from zoom 6.5) and the limits of 1,230 incorporated cities (labeled from zoom 9; click one on Hazard Awareness for its name). Each is downloaded the first time it is turned on and kept for the session. On Hazard Awareness, picking a hazard switches to that hazard's layers and leaves your boundary choices alone. Census boundaries are for awareness, not legal descriptions: annexations can lag the Census update by a year or more.
 
+**Transportation** covers more than roads. On Road Closures and Situational Awareness (on by default in the ESF 1 view) the Layers control adds:
+
+- **FAA flight restrictions (TFRs)** from tfr.faa.gov: every current Temporary Flight Restriction (hazards, security, VIP, stadium and UAS events, space operations), drawn from the FAA's own shapes and labeled by NOTAM number, with the CFR section each type falls under. Click one for its text. A few TFRs have no published shape; the panel counts how many are in effect and how many are mapped. A new TFR over your area is an item on the ESF 1 and ESF 4 dashboards; a standing one (longer than 30 days, usually security airspace) is listed for awareness only. Always confirm with the FAA before relying on it for flight decisions: this is a display of the FAA's feed, not a NOTAM briefing.
+- **Airports and heliports** (public and private use) from the FAA data in the BTS National Transportation Atlas (NTAD).
+- **Railroads** (Class I and the national rail network, with owner and trackage rights) and **Amtrak routes**, from NTAD.
+- **Walking and biking paths** (trails, sidewalks mapped as footways, bike lanes and paths) from OpenStreetMap, at street zoom.
+
+Airports and railroads load for the map view and reload as you pan. Special use airspace (restricted, prohibited and military operations areas) and the Class B, C and D airspace are not on the map yet.
+
 ## Operational Period times
 
 The OP chip in the Incident Log opens every Operational Period's start and end for editing. Periods stay back to back: moving an end moves the next start. **Shift change** ends the current Operational Period at a set time (Midnight, 07:00, 19:00 and others are one click) and runs every later period the same length. That length is kept on the incident for periods added later.
@@ -292,6 +301,8 @@ ALOHA's DEGADIS heavy-gas model is replaced by the Britter–McQuaid Workbook co
 | [PubChem](https://pubchem.ncbi.nlm.nih.gov) | chemical lookup | Public; ≤ 5 requests/s. |
 | [IODA](https://ioda.inetintel.cc.gatech.edu) (Georgia Tech) | internet outage signals for Texas and providers | Public API, no key; research data, copyright Georgia Tech Research Corporation. Light use only. |
 | [Census TIGERweb](https://tigerweb.geo.census.gov) | State, county and city boundaries: the map boundaries and the watch area | Public domain; no key. |
+| [FAA TFR](https://tfr.faa.gov) | Temporary Flight Restrictions: list and shapes | Public; no key. Display only: pilots must get an official briefing. |
+| [BTS NTAD](https://www.bts.gov/ntad) | Railroads, Amtrak routes, airports and heliports | Public domain; no key. |
 | [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) | facilities and road network from OpenStreetMap | Public; light, on-demand use only. Data © OpenStreetMap contributors (ODbL). |
 
 ## Project layout

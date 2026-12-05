@@ -13,7 +13,9 @@ import { HAZ, fetchInto, assessAll, windowed } from './hazwatch.js';
 import { currentSpec, resolve, myChoice, setMyChoice, areaLine } from './watcharea.js';
 import { mountAreaPicker } from './areapick.js';
 import { LEVELS, LEVEL_ORDER, TX_SOC, current, exerciseStatus, setStatus, saPeriod, levelText, meansOf, history } from './eocstatus.js';
-import { LV, SHOW_FROM, OPS, HAZ_IDS, viewFor, opsItems, hazardItems, internetItem, summaryText } from './salib.js';
+import { addTransport, transportGroups, transportPopup, TRANSPORT_POPUP_LAYERS, fetchTfrs } from './translayers.js';
+import { LV, SHOW_FROM, OPS, HAZ_IDS, viewFor, opsItems, hazardItems, internetItem, tfrItems, summaryText } from './salib.js';
+import { intersects } from './areas.js';
 import { ESFS, esfLabel } from './esf.js';
 import * as NET from './netfeeds.js';
 import { addBoundaries, BOUNDARY_GROUPS, layerPanel } from './maplayers.js';
@@ -131,7 +133,7 @@ async function refresh(full = false) {
   if (!S.area || S.busy) return;
   S.busy = true; renderUpd();
   if (!S.info || full) { try { S.info = await H.pointInfo(S.area.lat, S.area.lon); } catch { S.info = null; } }
-  await fetchInto(S.D, S.src, S.area);
+  await Promise.all([fetchInto(S.D, S.src, S.area), fetchTfrs().then(t => { S.tfrs = t; S.src.tfr = { ok: true, at: new Date().toISOString() }; }).catch(err => { S.src.tfr = { ok: false, at: new Date().toISOString(), err: err.message }; })]);
   S.busy = false; S.updated = new Date().toISOString();
   compute(); renderSources(); presetLayers(); drawMap(full);
 }
@@ -152,6 +154,7 @@ function compute() {
   const data = Object.fromEntries(COLS.map(c => [c, store.list(c)]));
   items.push(...opsItems(data, { ops: v.ops }).map(i => ({ ...i, icon: OPS[i.kind]?.icon })));
   const net = v.ops.includes('internet') ? internetItem(S.net) : null; if (net) items.push({ ...net, icon: OPS.internet.icon });
+  if (v.ops.includes('tfr') && S.area) items.push(...tfrItems(S.tfrs, g => intersects(g, S.area.geom)).map(i => ({ ...i, icon: OPS.tfr.icon })));
   items.sort((a, b) => b.level - a.level);
   S.items = items.filter(i => i.level >= SHOW_FROM); S.watching = items.filter(i => i.level > 0 && i.level < SHOW_FROM);
   snapshot(data, p);
@@ -161,7 +164,7 @@ for (const c of COLS) store.on(c, () => compute());
 /** The whole EOC view's items, kept for the home page and the Policy Room between visits. */
 function snapshot(data, p) {
   if (!S.updated || !S.area) return;
-  const all = [...hazardItems(S.A, HAZ_IDS, HAZ), ...opsItems(data)].filter(i => i.level >= SHOW_FROM).sort((a, b) => b.level - a.level)
+  const all = [...hazardItems(S.A, HAZ_IDS, HAZ), ...opsItems(data), ...tfrItems(S.tfrs, g => intersects(g, S.area.geom))].filter(i => i.level >= SHOW_FROM).sort((a, b) => b.level - a.level)
     .map(i => ({ level: i.level, term: i.term || '', color: i.color || '', title: i.title, detail: i.detail || '', icon: i.icon || OPS[i.kind]?.icon || HAZ.find(h => h.id === i.id)?.icon || '', ex: !!i.exercise }));
   const snap = { area: S.area.label, start: p.start, end: p.end, items: all };
   const was = store.settings().saLast;
@@ -218,7 +221,7 @@ $('#brief').addEventListener('click', (e) => {
   }
 });
 function renderSources() {
-  const names = { alertsState: 'NWS alerts', otlk1: 'SPC Day 1', otlk2: 'SPC Day 2', fire1: 'SPC fire weather Day 1', fire2: 'SPC fire weather Day 2', watches: 'SPC watches', mds: 'SPC mesoscale discussions', lsr: 'Storm reports', tropical: 'NHC tropical', gauges: 'River gauges', quakes: 'USGS earthquakes', ioda: 'IODA internet' };
+  const names = { tfr: 'FAA TFRs', alertsState: 'NWS alerts', otlk1: 'SPC Day 1', otlk2: 'SPC Day 2', fire1: 'SPC fire weather Day 1', fire2: 'SPC fire weather Day 2', watches: 'SPC watches', mds: 'SPC mesoscale discussions', lsr: 'Storm reports', tropical: 'NHC tropical', gauges: 'River gauges', quakes: 'USGS earthquakes', ioda: 'IODA internet' };
   $('#sources').innerHTML = Object.entries(names).filter(([k]) => S.src[k]).map(([k, n]) => { const s = S.src[k]; return `<li>${s.ok ? '<span class="okl">●</span>' : '<span class="warnl">●</span>'} ${esc(n)}${!s.ok ? `: <span class="warnl">${esc(s.err)}</span>` : ''}</li>`; }).join('');
 }
 
@@ -242,6 +245,7 @@ const GROUPS = [
   { id: 'gauge', label: 'River gauges at action stage or above', swatch: '#ff9f1c', layers: ['gauge'], section: 'Hazards', on: true },
   { id: 'quake', label: 'Earthquakes nearby', swatch: '#ff3b5c', layers: ['quake'], section: 'Hazards', on: true },
   { id: 'ops', label: 'Toolkit items (incidents, closures, sites)', swatch: '#4cc9f0', layers: ['ops-area', 'ops-area-l', 'ops-pt'], section: 'Operations', on: true },
+  ...transportGroups({ on: S.esf === 1 ? ['tr-tfr', 'tr-rail', 'tr-air'] : [] }),
   { id: 'area', label: 'Your area', swatch: '#ffffff', line: true, layers: ['area'], section: 'Boundaries', on: true },
   ...BOUNDARY_GROUPS.map(g => ({ ...g, on: g.id === 'bd-county' })),
 ];
@@ -266,6 +270,7 @@ map.on('load', () => {
   map.addLayer({ id: 'quake', type: 'circle', source: 'quake', paint: { 'circle-radius': ['interpolate', ['linear'], ['get', 'mag'], 2.5, 4, 5, 10, 7, 22], 'circle-color': '#ff3b5c', 'circle-opacity': 0.7, 'circle-stroke-color': '#04070b', 'circle-stroke-width': 1 } });
   map.addLayer({ id: 'ops-pt', type: 'circle', source: 'ops', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 8, 'circle-color': ['get', 'color'], 'circle-stroke-color': '#04070b', 'circle-stroke-width': 2 } });
   addBoundaries(map);
+  addTransport(map, { before: 'area' });
   LP = layerPanel(map, { key: 'sa', groups: GROUPS });
   ready = true; presetLayers(); drawMap(true);
 });
@@ -316,7 +321,7 @@ function renderLegend() {
 }
 map.on('click', (e) => {
   if (S.place) { const r = S.place; S.place = false; map.getCanvas().style.cursor = ''; $('#placing').classList.add('hidden'); setMyChoice({ kind: 'point', lat: +e.lngLat.lat.toFixed(4), lon: +e.lngLat.lng.toFixed(4), label: 'Picked on the map', radius: typeof r === 'number' ? r : 25 }); loadArea(); return; }
-  const layers = ['ops-pt', 'ops-area', 'warn', 'watch', 'gauge', 'quake', 'cone', 'otlk', 'fwo'].filter(l => map.getLayer(l) && map.getLayoutProperty(l, 'visibility') !== 'none');
+  const layers = ['ops-pt', 'ops-area', 'warn', 'watch', 'gauge', 'quake', 'cone', 'otlk', 'fwo', ...TRANSPORT_POPUP_LAYERS].filter(l => map.getLayer(l) && map.getLayoutProperty(l, 'visibility') !== 'none');
   const fs = map.queryRenderedFeatures(e.point, { layers }); if (!fs.length) return;
   const html = [...new Set(fs.map(f => { const p = f.properties, L = f.layer.id;
     if (L.startsWith('ops')) return `<b>${esc(p.title)}</b>${p.detail ? `<br>${esc(p.detail)}` : ''}${p.href ? `<br><a href="${esc(p.href)}">Open →</a>` : ''}`;
@@ -325,6 +330,7 @@ map.on('click', (e) => {
     if (L === 'gauge') return `<b>${esc(p.name)}</b><br>${esc(H.FLOOD_CAT[p.obsCat]?.label || '')}${p.fcCat && p.fcCat !== 'null' ? `; forecast ${esc(H.FLOOD_CAT[p.fcCat]?.label || '')}` : ''}`;
     if (L === 'quake') return `<b>M${(+p.mag).toFixed(1)}</b> ${esc(p.place)}`;
     if (L === 'cone') return `<b>${esc(H.tcName(p))}</b>`;
+    if (L.startsWith('tr-')) return transportPopup(f);
     if (L === 'otlk') return `<b>SPC Day 1: ${esc(H.SPC_CAT[p.LABEL]?.term || p.LABEL)}</b>${H.SPC_MEANS[p.LABEL] ? `<br>${esc(H.SPC_MEANS[p.LABEL])}` : ''}`;
     if (L === 'fwo') return `<b>SPC Day 1 fire weather: ${esc(p.term)}</b><br>${esc(H.FIRE_CAT[p.cat]?.means || '')}`;
     return ''; }))].slice(0, 4).join('<hr>');

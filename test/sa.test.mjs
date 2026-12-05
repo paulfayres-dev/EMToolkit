@@ -128,5 +128,27 @@ Object.assign(AS, { severe: { level: 3, term: 'Tornado Watch', alerts: [], lines
 const hi = hazardItems(AS, HAZ_IDS, HAZ);
 ok(hi.length === 2 && hi.some(i => i.title === 'Tornadoes') && hi.some(i => i.title === 'Severe thunderstorms, damaging thunderstorm winds and large hail' && i.level === 3 && i.lines.length === 1), 'quiet hazards left out; one watch is one item: ' + hi.map(i => i.title).join(' | '));
 ok(hazardItems({ ...AS, severe: { ...AS.severe, level: 0 }, tornado: { ...AS.tornado, level: 0 }, tstmwind: { ...AS.tstmwind, level: 0 }, hail: { ...AS.hail, level: 0 } }, HAZ_IDS, HAZ).length === 0, 'nothing present, nothing listed');
+
+// FAA TFRs: the list joined to the shapes; standing ones are awareness only.
+{
+  const T = await import('../js/translayers.js');
+  const { tfrItems } = await import('../js/salib.js');
+  ok(T.tfrEnds('Stadium. Sunday, December 7, 2026 through Monday, December 8, 2026 UTC') === Date.UTC(2026, 11, 8, 23, 59) && T.tfrEnds('no date') === null, 'TFR end date read from the description');
+  const list = [
+    { notam_id: '6/1111', type: 'HAZARDS', facility: 'ZFW', state: 'TX', description: 'Crandall, TX, Sunday, December 6, 2026 Local', creation_date: '12/05/2026' },
+    { notam_id: '6/2222', type: 'SECURITY', facility: 'ZHU', state: 'TX', description: 'Far away, Monday, December 31, 2029 Local', creation_date: '01/01/2026' },
+    { notam_id: '6/3333', type: 'VIP', facility: 'ZDC', state: 'DC', description: 'No shape', creation_date: '12/05/2026' },
+  ];
+  const shapes = { type: 'FeatureCollection', features: [
+    { type: 'Feature', properties: { NOTAM_KEY: '6/1111-1-FDC-F' }, geometry: sq(-96.5, 32.6, -96.4, 32.7) },
+    { type: 'Feature', properties: { NOTAM_KEY: '6/2222-1-FDC-F' }, geometry: sq(-95.0, 29.5, -94.9, 29.6) },
+  ] };
+  const ts = T.joinTfrs(list, shapes);
+  ok(ts.length === 3 && ts[0].geoms.length === 1 && ts[2].geoms.length === 0 && ts[1].standing && !ts[0].standing, 'TFR list joined to shapes by NOTAM number; long ones marked standing');
+  const items = tfrItems(ts, g => intersects(g, county));
+  ok(items.length === 1 && items[0].level === 2 && /^TFR: /.test(items[0].term) && /6\/1111/.test(items[0].title), 'only the TFR over the county is an item: ' + items.map(i => i.term).join(', '));
+  ok(viewFor(1).ops.includes('tfr') && viewFor(4).ops.includes('tfr') && !viewFor(6).ops.includes('tfr'), 'TFRs in the ESF 1 and ESF 4 views');
+}
+
 console.log(fail ? `${fail} FAILED` : 'ALL PASS');
 process.exit(fail ? 1 : 0);

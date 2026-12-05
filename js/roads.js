@@ -12,6 +12,7 @@ import { fetchRoadGraph, covers } from './evac.js';
 import { roadNames, locate, roadAt, planDetour } from './roadnet.js';
 import { when, localInput } from './when.js';
 import { addBoundaries, BOUNDARY_GROUPS, layerPanel } from './maplayers.js';
+import { addTransport, transportGroups, transportPopup, TRANSPORT_POPUP_LAYERS } from './translayers.js';
 
 mountShell({ module: 'roads' });
 const $ = (s, r = document) => r.querySelector(s);
@@ -46,18 +47,22 @@ map.on('load', () => {
   map.addLayer({ id: 'cl-lbl', type: 'symbol', source: 'cl', layout: { 'text-field': ['get', 'label'], 'text-size': 11, 'text-font': ['Noto Sans Regular'], 'text-offset': [0, 1.5], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 12 }, paint: { 'text-color': '#fff', 'text-halo-color': '#04070b', 'text-halo-width': 1.4 } });
   map.addLayer({ id: 'draft', type: 'circle', source: 'draft', paint: { 'circle-radius': 9, 'circle-color': '#fff', 'circle-stroke-color': '#ff3b5c', 'circle-stroke-width': 3 } });
   addBoundaries(map, { before: 'area-fill' });
+  addTransport(map, { before: 'area-fill' });
   LP = layerPanel(map, { key: 'roads', groups: [
     { id: 'cl', label: 'Closures', swatch: '#ff3b5c', layers: ['cl-ring', 'cl', 'cl-n', 'cl-lbl'], on: true },
     { id: 'det', label: 'Detour and signs (selected closure)', swatch: '#4cc9f0', line: true, layers: ['det', 'sg', 'sg-lbl'], on: true },
     { id: 'areas', label: 'Evacuation areas', swatch: '#ffd166', line: true, dash: true, layers: ['area-fill', 'area-line'], on: true },
-    ...BOUNDARY_GROUPS] });
+    ...transportGroups(), ...BOUNDARY_GROUPS] });
   mapReady = true; drawMap(true);
 });
 let LP = null;
 map.on('click', (e) => {
   if (S.place) { placeAt(e.lngLat.lat, e.lngLat.lng); return; }
   const f = map.queryRenderedFeatures(e.point, { layers: ['cl'] })[0];
-  if (f) select(f.properties.id, false);
+  if (f) { select(f.properties.id, false); return; }
+  // Rail, airports, flight restrictions and paths: what it is.
+  const t = map.queryRenderedFeatures(e.point, { layers: TRANSPORT_POPUP_LAYERS.filter(l => map.getLayer(l) && map.getLayoutProperty(l, 'visibility') !== 'none') })[0];
+  if (t) new maplibregl.Popup({ maxWidth: '320px' }).setLngLat(e.lngLat).setHTML(transportPopup(t)).addTo(map);
 });
 map.on('mouseenter', 'cl', () => { if (!S.place) map.getCanvas().style.cursor = 'pointer'; });
 map.on('mouseleave', 'cl', () => { if (!S.place) map.getCanvas().style.cursor = ''; });

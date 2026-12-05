@@ -45,7 +45,7 @@ export const BOUNDARY_GROUPS = [
 export function layerPanel(map, { key, groups, onToggle, title = 'Layers', inline = null }) {
   const saved = store.settings().mapLayers?.[key] || {};
   const st = Object.fromEntries(groups.map(g => [g.id, saved[g.id] ?? !!g.on]));
-  const status = {};
+  const status = {}, live = {};
   const wrap = document.createElement('div'); wrap.className = 'mlx';
   // inline: rows go into an existing layer box instead of a button and panel of their own.
   if (inline) { wrap.className = 'mlinline'; wrap.innerHTML = '<div class="mlpanel" role="group" aria-label="Boundaries"></div><button class="mlbtn" hidden></button>'; inline.appendChild(wrap); }
@@ -64,6 +64,13 @@ export function layerPanel(map, { key, groups, onToggle, title = 'Layers', inlin
     panel.innerHTML = h;
   }
   async function load(g) {
+    // A group with its own loader (transportation layers): run it each time it is turned on.
+    if (g.loader) {
+      if (status[g.id]?.text === 'loading…') return;
+      status[g.id] = { text: 'loading…' }; render();
+      try { status[g.id] = { done: true, text: await g.loader(map, () => !!st[g.id], (text, err) => { status[g.id] = err ? { err: true, text } : { done: true, text }; render(); }) }; } catch (err) { status[g.id] = { err: true, text: err.message }; }
+      render(); return;
+    }
     if (!g.load) return;
     // Already downloaded: put it back (a basemap change empties the source).
     if (status[g.id]?.done) { boundary(g.load).then(d => map.getSource(`bd-${g.load}`)?.setData(d)); return; }
@@ -79,7 +86,8 @@ export function layerPanel(map, { key, groups, onToggle, title = 'Layers', inlin
   function apply() {
     for (const g of groups) {
       for (const l of g.layers) if (map.getLayer(l)) map.setLayoutProperty(l, 'visibility', st[g.id] ? 'visible' : 'none');
-      if (st[g.id]) load(g);
+      if (g.loader) { if (st[g.id] && !live[g.id]) { live[g.id] = true; load(g); } else if (!st[g.id]) live[g.id] = false; }
+      else if (st[g.id]) load(g);
     }
   }
   function set(id, on, { quiet = false } = {}) { if (!(id in st)) return; st[id] = !!on; if (!quiet) save(); apply(); render(); }

@@ -35,6 +35,7 @@ export const OPS = {
   debris: { label: 'Debris sites filling', icon: '🗑' },
   needs: { label: 'Field reports needing a response', icon: '📻' },
   urgent: { label: 'Urgent resource requests open', icon: '📦' },
+  tfr: { label: 'FAA flight restrictions (TFRs) over the area', icon: '✈' },
 };
 const ALL_OPS = Object.keys(OPS);
 // Severe weather is four hazards in SPC's terms; a view that watches one watches all four.
@@ -46,10 +47,10 @@ const sv = (xs) => xs.flatMap(x => x === 'severe' ? SVR : [x]);
  * Each can be changed on the dashboard (saved per device).
  */
 export const ESF_VIEWS = {
-  1: { hazards: sv(['severe', 'tropical', 'flood', 'winter', 'wind', 'fire', 'quake', 'air', 'marine', 'civil']), ops: ['incident', 'evac', 'closure', 'rides'] },
+  1: { hazards: sv(['severe', 'tropical', 'flood', 'winter', 'wind', 'fire', 'quake', 'air', 'marine', 'civil']), ops: ['incident', 'evac', 'closure', 'rides', 'tfr'] },
   2: { hazards: ['tropical', 'winter', 'civil'], ops: ['incident', 'comms', 'internet'] },
   3: { hazards: sv(['severe', 'tropical', 'flood', 'winter', 'wind', 'quake', 'civil']), ops: ['incident', 'closure', 'pwsite', 'unsafe', 'debris'] },
-  4: { hazards: sv(['fire', 'severe', 'wind', 'heat', 'air']), ops: ['incident', 'evac', 'needs'] },
+  4: { hazards: sv(['fire', 'severe', 'wind', 'heat', 'air']), ops: ['incident', 'evac', 'needs', 'tfr'] },
   5: { hazards: HAZ_IDS, ops: ALL_OPS },
   6: { hazards: sv(['severe', 'tropical', 'flood', 'winter', 'heat', 'civil']), ops: ['incident', 'evac', 'rides'] },
   7: { hazards: sv(['tropical', 'winter', 'flood', 'severe']), ops: ['incident', 'urgent'] },
@@ -135,6 +136,14 @@ export function hazardItems(assessed, hazards, HAZ) {
     out.push({ kind: 'hazard', id: h.id, icon: h.icon, level: a.level, term: a.term || '', color: a.color || '', title: h.label, also: [h.label.toLowerCase()], detail: a.summary || '', lines, href: 'hazards.html' });
   }
   return out;
+}
+/**
+ * FAA TFRs (translayers.fetchTfrs) whose shape touches the area, as items.
+ * `hit(geometry)` says whether a shape touches it. A TFR that runs more than
+ * 30 days (standing security airspace) is for awareness; a new one is above normal.
+ */
+export function tfrItems(tfrs = [], hit) {
+  return tfrs.filter(t => t.geoms.some(hit)).map(t => ({ kind: 'tfr', level: t.standing ? 1 : 2, term: `TFR: ${t.label}`, color: t.color, title: `FAA TFR ${t.id}`, detail: `${t.title}. ${t.means}.`, href: 'https://tfr.faa.gov/', geom: t.geoms[0] }));
 }
 /** The internet reading as an item (level from IODA: drop 2, outage 3). */
 export function internetItem(net) {
