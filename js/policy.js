@@ -10,6 +10,7 @@ import { RES_CATS, resourcesByPeriod, trendText, outsideHelp } from './analytics
 import { rrNo, qtyOf, sourceLabel, ORDER_LABEL, RR_STATUS, PRIORITY } from './requests.js';
 import { when, hm, zoneAbbr } from './when.js';
 import { addBoundaries, BOUNDARY_GROUPS, layerPanel } from './maplayers.js';
+import { LEVELS, TX_SOC, current as eocNow, exerciseStatus, levelText, saPeriod } from './eocstatus.js';
 
 mountShell({ module: 'policy' });
 const $ = (s, r = document) => r.querySelector(s);
@@ -20,7 +21,21 @@ const pad2 = (n) => String(n).padStart(2, '0');
 const dur = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${pad2(m % 60)} min`; };
 const mine = (col) => store.list(col, r => r.incidentId === S.inc);
 
+/** EOC status for the policy room, with what is above normal this Operational Period (from the last situational awareness check). */
+function renderEoc() {
+  const st = eocNow(), ex = exerciseStatus(), L = LEVELS[st.level], sa = store.settings().saLast, p = saPeriod();
+  const fresh = sa && sa.end > Date.now() && sa.start <= Date.now();
+  const lvc = ['#3a4a5e', '#2ee6a6', '#ffd166', '#ff9f1c', '#ff3b5c'];
+  $('#eoc').style.setProperty('--c', L.color);
+  $('#eoc').innerHTML = `<div class="pe1"><span class="pel">EOC status</span><b>${esc(levelText(st.level))}</b><span class="pem">${st.at ? `Set ${esc(when(st.at))}${st.by ? ` by ${esc(st.by)}` : ''}` : 'No status set yet'}${st.soc ? ` · Texas SOC ${esc(TX_SOC[st.soc])}` : ''}${st.note ? ` · ${esc(st.note)}` : ''}</span></div>
+    ${ex ? `<div class="pex"><span class="pel">EXERCISE</span><b>${esc(LEVELS[ex.level].label)}</b></div>` : ''}
+    <div class="pe2"><span class="pel">Above normal this Operational Period${sa ? ` · ${esc(sa.area)}` : ''} (to ${esc(hm(p.end))} ${esc(zoneAbbr(p.end))})</span>
+      ${fresh ? (sa.items.length ? `<ul>${sa.items.slice(0, 6).map(x => `<li style="--c:${lvc[x.level]}">${x.ex ? '<b>EX</b> ' : ''}${esc(x.icon)} ${esc(x.title)}${x.detail ? `<small> · ${esc(x.detail)}</small>` : ''}</li>`).join('')}${sa.items.length > 6 ? `<li class="more">and ${sa.items.length - 6} more on <a href="sa.html">Situational Awareness</a></li>` : ''}</ul>` : '<span class="pem">Nothing above normal.</span>')
+        : '<span class="pem">Open <a href="sa.html">Situational Awareness</a> on any screen to fill this in.</span>'}</div>`;
+}
+store.on('eocstatus', renderEoc); store.on('settings', renderEoc); setInterval(renderEoc, 60000);
 function renderHead() {
+  renderEoc();
   const list = store.list('incidents').sort((a, b) => (a.status === 'closed') - (b.status === 'closed') || b.updatedAt.localeCompare(a.updatedAt));
   $('#inc').innerHTML = list.map(i => `<option value="${i.id}">${i.exercise ? 'EXERCISE · ' : ''}${esc(i.name)}</option>`).join('') || '<option value="">No incidents yet</option>';
   if (!list.some(i => i.id === S.inc)) S.inc = list.find(i => i.status !== 'closed')?.id || list[0]?.id || null;

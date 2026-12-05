@@ -7,6 +7,9 @@ import { agency, saveAgency } from './agency.js';
 import { ALL_POSITIONS } from './icsforms.js';
 import { phoneInput, readPhone } from './phone.js';
 import { BUILT_IN, SOURCES, VERIFY_NOTE, listToText, textToItems } from './typing.js';
+import { mountAreaPicker } from './areapick.js';
+import { specLabel, myChoice, setMyChoice, agencyArea } from './watcharea.js';
+import { saSettings } from './eocstatus.js';
 import { TX_COUNTIES, US_STATES, NWS_OFFICES, datalist, knownAgencies } from './lists.js';
 
 mountShell({ module: 'settings' });
@@ -35,6 +38,9 @@ const SECTIONS = {
     <p class="lead">How the toolkit looks and behaves for you.</p>
     <div class="stcard"><h2>Units</h2>
       <div class="row two"><label>Distances, speeds and temperatures<select id="pr_units"><option value="imperial"${u === 'imperial' ? ' selected' : ''}>US (miles, feet, mph, °F)</option><option value="metric"${u === 'metric' ? ' selected' : ''}>Metric (km, m, m/s, °C)</option></select></label></div></div>
+    <div class="stcard"><h2>My map area</h2>
+      <p class="hint">The area Hazard Awareness and Situational Awareness watch on this device: the agency default, this device's location, or a city, county or state of your own.</p>
+      <p>Now: <b id="myAreaNow">${esc(myChoice() === 'agency' ? `Agency default (${specLabel(agencyArea())})` : myChoice() === 'device' ? `My location (${+s.myRadius || 10} mi)` : specLabel(myChoice()))}</b></p><div id="myArea"></div></div>
     <div class="stcard"><h2>Incident Log</h2>
       <label class="chk" style="margin-top:6px"><input type="checkbox" id="pr_meFromProfile"${s.meFromProfile !== false ? ' checked' : ''}> Start the log as me (my profile name in "You are"). Turn off on a shared EOC computer so each person picks their name.</label></div>`;
   },
@@ -54,7 +60,12 @@ const SECTIONS = {
       <p class="hint">New incidents start with these filled in. The NWS office goes on storm-report exports.</p></div>
     <div class="stcard"><h2>Operational Periods</h2>
       <div class="row three"><label>Length (hours)<input id="ag_opHours" type="number" min="1" max="72" value="${esc(a.opHours)}"></label>${field('ag_opShift', 'Shift change (optional)', a.opShift, 'placeholder="07:00"')}</div>
-      <p class="hint">With a shift change of 07:00 and 12-hour periods, the first period of a new incident runs to the next 07:00 or 19:00, then 12 hours at a time.</p></div>`;
+      <p class="hint">With a shift change of 07:00 and 12-hour periods, the first period of a new incident runs to the next 07:00 or 19:00, then 12 hours at a time.</p>
+      <div class="row three"><label>Normal operations period (hours)<input id="ag_saHours" type="number" min="1" max="72" value="${esc(saSettings(a).normalHours)}"></label>${field('ag_saStart', 'Daily start time', saSettings(a).start, 'placeholder="07:00"')}</div>
+      <p class="hint">Situational awareness looks across one Operational Period. During normal operations that is this length (24 hours unless changed) from the daily start time. When the EOC is activated it follows the active incident's Operational Period, or the length above.</p></div>
+    <div class="stcard"><h2>Watch area</h2>
+      <p class="hint">The jurisdiction that Hazard Awareness and Situational Awareness watch for everyone, unless a person picks their own (Preferences). Anything touching any part of it is flagged: warnings that touch the city limits or county, and county-wide alerts for the counties it sits in.</p>
+      <p>Now: <b id="agAreaNow">${esc(specLabel(agencyArea()))}</b></p><div id="agArea"></div></div>`;
   },
   typing() {
     const t = agency().typing || {}, hidden = new Set(t.hidden || []), custom = t.custom || [];
@@ -115,6 +126,8 @@ function show(sec) {
   document.querySelectorAll('.stnav a').forEach(a => a.classList.toggle('on', a.dataset.sec === sec));
   body.innerHTML = SECTIONS[sec]();
   body.dataset.sec = sec;
+  if (sec === 'agency') mountAreaPicker($('#agArea'), { mode: 'agency', value: agencyArea(), onPick: (spec) => { saveAgency({ watchArea: spec }); flash(); toast(`Watch area: ${esc(specLabel(spec))}.`); show('agency'); } });
+  if (sec === 'preferences') mountAreaPicker($('#myArea'), { value: myChoice(), onPick: (c) => { setMyChoice(c); flash(); show('preferences'); } });
 }
 body.addEventListener('input', (e) => {
   if (e.target.classList.contains('phcc')) return;
@@ -124,7 +137,7 @@ body.addEventListener('input', (e) => {
     store.saveSettings({ profile: p }); flash();
   } else if (id.startsWith('ag_')) {
     const k = id.slice(3);
-    saveAgency({ [k]: k === 'state' || k === 'nwsOffice' ? v.toUpperCase() : k === 'opHours' ? Math.max(1, +v || 12) : v }); flash();
+    saveAgency({ [k]: k === 'state' || k === 'nwsOffice' ? v.toUpperCase() : k === 'opHours' ? Math.max(1, +v || 12) : k === 'saHours' ? Math.max(1, +v || 24) : v }); flash();
   } else if (id === 'pr_units') { try { localStorage.setItem('plumescope:units', v); } catch { /* ignore */ } flash(); }
   else if (e.target.closest('.tyrow')) saveTyping({ custom: readCustom() });
   else if (id === 'pr_meFromProfile') { store.saveSettings({ meFromProfile: v }); flash(); }

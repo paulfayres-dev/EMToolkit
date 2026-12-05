@@ -129,3 +129,10 @@ a.mcard:hover { border-color: var(--line-hi); background: var(--card-hi); transf
 .hzcard li { border-left: 3px solid var(--c); padding: 2px 0 2px 8px; margin: 3px 0; }
 .hzcard li span { color: var(--c); font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
 .hzcard small { color: var(--muted); }
+/* Situational awareness card */
+.mcard.wide { grid-column: span 2; }
+@media (max-width: 760px) { .mcard.wide { grid-column: auto; } }
+.sacard { border-left: 5px solid var(--c); }
+.saeoc { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.saeoc i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; }
+.saex { font-size: 11px; font-weight: 700; color: #ffd166; border: 1px dashed #ffd166; border-radius: 6px; padding: 1px 6px; }

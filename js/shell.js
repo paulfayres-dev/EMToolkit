@@ -10,10 +10,12 @@ import { createEditor } from './richtext.js';
 import { chipInput, splitNames } from './chips.js';
 import { zoneAbbr, utcOffset, zoneNote, zone } from './when.js';
 import { localInput } from './when.js';
+import { LEVELS, current as eocNow, exerciseStatus } from './eocstatus.js';
 
 export const APP_NAME = 'EM Toolkit';
 export const MODULES = [
   { id: 'home', label: 'Home', href: './', icon: '⌂' },
+  { id: 'sa', label: 'Situational Awareness', href: 'sa.html', icon: '◎' },
   { id: 'hazards', label: 'Hazard Awareness', href: 'hazards.html', icon: '⚠' },
   { id: 'ops', label: 'Incident Log', href: 'ops.html', icon: '🗂', incident: true },
   { id: 'field', label: 'Field Reports', href: 'field.html', icon: '📻', incident: true },
@@ -64,7 +66,7 @@ export function mountShell({ module, header = document.querySelector('header'), 
 
   const tools = document.createElement('div');
   tools.className = 'shtools';
-  tools.innerHTML = `<span class="shtz" title="">${zoneAbbr()}</span>
+  tools.innerHTML = `<a class="sheoc" href="sa.html"></a><span class="shtz" title="">${zoneAbbr()}</span>
     <div class="shactg" role="group" aria-label="Activity">
       <a class="shbtn shactlog${module === 'activity' ? ' on' : ''}" href="activity.html" title="Your Activity Log: calls, emails, meetings and posts for any dates, with your ICS 214"><span class="shi" aria-hidden="true">📋</span><span class="shl">Activity Log</span></a>
       <button class="shbtn shlog" title="Quick add: log a call, email, meeting or anything you did. Works any time, with or without an incident."><span class="shi" aria-hidden="true">＋</span><span class="shl">Quick Add</span></button>
@@ -92,6 +94,15 @@ export function mountShell({ module, header = document.querySelector('header'), 
   };
   const tz = tools.querySelector('.shtz'), tzTick = () => { tz.textContent = zoneAbbr(); tz.title = `${zoneNote()} Zone: ${zone()}.`; tz.setAttribute('aria-label', `Times in ${zoneAbbr()}, ${utcOffset()}`); };
   tzTick(); setInterval(tzTick, 60000);
+  // EOC status for everyone, on every page. Set on the Situational Awareness page by the EOC Director.
+  const chip = tools.querySelector('.sheoc'), eocTick = () => {
+    const st = eocNow(), ex = exerciseStatus(), L = LEVELS[st.level];
+    chip.style.setProperty('--c', ex ? LEVELS[ex.level].color : L.color); chip.classList.toggle('ex', !!ex);
+    chip.innerHTML = `<i></i><span class="t">${ex ? `EXERCISE: ${LEVELS[ex.level].short}` : `EOC: ${L.short}`}</span>`;
+    chip.title = `EOC status: Level ${L.n}, ${L.label}${st.at ? ` (set ${new Date(st.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}${st.by ? ` by ${st.by}` : ''})` : ''}${ex ? `. Exercise: ${LEVELS[ex.level].label}` : ''}. Open situational awareness.`;
+  };
+  eocTick(); store.on('eocstatus', eocTick);
+  window.addEventListener('storage', (e) => { if (e.key?.startsWith('emt:eocstatus')) eocTick(); });
   renderAvatar(av); badge();
   store.on('settings', () => { renderAvatar(av); badge(); });
   store.on('messages', badge); store.on('roster', badge); store.on('tasknotes', badge); store.on('org', badge);

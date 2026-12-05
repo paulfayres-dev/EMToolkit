@@ -401,3 +401,13 @@ a.badge:hover { border-color: var(--accent); }
 .mlfoot { display: flex; gap: 6px; margin-top: 6px; border-top: 1px solid var(--line); padding-top: 6px; }
 .mlinline .mlpanel { background: none; border: 0; box-shadow: none; padding: 0; min-width: 0; max-height: none; border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; }
 .mlinline .mlrow { font-size: inherit; }
+/* Watch area picker (Settings, Hazard Awareness, Situational Awareness) */
+.apk-kinds { flex-wrap: wrap; margin-bottom: 8px; }
+.apk-body label { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--muted); margin: 6px 0; }
+.apk-row { display: flex; gap: 6px; } .apk-row input { flex: 1; }
+.apk-res { margin-top: 6px; } .apk-res .hzres { display: flex; flex-direction: column; gap: 4px; } .apk-res .hzres button { text-align: left; }
+/* EOC status chip in the header */
+.sheoc { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); color: var(--text) !important; text-decoration: none !important; font: 600 12px var(--sans, inherit); white-space: nowrap; }
+.sheoc i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
+.sheoc.ex { border-style: dashed; }
+@media (max-width: 760px) { .sheoc .t { display: none; } }

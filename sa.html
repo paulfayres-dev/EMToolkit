@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Situational Awareness · EM Toolkit</title>
+<meta name="description" content="Situational awareness for this Operational Period: the EOC status and everything above normal for the jurisdiction, hazards and operations, on one map. One view for the whole EOC and one for each ESF.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='%230d131c' stroke='%234cc9f0' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='6' fill='none' stroke='%23ffd166' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='2' fill='%23ff9f1c'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/evacuation.css">
+<link rel="stylesheet" href="css/hazards.css">
+<link rel="stylesheet" href="css/esf1.css">
+<link rel="stylesheet" href="css/sa.css">
+</head>
+<body class="evx sax">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<section class="eocbar" id="eocbar" aria-live="polite"></section>
+<main class="evgrid sagrid">
+  <aside class="evpanel" id="panel">
+    <div class="sahead">
+      <label>View<select id="view"></select></label>
+      <div class="btns"><button class="small" id="bBrief">Briefing</button><button class="small ghost" id="bTv" title="Full screen for a TV. Esc to leave.">⛶ TV</button></div>
+    </div>
+    <section id="statusForm" class="cform hidden"></section>
+    <section id="areaBox" class="saarea"></section>
+    <section id="brief" class="cform hidden"></section>
+    <div class="evh"><h2 id="needH">Above normal this Operational Period</h2><span class="faint" id="upd"></span></div>
+    <div id="items"></div>
+    <details class="sawatch" id="watchBox"><summary id="watchH">Also watching</summary><div id="watching"></div></details>
+    <details class="sacfg" id="cfgBox"><summary>What this view shows</summary><div id="cfg"></div></details>
+    <details class="rhow"><summary>How this works</summary>
+      <ol>
+        <li><b>The area</b> is a jurisdiction: a city, a county or the state. A warning counts when it touches any part of it; a county-wide or zone alert counts when it names a county the area sits in. Or use this device's location with a radius. The agency default is set in Settings; you can change yours here.</li>
+        <li><b>The Operational Period</b> is 24 hours from the daily start time during normal operations. When the EOC is activated it follows the current Operational Period of the active incident (or the agency's period length). Both are in Settings, Agency.</li>
+        <li><b>Above normal</b> means Elevated or higher: NWS alerts in effect at some point in the period, SPC outlooks for the days it covers, tropical cones, river gauges, earthquakes; and from the toolkit, open incidents, evacuations, road closures, systems down, unsafe buildings, full debris sites, reports waiting for a response and urgent requests. Monitor-level items sit under "Also watching".</li>
+        <li><b>Each ESF</b> has its own view with the hazards and records that bear on its work; change what a view shows under "What this view shows" (saved on this device).</li>
+        <li><b>EOC status</b> is set by the EOC Director, logged as a key decision on every open incident, and shown on every page, the Policy Room and here. It is not a sign-in: the name is recorded, not checked.</li>
+      </ol>
+    </details>
+    <ul class="hzsrc" id="sources"></ul>
+  </aside>
+  <div class="evmap"><div id="map"></div><div class="evlegend" id="legend"></div><div class="placing hidden" id="placing">Click the map to place it. <button class="small" id="bPlaceCancel">Cancel</button></div></div>
+</main>
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="vendor/maplibre-gl.js"></script>
+<script type="module" src="js/sa.js"></script>
+</body>
+</html>

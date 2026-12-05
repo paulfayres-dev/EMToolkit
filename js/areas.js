@@ -30,6 +30,24 @@ function inRing(lon, lat, r) {
 export function contains(geom, lon, lat) {
   return rings(geom).some(p => inRing(lon, lat, p[0]) && !p.slice(1).some(h => inRing(lon, lat, h)));
 }
+const segsOf = (g) => rings(g).flatMap(p => p.flatMap(r => r.slice(1).map((q, i) => [r[i], q])));
+const side = (a, b, c) => (c[0] - a[0]) * (b[1] - a[1]) - (b[0] - a[0]) * (c[1] - a[1]);
+const crosses = ([p1, p2], [p3, p4]) => ((side(p3, p4, p1) > 0) !== (side(p3, p4, p2) > 0)) && ((side(p1, p2, p3) > 0) !== (side(p1, p2, p4) > 0));
+const boxHit = (A, B) => A && B && A[0] <= B[2] && B[0] <= A[2] && A[1] <= B[3] && B[1] <= A[3];
+const segBox = ([[x1, y1], [x2, y2]]) => [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)];
+/** Do two areas touch or overlap at all (polygons, multipolygons or a point)? Any part counts. */
+export function intersects(a, b) {
+  if (!a || !b) return false;
+  if (a.type === 'Point') return contains(b, a.coordinates[0], a.coordinates[1]);
+  if (b.type === 'Point') return contains(a, b.coordinates[0], b.coordinates[1]);
+  const A = bbox([a]), B = bbox([b]);
+  if (!boxHit(A, B)) return false;
+  if (rings(a).some(p => p[0]?.length && contains(b, p[0][0][0], p[0][0][1]))) return true;
+  if (rings(b).some(p => p[0]?.length && contains(a, p[0][0][0], p[0][0][1]))) return true;
+  const sb = segsOf(b).filter(s => boxHit(segBox(s), A));
+  if (!sb.length) return false;
+  return segsOf(a).some(s => { const bx = segBox(s); return boxHit(bx, B) && sb.some(t => boxHit(bx, segBox(t)) && crosses(s, t)); });
+}
 export function bbox(geoms) {
   let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
   for (const g of geoms) for (const p of rings(g)) for (const [x, y] of p[0]) { w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y); }

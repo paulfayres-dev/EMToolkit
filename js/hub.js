@@ -4,6 +4,8 @@ import * as store from './store.js';
 import { esc } from './store.js';
 import { mountShell } from './shell.js';
 import { ESFS, workflowFor, esfLabel } from './esf.js';
+import { LEVELS, current as eocNow, exerciseStatus, levelText, saPeriod } from './eocstatus.js';
+import { hm, zoneAbbr } from './when.js';
 
 mountShell({ module: 'home', header: document.querySelector('.hubhead'), brandSel: '.hbrand' });
 const $ = (s) => document.querySelector(s);
@@ -12,12 +14,14 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 const PHASES = {
   prevent: 'Stop an incident from happening: hazard identification and fire-danger awareness.',
   protect: 'Reduce harm to people and critical sites before something happens.',
-  prepare: 'Plan, train and exercise: know your facilities, shelters and likely scenarios before the call comes.',
+  prepare: 'Watch the jurisdiction and plan, train and exercise: the situational awareness map shows the EOC status and anything above normal this Operational Period; know your facilities, shelters and likely scenarios before the call comes.',
   rr: 'During and after an incident. Response and recovery overlap, so they share one view, organized by Emergency Support Function: pick your position or ESF and its job aid and tools follow. ESFs sit under the section that directs them. Each incident shows whether it is in response or recovery.',
 };
 
 // href null = planned, not built yet.
 const MODULES = [
+  { id: 'sa', esf: [], icon: '◎', title: 'Situational awareness', href: 'sa.html', phases: ['prepare', 'respond', 'recover'], dynamic: true,
+    text: 'The EOC status and everything above normal for your jurisdiction this Operational Period, hazards and operations, on one map. One view for the whole EOC and one for each ESF.' },
   { id: 'hazards', esf: [], icon: '⚠', title: 'Hazard awareness', href: 'hazards.html', phases: ['prepare', 'respond', 'recover'], dynamic: true,
     text: 'Every annex hazard for your area on one board: SPC outlooks, watches and mesoscale discussions, NWS warnings, radar and storm reports; hurricanes, floods and river gauges, winter, heat, wind, fire weather, earthquakes, tsunamis and volcanoes. One briefing for the EOC.' },
   { id: 'incidents', esf: [5], icon: '🗂', title: 'Incidents', href: 'ops.html', phases: ['respond', 'recover'], dynamic: true,
@@ -88,6 +92,17 @@ function incidentsCard() {
     ${list.length > 6 ? `<p class="hint">${list.length - 6} more in the Incident log.</p>` : ''}${closed ? `<p class="hint">${closed} closed in the Incident log.</p>` : ''}
     <div class="mfoot"><a class="go" href="ops.html">Incident log →</a></div></div>`;
 }
+/** Situational awareness card: the EOC status, the period, and what was above normal at the last look. */
+function saCard(m, esf = null) {
+  const st = eocNow(), ex = exerciseStatus(), L = LEVELS[st.level], sa = store.settings().saLast, p = saPeriod(), now = Date.now();
+  const fresh = sa && sa.start <= now && sa.end > now, CL = ['#3a4a5e', '#2ee6a6', '#ffd166', '#ff9f1c', '#ff3b5c'];
+  const href = esf ? `sa.html?esf=${esf}` : m.href;
+  const list = !esf && fresh ? (sa.items.length ? `<ul class="hzcard">${sa.items.slice(0, 5).map(x => `<li style="--c:${CL[x.level]}"><b>${x.ex ? 'EX ' : ''}${esc(x.icon)} ${esc(x.title)}</b>${x.detail ? `<br><small>${esc(x.detail)}</small>` : ''}</li>`).join('')}</ul>${sa.items.length > 5 ? `<p class="hint">${sa.items.length - 5} more on the map.</p>` : ''}` : '<p>Nothing above normal this Operational Period.</p>') : `<p>${esc(esf ? `Only what bears on ${esfLabel(esf)}: its hazards and its records, on its own map.` : m.text)}</p>`;
+  return `<a class="mcard sacard${esf ? '' : ' wide'}" href="${href}" style="--c:${L.color}"><div class="mi">${m.icon}</div><h3>${esc(esf ? `ESF ${esf} dashboard` : m.title)}</h3>
+    <div class="saeoc"><i></i><b>${esc(levelText(st.level))}</b>${ex ? ` <span class="saex">EXERCISE: ${esc(LEVELS[ex.level].short)}</span>` : ''}</div>
+    <p class="hint">Operational Period to ${esc(hm(p.end))} ${esc(zoneAbbr(p.end))}${sa?.area ? ` · ${esc(sa.area)}` : ''}</p>${list}
+    <div class="mfoot"><span class="go">Open the map →</span></div></a>`;
+}
 /** Hazard awareness card: the levels from the last time the Hazard Awareness page looked. */
 function hazardsCard(m) {
   const h = store.settings().hzLast, LV = ['None', 'Monitor', 'Elevated', 'High', 'Extreme'], CL = ['#3a4a5e', '#2ee6a6', '#ffd166', '#ff9f1c', '#ff3b5c'];
@@ -100,6 +115,7 @@ function hazardsCard(m) {
 function cardHTML(m) {
   if (m.id === 'incidents') return incidentsCard();
   if (m.id === 'hazards') return hazardsCard(m);
+  if (m.id === 'sa') return saCard(m, m.esfView || null);
   const inner = `<div class="mi">${m.icon}</div><h3>${m.title}</h3><p>${m.text}</p>
     <div class="mfoot">${m.note ? `<span class="tag">${m.note}</span>` : ''}${!m.href || m.planned ? '<span class="tag plan">Planned</span>' : ''}${m.href ? `<span class="go">${m.planned ? 'See the plan' : 'Open'} →</span>` : ''}</div>`;
   return m.href ? `<a class="mcard" href="${m.href}">${inner}</a>` : `<div class="mcard planned" aria-disabled="true">${inner}</div>`;
@@ -130,7 +146,7 @@ try {
 } catch { /* storage unavailable */ }
 const toolsFor = (n) => MODULES.filter(m => m.id !== 'incidents' && m.esf?.includes(n)).sort((a, b) => (!a.href || !!a.planned) - (!b.href || !!b.planned));
 const byIds = (ids) => ids.map(id => MODULES.find(m => m.id === id)).filter(Boolean);
-const INC = () => MODULES.find(m => m.id === 'incidents'), TASKS = () => MODULES.find(m => m.id === 'tasks'), HAZ = () => MODULES.find(m => m.id === 'hazards');
+const SA = () => MODULES.find(m => m.id === 'sa'), INC = () => MODULES.find(m => m.id === 'incidents'), TASKS = () => MODULES.find(m => m.id === 'tasks'), HAZ = () => MODULES.find(m => m.id === 'hazards');
 function navBtn(sel, cls, inner) { return `<button role="option" data-sel="${sel}" class="${cls}${rrSel === sel ? ' on' : ''}" aria-selected="${rrSel === sel}">${inner}</button>`; }
 /** Respond & Recover: a collapsible sidebar (Policy Group, Command Staff, Sections with their ESFs); the picked position's Job Aid, the Incidents card, then its tools. */
 function esfView() {
@@ -144,12 +160,12 @@ function esfView() {
   if (rrSel.startsWith('esf:')) {
     const pick = ESFS.find(e => `esf:${e.n}` === rrSel) || ESFS[0], sec = ORG[2].items.find(x => x.esfs.includes(pick.n));
     head = `<h3 class="esfh"><span>${pick.icon}</span>${esc(esfLabel(pick.n))}${sec ? `<small>${esc(sec.t)} Section</small>` : ''}</h3>`;
-    ms = [{ id: 'jobaid', icon: '📘', title: 'Job Aid', href: `jobaid.html?esf=${pick.n}`, text: `What ${esfLabel(pick.n)} does, when to activate it, the first actions, who to coordinate with, records to keep and when to stand down. Add your own leads and contacts; print it for the binder.` }, INC(), TASKS(), HAZ(), ...toolsFor(pick.n)];
-    if (ms.length === 4) note = '<p class="hint">No other tools for this ESF yet. Its work is tracked on the Incident log and in the EOC organization.</p>';
+    ms = [{ id: 'jobaid', icon: '📘', title: 'Job Aid', href: `jobaid.html?esf=${pick.n}`, text: `What ${esfLabel(pick.n)} does, when to activate it, the first actions, who to coordinate with, records to keep and when to stand down. Add your own leads and contacts; print it for the binder.` }, { ...SA(), esfView: pick.n }, INC(), TASKS(), HAZ(), ...toolsFor(pick.n)];
+    if (ms.length === 5) note = '<p class="hint">No other tools for this ESF yet. Its work is tracked on the Incident log and in the EOC organization.</p>';
   } else {
     const x = POS[rrSel] || POS.pg, grp = ORG.find(g => g.items.includes(x)).g;
     head = `<h3 class="esfh"><span>${x.icon}</span>${esc(x.t)}<small>${esc(grp === 'Sections' ? 'Section' : grp)}</small></h3><p class="posd">${esc(x.d)}</p>`;
-    ms = [{ id: 'jobaid', icon: '📘', title: 'Job Aid', href: null, text: `The ${x.t} job aid: first actions, the Operational Period cycle, who to coordinate with, records and stand-down. Coming after the ESF job aids.` }, INC(), TASKS(), HAZ(), ...byIds(x.tools)];
+    ms = [{ id: 'jobaid', icon: '📘', title: 'Job Aid', href: null, text: `The ${x.t} job aid: first actions, the Operational Period cycle, who to coordinate with, records and stand-down. Coming after the ESF job aids.` }, SA(), INC(), TASKS(), HAZ(), ...byIds(x.tools)];
     if (x.esfs?.length) note = `<div class="secesfs"><span class="hint">ESFs in this section</span>${x.esfs.map(n => `<button class="small ghost" data-sel="esf:${n}">${n} ${esc(ESFS.find(e => e.n === n).short)}</button>`).join('')}</div>`;
   }
   const body = `${head}${note.startsWith('<div') ? note : ''}<div class="cards">${ms.map(m => cardHTML(m)).join('')}</div>${note.startsWith('<p') ? note : ''}`;
@@ -165,7 +181,7 @@ function setPhase(p) {
   setHeaderH();
   if (p === 'rr') $('#cards').innerHTML = esfView();
   else {
-    const ms = MODULES.filter(m => m.phases.includes(p)).sort((a, b) => (b.id === 'incidents') - (a.id === 'incidents') || (!a.href || !!a.planned) - (!b.href || !!b.planned));
+    const ms = MODULES.filter(m => m.phases.includes(p)).sort((a, b) => (b.id === 'sa') - (a.id === 'sa') || (b.id === 'incidents') - (a.id === 'incidents') || (!a.href || !!a.planned) - (!b.href || !!b.planned));
     $('#cards').innerHTML = ms.map(m => cardHTML(m)).join('');
   }
   try { sessionStorage.setItem('emt:phase', p); } catch { /* storage unavailable */ }
@@ -183,6 +199,6 @@ $('#cards').addEventListener('click', (e) => {
   if (matchMedia('(max-width: 960px)').matches) esfOpen = false;
   setPhase('rr');
 });
-for (const c of ['incidents', 'reports', 'assignments', 'areas', 'log']) store.on(c, () => setPhase(phase));
+for (const c of ['incidents', 'reports', 'assignments', 'areas', 'log', 'eocstatus']) store.on(c, () => setPhase(phase));
 try { phase = sessionStorage.getItem('emt:phase') || 'rr'; } catch { /* storage unavailable */ }
 setPhase(PHASES[phase] ? phase : 'rr');

@@ -6,10 +6,10 @@ import { esc } from './store.js';
 import { mountShell } from './shell.js';
 import { currentUser, positionOf } from './messaging.js';
 import { buildStyle } from './mapview.js';
-import { circle } from './geo.js';
-import { geocode } from './weather.js';
-import { agency } from './agency.js';
 import * as H from './hazfeeds.js';
+import { HAZ, hz, ACTIONS, fetchInto, assessAll } from './hazwatch.js';
+import { currentSpec, resolve, myChoice, setMyChoice, areaLine } from './watcharea.js';
+import { mountAreaPicker } from './areapick.js';
 import { addBoundaries, BOUNDARY_GROUPS, layerPanel } from './maplayers.js';
 
 mountShell({ module: 'hazards' });
@@ -21,118 +21,46 @@ function toast(msg, err, ms = 5000) { const t = $('#toast'); t.innerHTML = msg; 
 const fmt = (s) => s ? new Date(s).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', ...(S.info?.tz ? { timeZone: S.info.tz } : {}) }) : '';
 const ago = (s) => { const m = Math.round((Date.now() - Date.parse(s)) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
 
-// The hazards on the board. `alerts` hazards come from NWS alerts alone.
-const HAZ = [
-  { id: 'severe', label: 'Tornado & severe storms', icon: '⛈', assess: H.assessSevere, layers: ['otlk', 'watch', 'md', 'warn', 'lsr'], radar: true, links: [['SPC', 'https://www.spc.noaa.gov/'], ['NWS', 'https://www.weather.gov/']] },
-  { id: 'tropical', label: 'Hurricane & tropical', icon: '🌀', assess: H.assessTropical, layers: ['tc', 'warn'], links: [['NHC', 'https://www.nhc.noaa.gov/']] },
-  { id: 'flood', label: 'Flood & flash flood', icon: '🌊', assess: H.assessFlood, layers: ['gauge', 'warn', 'lsr'], radar: true, links: [['River gauges', 'https://water.noaa.gov/'], ['WPC rainfall', 'https://www.wpc.ncep.noaa.gov/qpf/excessive_rainfall_outlook_ero.php']] },
-  { id: 'winter', label: 'Winter storm & cold', icon: '❄', assess: (D, A) => H.assessAlerts(D, A, 'winter', 'No winter or cold alerts'), layers: ['warn'], radar: true, links: [['WPC winter', 'https://www.wpc.ncep.noaa.gov/wwd/winter_wx.shtml']] },
-  { id: 'heat', label: 'Extreme heat', icon: '🌡', assess: (D, A) => H.assessAlerts(D, A, 'heat', 'No heat alerts'), layers: ['warn'], links: [['HeatRisk', 'https://www.wpc.ncep.noaa.gov/heatrisk/']] },
-  { id: 'wind', label: 'High wind & dust', icon: '💨', assess: (D, A) => H.assessAlerts(D, A, 'wind', 'No wind alerts'), layers: ['warn'] },
-  { id: 'fire', label: 'Fire weather', icon: '🔥', assess: (D, A) => H.assessAlerts(D, A, 'fire', 'No fire weather alerts'), layers: ['warn'], links: [['SPC fire outlook', 'https://www.spc.noaa.gov/products/fire_wx/'], ['Wildland Fire tool', 'wildland.html']] },
-  { id: 'quake', label: 'Earthquake', icon: '〰', assess: H.assessQuake, layers: ['quake'], links: [['USGS', 'https://earthquake.usgs.gov/earthquakes/map/']] },
-  { id: 'tsunami', label: 'Tsunami', icon: '🌊', assess: H.assessTsunami, layers: ['quake', 'warn'], links: [['tsunami.gov', 'https://www.tsunami.gov/']] },
-  { id: 'volcano', label: 'Volcano & ash', icon: '🌋', assess: H.assessVolcano, layers: ['volc'], links: [['USGS volcanoes', 'https://www.usgs.gov/programs/VHP/volcano-updates']] },
-];
-const hz = (id) => HAZ.find(h => h.id === id) || HAZ[0];
-
-// Suggestions for the EOC by level. A starting point; the hazard annex rules.
-const ACTIONS = {
-  severe: { 2: ['Brief the EOC Director and PIO on timing and the threats (tornado, wind, hail).', 'Check the SKYWARN spotter activation plan with the NWS office.', 'Test outdoor warning sirens on schedule; confirm WEA/IPAWS log-in works.', 'Remind schools, events and shelters of their severe weather plans.'],
-    3: ['Activate spotters; open a line to the NWS office (NWSChat or phone).', 'Staff the EOC at monitoring level through the event window.', 'Pre-stage debris clearance and damage assessment teams out of the storm path.', 'Push "know where you will shelter" messaging before storms arrive.'],
-    4: ['Sound sirens per policy for warnings covering the area.', 'Send WEA/IPAWS if a warning needs local amplification.', 'Start Field Reports for damage; plan search and rescue for any touchdown.', 'Open shelters for displaced residents once storms pass.'] },
-  tropical: { 2: ['Review the hurricane annex timeline and decision points.', 'Check fuel, generators, shelter and evacuation transport (ESF 1).'], 3: ['Hold a coordination call with the NWS office, school districts and utilities.', 'Plan evacuation zones and contraflow decisions in the Evacuation tool.'], 4: ['Execute evacuation orders and open shelters.', 'Pre-position resources outside the surge and wind zones.'] },
-  flood: { 2: ['Check low-water crossings and barricade stock (Road Closures).', 'Brief PIO: "Turn around, don\'t drown."'], 3: ['Close known flooding roads; stage swift-water rescue.', 'Watch the river gauges and forecast crests.'], 4: ['Evacuate threatened areas; open shelters.', 'Request swift-water and high-water vehicles through Resource Requests.'] },
-  winter: { 2: ['Check road treatment stock and crews (ESF 3).', 'Warming centers: confirm sites and staffing.'], 3: ['Open warming centers; check on vulnerable residents and STEER registrants.', 'Coordinate with utilities on outage restoration.'] },
-  heat: { 2: ['Open cooling centers; message hydration and checking on neighbors.'], 3: ['Extend cooling center hours; welfare checks for vulnerable residents.'] },
-  wind: { 2: ['Brief utilities and public works on downed trees and lines.'], 3: ['Secure loose items at public sites; stage debris clearance.'] },
-  fire: { 2: ['Consider burn ban; brief fire departments.'], 3: ['Pre-position wildland resources; check Wildland Fire tool for spread.'] },
-  quake: { 2: ['Check for damage reports; inspect critical facilities and bridges.'], 3: ['Activate damage assessment; check dams and pipelines.'], 4: ['Full activation: search and rescue, shelters, utilities.'] },
-  tsunami: { 1: ['Watch tsunami.gov for a message for your coast.'], 2: ['Prepare to evacuate tsunami zones.'], 3: ['Evacuate tsunami hazard zones now.'] },
-  volcano: { 2: ['Check ash advisories for aviation and air quality messaging.'] },
-};
-
 // ── area ────────────────────────────────────────────────────────────────
-function loadArea() {
-  const s = store.settings().hzArea;
-  if (s && Number.isFinite(s.lat)) return s;
-  const inc = store.list('incidents').filter(i => i.status !== 'closed' && Number.isFinite(i.lat)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
-  if (inc) return { lat: inc.lat, lon: inc.lon, label: inc.name || 'Incident', radius: 50 };
-  return null;
+// The watch area: a city, county or state (anything touching any part of it),
+// or this device's location. Agency default in Settings; each person can choose.
+async function loadArea(full = true) {
+  S.spec = currentSpec();
+  if (!S.spec) { S.area = null; renderAll(); return; }
+  S.areaErr = '';
+  try { S.area = await resolve(S.spec); } catch (err) { S.area = null; S.areaErr = err.message; }
+  renderAll();
+  if (S.area) refresh(full);
 }
-function setArea(a) { S.area = { radius: 50, ...S.area, ...a }; store.saveSettings({ hzArea: S.area }); S.info = null; S.seen = null; S.choose = false; refresh(true); }
+function pick(choice) { setMyChoice(choice); S.choose = false; S.seen = null; S.info = null; loadArea(true); }
 function renderArea() {
-  const a = S.area, i = S.info;
+  const a = S.area;
   if (!a || S.choose) {
-    $('#area').innerHTML = `<h2 class="hzh">Your area</h2><p class="hint">${a ? 'Change the area this board watches.' : 'Pick the area to watch: your city or county, or the incident.'}</p>
-      <div class="hzpick"><input id="a_q" placeholder="City, address or lat, lon" autocomplete="off"><button class="primary" id="a_go">Find</button></div>
-      <div id="a_res"></div>
-      <div class="btns"><button class="small" id="a_map">Click the map</button>${incs().length ? `<select id="a_inc" class="small"><option value="">Use an incident…</option>${incs().map(x => `<option value="${x.id}">${esc(x.name || 'Untitled')}</option>`).join('')}</select>` : ''}${a ? '<button class="small ghost" id="a_cancel">Cancel</button>' : ''}</div>`;
-    const ag = agency(); if (!a && (ag.city || ag.county)) $('#a_q').value = [ag.city, ag.county && `${ag.county} County`, ag.state].filter(Boolean).join(', ');
+    $('#area').innerHTML = `<h2 class="hzh">Your area</h2><p class="hint">${S.areaErr ? `<span class="warnl">${esc(S.areaErr)}</span> ` : ''}${S.spec ? 'Change the area this board watches on this device.' : 'Pick the area to watch. The agency default is set in <a href="settings.html#agency">Settings</a>.'}</p><div id="apk"></div>`;
+    mountAreaPicker($('#apk'), { value: myChoice(), onPick: pick, onCancel: a ? () => { S.choose = false; renderArea(); } : null,
+      onMapClick: (r) => { S.place = r; map.getCanvas().style.cursor = 'crosshair'; $('#placing').classList.remove('hidden'); } });
     return;
   }
-  $('#area').innerHTML = `<div class="hzarow"><div><div class="hzalbl">Your area</div><b>${esc(i ? `${i.city}${i.state ? `, ${i.state}` : ''}` : a.label)}</b>${i?.countyName ? `<span class="faint"> · ${esc(i.countyName)} County · NWS ${esc(i.cwa)}</span>` : ''}</div>
-    <label class="hzrad">Within<select id="a_rad">${[10, 25, 50, 100, 200].map(r => `<option value="${r}"${r === a.radius ? ' selected' : ''}>${r} mi</option>`).join('')}</select></label><button class="small ghost" id="a_chg">Change</button></div>`;
+  $('#area').innerHTML = `<div class="hzarow"><div><div class="hzalbl">Your area${myChoice() === 'agency' ? ' (agency default)' : ''}</div><b>${esc(a.label)}</b>${S.info?.cwa ? `<span class="faint"> · NWS ${esc(S.info.cwa)}</span>` : ''}<div class="faint hzaline">${esc(areaLine(a))}</div></div>
+    <button class="small ghost" id="a_chg">Change</button></div>`;
 }
-const incs = () => store.list('incidents').filter(i => Number.isFinite(i.lat)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-$('#area').addEventListener('click', async (e) => {
-  const id = e.target.id;
-  if (id === 'a_chg') { S.choose = true; renderArea(); $('#a_q')?.focus(); }
-  else if (id === 'a_cancel') { S.choose = false; renderArea(); }
-  else if (id === 'a_map') { S.place = true; map.getCanvas().style.cursor = 'crosshair'; $('#placing').classList.remove('hidden'); }
-  else if (id === 'a_go') findPlace();
-  else if (e.target.dataset.pick) { const r = JSON.parse(e.target.dataset.pick); setArea({ lat: r.lat, lon: r.lon, label: r.label.split(',').slice(0, 2).join(',') }); }
-});
-$('#area').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'a_q') findPlace(); });
-$('#area').addEventListener('change', (e) => {
-  if (e.target.id === 'a_rad') { S.area.radius = +e.target.value; store.saveSettings({ hzArea: S.area }); assess(); render(); drawMap(); }
-  if (e.target.id === 'a_inc' && e.target.value) { const x = store.get('incidents', e.target.value); setArea({ lat: x.lat, lon: x.lon, label: x.name }); }
-});
-async function findPlace() {
-  const q = $('#a_q').value.trim(); if (!q) return;
-  $('#a_res').innerHTML = '<p class="hint">Looking…</p>';
-  try {
-    const rs = (await geocode(q)).filter(r => r.lat > 15 && r.lat < 72 && r.lon < -60);
-    $('#a_res').innerHTML = rs.length ? `<div class="hzres">${rs.map(r => `<button class="small" data-pick="${esc(JSON.stringify(r))}">${esc(r.label)}</button>`).join('')}</div>` : '<p class="hint">Nothing found in the United States. Try the city and state.</p>';
-  } catch (err) { $('#a_res').innerHTML = `<p class="warnl">${esc(err.message)}</p>`; }
-}
+$('#area').addEventListener('click', (e) => { if (e.target.id === 'a_chg') { S.choose = true; renderArea(); } });
 
 // ── data ────────────────────────────────────────────────────────────────
-async function grab(key, fn) {
-  try { S.D[key] = await fn(); S.src[key] = { ok: true, at: new Date().toISOString() }; } catch (err) { S.src[key] = { ok: false, at: new Date().toISOString(), err: err.message }; }
-}
 async function refresh(full = false) {
   if (!S.area || S.busy) { renderAll(); return; }
   S.busy = true; renderUpd();
-  const { lat, lon, radius } = S.area;
-  if (!S.info || full) await grab('info', () => H.pointInfo(lat, lon)).then(() => { S.info = S.D.info || null; });
-  const st = S.info?.state ? [S.info.state] : [];
-  await Promise.all([
-    grab('alertsHere', () => H.alertsAt(lat, lon)),
-    grab('alertsState', () => H.alertsIn(st)),
-    grab('otlk1', () => H.spcOutlook(1)), grab('otlk2', () => H.spcOutlook(2)), grab('otlk3', () => H.spcOutlook(3)),
-    grab('watches', () => H.spcWatches()), grab('mds', () => H.spcMDs()),
-    grab('lsr', () => H.stormReports(st, S.lsrHours)),
-    grab('tropical', () => H.tropical()),
-    grab('quakes', () => H.quakes('week')),
-    grab('volcanoes', () => H.volcanoes()),
-    grab('gauges', () => H.gauges(lat, lon, Math.min(radius, 100))),
-    grab('radarAt', () => H.radarTime()),
-  ]);
-  // Zone-based alerts for the area have no outline of their own: fetch their zones.
-  const zs = [...new Set((S.D.alertsHere || []).filter(a => !a.geometry).flatMap(a => a.zones).slice(0, 40))];
-  const geoms = Object.fromEntries(await Promise.all(zs.map(async z => [z, await H.zoneGeom(z)])));
-  for (const a of S.D.alertsHere || []) if (!a.geometry) a.zoneGeoms = a.zones.map(z => geoms[z]).filter(Boolean);
+  if (!S.info || full) { try { S.info = await H.pointInfo(S.area.lat, S.area.lon); S.src.info = { ok: true, at: new Date().toISOString() }; } catch (err) { S.src.info = { ok: false, at: new Date().toISOString(), err: err.message }; } }
+  await fetchInto(S.D, S.src, S.area, { lsrHours: S.lsrHours });
   S.busy = false; S.updated = new Date().toISOString();
   notifyNew();
   assess(); renderAll(); drawMap(full);
 }
 function assess() {
   if (!S.area) return;
-  const A = { lat: S.area.lat, lon: S.area.lon, radius: S.area.radius, tz: S.info?.tz };
-  for (const h of HAZ) { try { S.A[h.id] = h.assess(S.D, A); } catch (err) { S.A[h.id] = { level: 0, alerts: [], lines: [`Could not read: ${err.message}`], summary: 'Unavailable' }; } }
+  S.A = assessAll(S.D, S.area, S.info?.tz);
   // The hub's card shows these levels between visits.
-  if (S.updated) store.saveSettings({ hzLast: { at: S.updated, area: S.info ? `${S.info.city}, ${S.info.state}` : S.area.label, items: HAZ.map(h => ({ id: h.id, label: h.label, level: S.A[h.id].level, summary: S.A[h.id].summary || '' })) } });
+  if (S.updated) store.saveSettings({ hzLast: { at: S.updated, area: S.area.label, items: HAZ.map(h => ({ id: h.id, label: h.label, level: S.A[h.id].level, summary: S.A[h.id].summary || '' })) } });
 }
 /** Tell the room about a new alert for the area since the last look. */
 function notifyNew() {
@@ -203,12 +131,12 @@ $('#detail').addEventListener('click', (e) => {
   else if (k) { S.otlk.kind = k.dataset.kind; renderDetail(); drawMap(); }
   else if (e.target.dataset.log) logAlert(e.target.dataset.log);
 });
-$('#detail').addEventListener('change', (e) => { if (e.target.id === 'lsrH') { S.lsrHours = +e.target.value; grab('lsr', () => H.stormReports(S.info?.state ? [S.info.state] : [], S.lsrHours)).then(() => { assess(); render(); drawMap(); }); } });
+$('#detail').addEventListener('change', (e) => { if (e.target.id === 'lsrH') { S.lsrHours = +e.target.value; H.stormReports([S.area.st], S.lsrHours).then((d) => { S.D.lsr = d; assess(); render(); drawMap(); }); } });
 
 // ── briefing and the log ────────────────────────────────────────────────
 function briefText() {
   const i = S.info, t = new Date().toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', ...(i?.tz ? { timeZone: i.tz } : {}) });
-  const L = [`Hazard briefing for ${i ? `${i.city}, ${i.state}${i.countyName ? ` (${i.countyName} County)` : ''}` : S.area.label}, within ${S.area.radius} miles, as of ${t}.`];
+  const L = [`Hazard briefing for ${S.area.label}${S.area.kind === 'device' || S.area.kind === 'point' ? `, within ${S.area.radius} miles` : ''}, as of ${t}.`];
   const act = HAZ.filter(h => S.A[h.id]?.level > 0).sort((a, b) => S.A[b.id].level - S.A[a.id].level);
   if (!act.length) L.push('', 'No hazards above normal for the area.');
   for (const h of act) {
@@ -311,7 +239,7 @@ let LP = null;
 function applyPreset() { if (!LP) return; for (const [id, on] of Object.entries(preset(hz(S.sel)))) LP.set(id, on); S.radar = LP.isOn('radar'); if (!S.radar) stopLoop(); }
 const popLayers = ['warn', 'watch', 'md', 'lsr', 'quake', 'volc', 'gauge', 'tcpt', 'cone', 'otlk', 'tcarea', 'bd-city-fill'];
 map.on('click', (e) => {
-  if (S.place) { S.place = false; map.getCanvas().style.cursor = ''; $('#placing').classList.add('hidden'); setArea({ lat: +e.lngLat.lat.toFixed(4), lon: +e.lngLat.lng.toFixed(4), label: 'Picked on the map' }); return; }
+  if (S.place) { const r = S.place; S.place = false; map.getCanvas().style.cursor = ''; $('#placing').classList.add('hidden'); pick({ kind: 'point', lat: +e.lngLat.lat.toFixed(4), lon: +e.lngLat.lng.toFixed(4), label: 'Picked on the map', radius: typeof r === 'number' ? r : 25 }); return; }
   const fs = map.queryRenderedFeatures(e.point, { layers: popLayers.filter(l => map.getLayer(l) && map.getLayoutProperty(l, 'visibility') !== 'none') });
   if (!fs.length) return;
   const html = [...new Map(fs.map(f => [popupHTML(f), 1])).keys()].slice(0, 4).join('<hr>');
@@ -356,15 +284,14 @@ function drawMap(fit = false) {
   const a = S.area;
   map.getSource('area').setData(a ? { type: 'FeatureCollection', features: [
     { type: 'Feature', properties: { k: 'pt' }, geometry: { type: 'Point', coordinates: [a.lon, a.lat] } },
-    { type: 'Feature', properties: { k: 'r' }, geometry: { type: 'LineString', coordinates: circle(a.lat, a.lon, a.radius * 1609.344) } },
-    ...(S.info?.countyGeom ? [{ type: 'Feature', properties: { k: 'county' }, geometry: S.info.countyGeom }] : []),
+    { type: 'Feature', properties: { k: 'county' }, geometry: a.geom },
   ] } : EMPTY);
   LP?.apply();
   showRadar();
   renderMapbar(); renderLegend();
   if (fit && a) {
     const far = FAR[S.sel];
-    const r = (far || Math.max(a.radius * 2, 120)) / 69;
+    const r = (far || Math.max(a.radius * 1.3, 40)) / 69;
     map.fitBounds([[a.lon - r / Math.cos(a.lat * Math.PI / 180), a.lat - r], [a.lon + r / Math.cos(a.lat * Math.PI / 180), a.lat + r]], { padding: 30, duration: 0 });
   }
 }
@@ -397,8 +324,6 @@ function renderLegend() {
 }
 
 // ── start ───────────────────────────────────────────────────────────────
-S.area = loadArea();
-renderAll();
-refresh(true);
+loadArea(true);
 setInterval(() => { if (!document.hidden) refresh(); }, REFRESH_MS);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.updated && Date.now() - Date.parse(S.updated) > REFRESH_MS) refresh(); });

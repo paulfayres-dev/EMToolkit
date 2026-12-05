@@ -1,0 +1,78 @@
+// The hazards every awareness view watches, the EOC actions by level, and
+// the fetch that fills them for one watch area. Shared by Hazard Awareness and
+// the situational awareness dashboards. Data from js/hazfeeds.js.
+import * as H from './hazfeeds.js';
+import { inArea } from './watcharea.js';
+
+// The hazards on the board. `alerts` hazards come from NWS alerts alone.
+export const HAZ = [
+  { id: 'severe', label: 'Tornado & severe storms', icon: '⛈', assess: H.assessSevere, layers: ['otlk', 'watch', 'md', 'warn', 'lsr'], radar: true, links: [['SPC', 'https://www.spc.noaa.gov/'], ['NWS', 'https://www.weather.gov/']] },
+  { id: 'tropical', label: 'Hurricane & tropical', icon: '🌀', assess: H.assessTropical, layers: ['tc', 'warn'], links: [['NHC', 'https://www.nhc.noaa.gov/']] },
+  { id: 'flood', label: 'Flood & flash flood', icon: '🌊', assess: H.assessFlood, layers: ['gauge', 'warn', 'lsr'], radar: true, links: [['River gauges', 'https://water.noaa.gov/'], ['WPC rainfall', 'https://www.wpc.ncep.noaa.gov/qpf/excessive_rainfall_outlook_ero.php']] },
+  { id: 'winter', label: 'Winter storm & cold', icon: '❄', assess: (D, A) => H.assessAlerts(D, A, 'winter', 'No winter or cold alerts'), layers: ['warn'], radar: true, links: [['WPC winter', 'https://www.wpc.ncep.noaa.gov/wwd/winter_wx.shtml']] },
+  { id: 'heat', label: 'Extreme heat', icon: '🌡', assess: (D, A) => H.assessAlerts(D, A, 'heat', 'No heat alerts'), layers: ['warn'], links: [['HeatRisk', 'https://www.wpc.ncep.noaa.gov/heatrisk/']] },
+  { id: 'wind', label: 'High wind & dust', icon: '💨', assess: (D, A) => H.assessAlerts(D, A, 'wind', 'No wind alerts'), layers: ['warn'] },
+  { id: 'fire', label: 'Fire weather', icon: '🔥', assess: (D, A) => H.assessAlerts(D, A, 'fire', 'No fire weather alerts'), layers: ['warn'], links: [['SPC fire outlook', 'https://www.spc.noaa.gov/products/fire_wx/'], ['Wildland Fire tool', 'wildland.html']] },
+  { id: 'quake', label: 'Earthquake', icon: '〰', assess: H.assessQuake, layers: ['quake'], links: [['USGS', 'https://earthquake.usgs.gov/earthquakes/map/']] },
+  { id: 'tsunami', label: 'Tsunami', icon: '🌊', assess: H.assessTsunami, layers: ['quake', 'warn'], links: [['tsunami.gov', 'https://www.tsunami.gov/']] },
+  { id: 'volcano', label: 'Volcano & ash', icon: '🌋', assess: H.assessVolcano, layers: ['volc'], links: [['USGS volcanoes', 'https://www.usgs.gov/programs/VHP/volcano-updates']] },
+];
+export const hz = (id) => HAZ.find(h => h.id === id) || HAZ[0];
+
+// Suggestions for the EOC by level. A starting point; the hazard annex rules.
+export const ACTIONS = {
+  severe: { 2: ['Brief the EOC Director and PIO on timing and the threats (tornado, wind, hail).', 'Check the SKYWARN spotter activation plan with the NWS office.', 'Test outdoor warning sirens on schedule; confirm WEA/IPAWS log-in works.', 'Remind schools, events and shelters of their severe weather plans.'],
+    3: ['Activate spotters; open a line to the NWS office (NWSChat or phone).', 'Staff the EOC at monitoring level through the event window.', 'Pre-stage debris clearance and damage assessment teams out of the storm path.', 'Push "know where you will shelter" messaging before storms arrive.'],
+    4: ['Sound sirens per policy for warnings covering the area.', 'Send WEA/IPAWS if a warning needs local amplification.', 'Start Field Reports for damage; plan search and rescue for any touchdown.', 'Open shelters for displaced residents once storms pass.'] },
+  tropical: { 2: ['Review the hurricane annex timeline and decision points.', 'Check fuel, generators, shelter and evacuation transport (ESF 1).'], 3: ['Hold a coordination call with the NWS office, school districts and utilities.', 'Plan evacuation zones and contraflow decisions in the Evacuation tool.'], 4: ['Execute evacuation orders and open shelters.', 'Pre-position resources outside the surge and wind zones.'] },
+  flood: { 2: ['Check low-water crossings and barricade stock (Road Closures).', 'Brief PIO: "Turn around, don\'t drown."'], 3: ['Close known flooding roads; stage swift-water rescue.', 'Watch the river gauges and forecast crests.'], 4: ['Evacuate threatened areas; open shelters.', 'Request swift-water and high-water vehicles through Resource Requests.'] },
+  winter: { 2: ['Check road treatment stock and crews (ESF 3).', 'Warming centers: confirm sites and staffing.'], 3: ['Open warming centers; check on vulnerable residents and STEER registrants.', 'Coordinate with utilities on outage restoration.'] },
+  heat: { 2: ['Open cooling centers; message hydration and checking on neighbors.'], 3: ['Extend cooling center hours; welfare checks for vulnerable residents.'] },
+  wind: { 2: ['Brief utilities and public works on downed trees and lines.'], 3: ['Secure loose items at public sites; stage debris clearance.'] },
+  fire: { 2: ['Consider burn ban; brief fire departments.'], 3: ['Pre-position wildland resources; check Wildland Fire tool for spread.'] },
+  quake: { 2: ['Check for damage reports; inspect critical facilities and bridges.'], 3: ['Activate damage assessment; check dams and pipelines.'], 4: ['Full activation: search and rescue, shelters, utilities.'] },
+  tsunami: { 1: ['Watch tsunami.gov for a message for your coast.'], 2: ['Prepare to evacuate tsunami zones.'], 3: ['Evacuate tsunami hazard zones now.'] },
+  volcano: { 2: ['Check ash advisories for aviation and air quality messaging.'] },
+};
+
+
+/** Fetch everything for the area into D (and each source's state into src). */
+export async function fetchInto(D, src, area, { lsrHours = 24 } = {}) {
+  const grab = async (key, fn) => { try { D[key] = await fn(); src[key] = { ok: true, at: new Date().toISOString() }; } catch (err) { src[key] = { ok: false, at: new Date().toISOString(), err: err.message }; } };
+  const st = area.st ? [area.st] : [];
+  await Promise.all([
+    grab('alertsState', () => H.alertsIn(st)),
+    grab('otlk1', () => H.spcOutlook(1)), grab('otlk2', () => H.spcOutlook(2)), grab('otlk3', () => H.spcOutlook(3)),
+    grab('watches', () => H.spcWatches()), grab('mds', () => H.spcMDs()),
+    grab('lsr', () => H.stormReports(st, lsrHours)),
+    grab('tropical', () => H.tropical()),
+    grab('quakes', () => H.quakes('week')),
+    grab('volcanoes', () => H.volcanoes()),
+    grab('gauges', () => H.gauges(area.lat, area.lon, Math.min(Math.max(area.radius, 10), 150))),
+    grab('radarAt', () => H.radarTime()),
+  ]);
+  // Alerts that reach any part of the area: polygons that touch it, zone and county alerts for its counties.
+  D.alertsHere = (D.alertsState || []).filter(a => inArea(a, area));
+  if (src.alertsState) src.alertsHere = src.alertsState;
+  // Zone-based alerts have no outline of their own: fetch their zones for the map.
+  const zs = [...new Set(D.alertsHere.filter(a => !a.geometry).flatMap(a => a.zones).slice(0, 60))];
+  const geoms = Object.fromEntries(await Promise.all(zs.map(async z => [z, await H.zoneGeom(z)])));
+  for (const a of D.alertsHere) if (!a.geometry) a.zoneGeoms = a.zones.map(z => geoms[z]).filter(Boolean);
+  return D;
+}
+/** The hazard area as the assess functions take it. */
+export const assessArea = (area, tz) => ({ lat: area.lat, lon: area.lon, radius: area.radius, geom: area.geom, label: area.label, tz });
+/** Every hazard's level and lines for the area. */
+export function assessAll(D, area, tz) {
+  const A = assessArea(area, tz), out = {};
+  for (const h of HAZ) { try { out[h.id] = h.assess(D, A); } catch (err) { out[h.id] = { level: 0, alerts: [], lines: [`Could not read: ${err.message}`], summary: 'Unavailable' }; } }
+  return out;
+}
+const overlaps = (s, e, start, end) => (s ? Date.parse(s) : -Infinity) < end && (e ? Date.parse(e) : Infinity) > start;
+/** The data cut to one Operational Period: alerts in effect at some point in it, and the SPC days it overlaps. */
+export function windowed(D, start, end) {
+  const W = { ...D };
+  W.alertsHere = (D.alertsHere || []).filter(a => overlaps(a.onset, a.expires, start, end));
+  for (const k of ['otlk1', 'otlk2', 'otlk3']) { const o = D[k]; if (o?.valid && !overlaps(o.valid, o.expires, start, end)) W[k] = null; }
+  return W;
+}

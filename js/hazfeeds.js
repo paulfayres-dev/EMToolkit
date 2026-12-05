@@ -7,7 +7,7 @@
 // Iowa Environmental Mesonet (SPC watches and mesoscale discussions, local
 // storm reports, NEXRAD radar tiles); NHC through NOAA map services; USGS
 // earthquakes and volcanoes; NWS National Water Prediction Service gauges.
-import { contains } from './areas.js';
+import { contains, intersects } from './areas.js';
 import { haversine } from './geo.js';
 
 async function j(url, { signal } = {}) {
@@ -85,7 +85,7 @@ const slim = (f) => {
   const p = f.properties;
   return { id: p.id, event: p.event, headline: p.headline || p.parameters?.NWSheadline?.[0] || '', areaDesc: p.areaDesc, severity: p.severity, urgency: p.urgency, certainty: p.certainty,
     sent: p.sent, onset: p.onset || p.effective, expires: p.ends || p.expires, sender: p.senderName, description: p.description || '', instruction: p.instruction || '', parameters: p.parameters || {},
-    zones: p.affectedZones || [], ugc: p.geocode?.UGC || [], hazard: alertHazard(p.event), color: NWS_COLOR[p.event] || '#c0c8d4', geometry: f.geometry };
+    zones: p.affectedZones || [], ugc: p.geocode?.UGC || [], same: p.geocode?.SAME || [], hazard: alertHazard(p.event), color: NWS_COLOR[p.event] || '#c0c8d4', geometry: f.geometry };
 };
 /** Active alerts for a point (every one that covers it, zone-based too). */
 export async function alertsAt(lat, lon, opts) {
@@ -138,6 +138,21 @@ export function outlookAt(o, lon, lat) {
   const probs = {};
   for (const k of ['torn', 'wind', 'hail', 'prob']) {
     const fs = (o[k]?.features || []).filter(f => inside(f, lon, lat));
+    const pct = Math.max(0, ...fs.map(f => +f.properties.LABEL).filter(Number.isFinite)) * 100;
+    const cig = Math.max(0, ...fs.map(f => /^CIG(\d)$/.exec(f.properties.LABEL)?.[1]).filter(Boolean).map(Number));
+    const sig = fs.some(f => f.properties.LABEL === 'SIGN');
+    if (pct || cig || sig) probs[k] = { pct: Math.round(pct), cig, sig };
+  }
+  return { cat, probs };
+}
+/** The outlook over an area: the highest category and probabilities that touch any part of it. */
+export function outlookOver(o, geom) {
+  if (!o) return null;
+  const hit = (f) => f.geometry && intersects(f.geometry, geom);
+  const cat = (o.cat?.features || []).filter(f => SPC_CAT[f.properties.LABEL] && hit(f)).sort((a, b) => SPC_CAT[b.properties.LABEL].n - SPC_CAT[a.properties.LABEL].n)[0]?.properties.LABEL || null;
+  const probs = {};
+  for (const k of ['torn', 'wind', 'hail', 'prob']) {
+    const fs = (o[k]?.features || []).filter(hit);
     const pct = Math.max(0, ...fs.map(f => +f.properties.LABEL).filter(Number.isFinite)) * 100;
     const cig = Math.max(0, ...fs.map(f => /^CIG(\d)$/.exec(f.properties.LABEL)?.[1]).filter(Boolean).map(Number));
     const sig = fs.some(f => f.properties.LABEL === 'SIGN');
@@ -233,10 +248,12 @@ export function assessSevere(D, A) {
   const out = { level: 0, lines: [], alerts: [] };
   const mine = (D.alertsHere || []).filter(a => a.hazard === 'severe').map(a => ({ ...a, level: alertLevel(a) }));
   out.alerts = alertLines(mine, A.tz);
-  const w = (D.watches?.features || []).filter(f => contains(f.geometry, A.lon, A.lat));
-  const md = (D.mds?.features || []).filter(f => nearPoly(f, A.lat, A.lon, 15));
-  const o1 = outlookAt(D.otlk1, A.lon, A.lat), o2 = outlookAt(D.otlk2, A.lon, A.lat), o3 = outlookAt(D.otlk3, A.lon, A.lat);
-  const lsr = (D.lsr?.features || []).filter(f => within(f, A.lat, A.lon, A.radius));
+  // With an area (city, county, state): anything touching it. Without: the point and radius.
+  const G = A.geom, at = (o) => G ? outlookOver(o, G) : outlookAt(o, A.lon, A.lat);
+  const w = (D.watches?.features || []).filter(f => G ? f.geometry && intersects(f.geometry, G) : contains(f.geometry, A.lon, A.lat));
+  const md = (D.mds?.features || []).filter(f => G ? f.geometry && intersects(f.geometry, G) : nearPoly(f, A.lat, A.lon, 15));
+  const o1 = at(D.otlk1), o2 = at(D.otlk2), o3 = at(D.otlk3);
+  const lsr = (D.lsr?.features || []).filter(f => G ? intersects(f.geometry, G) : within(f, A.lat, A.lon, A.radius));
   const catLv = { MRGL: 1, SLGT: 2, ENH: 3, MDT: 4, HIGH: 4 };
   out.level = Math.max(0, ...mine.map(a => a.level), w.length ? (w.some(f => f.properties.type === 'TOR') ? 3 : 2) : 0, md.length ? 2 : 0, catLv[o1?.cat] || 0, Math.min(2, catLv[o2?.cat] || 0), Math.min(1, catLv[o3?.cat] || 0));
   for (const f of w) out.lines.push(`${f.properties.label} in effect until ${fmtT(f.properties.utc_expired, A.tz)}.`);
@@ -246,7 +263,7 @@ export function assessSevere(D, A) {
   if (o3?.cat && o3.cat !== 'TSTM') out.lines.push(`Day 3: ${outlookText(o3)}`);
   if (lsr.length) {
     const k = (t) => lsr.filter(f => f.properties.kind === t).length;
-    out.lines.push(`Storm reports within ${A.radius} miles: ${[['tornado', 'tornado or funnel cloud'], ['hail', 'hail'], ['wind', 'wind or damage'], ['flood', 'flooding']].filter(([t]) => k(t)).map(([t, w]) => `${k(t)} ${w}`).join(', ') || `${lsr.length} other`}.`);
+    out.lines.push(`Storm reports ${G ? `in ${A.label || 'the area'}` : `within ${A.radius} miles`}: ${[['tornado', 'tornado or funnel cloud'], ['hail', 'hail'], ['wind', 'wind or damage'], ['flood', 'flooding']].filter(([t]) => k(t)).map(([t, w]) => `${k(t)} ${w}`).join(', ') || `${lsr.length} other`}.`);
   }
   out.summary = mine.length ? out.alerts[0].text : w.length ? w[0].properties.label : o1?.cat && o1.cat !== 'TSTM' ? `${SPC_CAT[o1.cat].label} risk today` : o2?.cat && o2.cat !== 'TSTM' ? `${SPC_CAT[o2.cat].label} risk tomorrow` : 'No severe weather expected';
   out.o1 = o1; out.o2 = o2; out.o3 = o3; out.lsr = lsr; out.watches = w; out.mds = md;
@@ -274,7 +291,7 @@ export function assessFlood(D, A) {
 export function assessTropical(D, A) {
   const out = assessAlerts(D, A, 'tropical', 'No tropical systems threatening');
   const T = D.tropical; if (!T) return out;
-  const cones = T.cones.features.filter(f => nearPoly(f, A.lat, A.lon, 0));
+  const cones = T.cones.features.filter(f => A.geom ? f.geometry && intersects(f.geometry, A.geom) : nearPoly(f, A.lat, A.lon, 0));
   const near = T.points.features.filter(f => within(f, A.lat, A.lon, 300));
   const names = [...new Set([...cones, ...near].map(f => tcName(f.properties)))];
   for (const f of cones) out.lines.push(`Inside the forecast cone of ${tcName(f.properties)} (advisory ${f.properties.advisnum}).`);
