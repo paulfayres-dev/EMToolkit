@@ -10,7 +10,7 @@ import { createEditor } from './richtext.js';
 import { chipInput, splitNames } from './chips.js';
 import { zoneAbbr, utcOffset, zoneNote, zone } from './when.js';
 import { localInput } from './when.js';
-import { LEVELS, current as eocNow, exerciseStatus } from './eocstatus.js';
+import { LEVELS, current as eocNow, exerciseStatus, levelShort, levelText } from './eocstatus.js';
 
 export const APP_NAME = 'EM Toolkit';
 export const MODULES = [
@@ -98,8 +98,8 @@ export function mountShell({ module, header = document.querySelector('header'), 
   const chip = tools.querySelector('.sheoc'), eocTick = () => {
     const st = eocNow(), ex = exerciseStatus(), L = LEVELS[st.level];
     chip.style.setProperty('--c', ex ? LEVELS[ex.level].color : L.color); chip.classList.toggle('ex', !!ex);
-    chip.innerHTML = `<i></i><span class="t">${ex ? `EXERCISE: ${LEVELS[ex.level].short}` : `EOC: ${L.short}`}</span>`;
-    chip.title = `EOC status: Level ${L.n}, ${L.label}${st.at ? ` (set ${new Date(st.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}${st.by ? ` by ${st.by}` : ''})` : ''}${ex ? `. Exercise: ${LEVELS[ex.level].label}` : ''}. Open situational awareness.`;
+    chip.innerHTML = `<i></i><span class="t">${ex ? `EXERCISE: ${levelShort(ex.level)}` : `EOC: ${levelShort(st.level)}`}</span>`;
+    chip.title = `EOC status: ${levelText(st.level)}${st.at ? ` (set ${new Date(st.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}${st.by ? ` by ${st.by}` : ''})` : ''}${ex ? `. Exercise: ${LEVELS[ex.level].label}` : ''}. Open situational awareness.`;
   };
   eocTick(); store.on('eocstatus', eocTick);
   window.addEventListener('storage', (e) => { if (e.key?.startsWith('emt:eocstatus')) eocTick(); });

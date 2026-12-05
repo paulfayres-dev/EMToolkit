@@ -18,7 +18,7 @@
 .hzn { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .hzn b { font-size: 13px; }
 .hzn span { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hzlv { display: inline-block; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--c); color: var(--text); background: color-mix(in srgb, var(--c) 22%, transparent); white-space: nowrap; }
+.hzlv { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .01em; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--c); color: var(--text); background: color-mix(in srgb, var(--c) 22%, transparent); max-width: 15em; text-align: center; line-height: 1.25; }
 .hzdetail { margin-top: 8px; border-top: 1px solid var(--line); }
 .hzdays { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 6px 0; }
 .hzday { display: flex; flex-direction: column; align-items: flex-start; border-left: 6px solid var(--c); padding: 6px 9px; }

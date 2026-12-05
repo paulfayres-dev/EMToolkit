@@ -11,12 +11,12 @@ const o = { cat: FC(F(box(-100, 30, -90, 36), { LABEL: 'TSTM' }), F(box(-99, 31,
   torn: FC(F(box(-99, 31, -93, 35), { LABEL: '0.05' }), F(box(-97, 32, -96, 33), { LABEL: '0.10' }), F(box(-97, 32, -96, 33), { LABEL: 'CIG1' })), wind: FC(F(box(-99, 31, -93, 35), { LABEL: '0.30' })), hail: FC() };
 const at = outlookAt(o, lon, lat);
 ok(at.cat === 'ENH' && at.probs.torn.pct === 10 && at.probs.torn.cig === 1 && at.probs.wind.pct === 30 && !at.probs.hail, 'outlook at a point: highest category, probabilities, intensity group');
-ok(/^Enhanced risk \(3 of 5\)/.test(outlookText(at)) && /10% tornado \(conditional intensity group 1 of 3/.test(outlookText(at)), 'outlook in words');
-ok(outlookAt(o, -80, 40).cat === null && outlookText(outlookAt(o, -80, 40)) === 'No thunderstorms forecast.', 'outside every area');
+ok(/^Enhanced Risk \(3 of 5\): a greater concentration of organized severe thunderstorms/.test(outlookText(at)) && /10% tornado, Conditional Intensity Group 1/.test(outlookText(at)), 'outlook in SPC words: ' + outlookText(at));
+ok(outlookAt(o, -80, 40).cat === null && outlookText(outlookAt(o, -80, 40)) === 'No thunderstorm area.', 'outside every area');
 ok(alertLevel({ event: 'Tornado Warning' }) === 4 && alertLevel({ event: 'Severe Thunderstorm Warning' }) === 3 && alertLevel({ event: 'Severe Thunderstorm Warning', parameters: { thunderstormDamageThreat: ['DESTRUCTIVE'] } }) === 4
   && alertLevel({ event: 'Tornado Watch' }) === 3 && alertLevel({ event: 'Winter Storm Watch' }) === 2 && alertLevel({ event: 'Wind Advisory' }) === 1 && alertLevel({ event: 'Flash Flood Emergency' }) === 4, 'alert levels');
 ok(alertTags({ parameters: { tornadoDetection: ['RADAR INDICATED'], maxHailSize: ['1.00'], maxWindGust: ['60 MPH'] } }).join('|') === 'Tornado radar indicated|hail to 1 in|gusts to 60 mph', 'alert details in words');
-ok(['Tornado Warning', 'Hurricane Warning', 'Flash Flood Warning', 'Ice Storm Warning', 'Heat Advisory', 'Red Flag Warning', 'Tsunami Advisory', 'High Wind Warning'].map(alertHazard).join() === 'severe,tropical,flood,winter,heat,fire,tsunami,wind', 'alerts sorted to hazards');
+ok(['Tornado Warning', 'Hurricane Warning', 'Flash Flood Warning', 'Ice Storm Warning', 'Heat Advisory', 'Red Flag Warning', 'Tsunami Advisory', 'High Wind Warning'].map(alertHazard).join() === 'tornado,tropical,flood,winter,heat,fire,tsunami,wind', 'alerts sorted to hazards');
 const A = { lat, lon, radius: 50, tz: 'America/Chicago' };
 const D = { alertsHere: [{ id: 'a', event: 'Severe Thunderstorm Warning', hazard: 'severe', expires: '2026-12-05T21:00:00Z', parameters: { maxWindGust: ['70 MPH'] } }],
   watches: FC(F(box(-98, 32, -95, 34), { type: 'TOR', num: 601, label: 'Tornado Watch 601', utc_expired: '2026-12-06T02:00:00Z' })), mds: FC(),

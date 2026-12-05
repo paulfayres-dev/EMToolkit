@@ -18,13 +18,26 @@ async function j(url, { signal } = {}) {
 const FC = (features = []) => ({ type: 'FeatureCollection', features });
 const iso = (d = new Date()) => new Date(d).toISOString().slice(0, 16) + 'Z';
 const mi = (lat1, lon1, lat2, lon2) => haversine(lat1, lon1, lat2, lon2) / 1609.344;
+// Attention rank 0-4, for sorting and the stripe color only. The words on a
+// badge are always the source's own (an SPC risk category, an NWS product
+// name, an NWS flood category, a USGS level): see `term` on each assessment.
+// No rank names of our own, so nothing reads like "High Risk" or "Elevated"
+// when SPC did not say it.
 export const LEVELS = [
-  { n: 0, label: 'None', color: '#3a4a5e' },
-  { n: 1, label: 'Monitor', color: '#2ee6a6' },
-  { n: 2, label: 'Elevated', color: '#ffd166' },
-  { n: 3, label: 'High', color: '#ff9f1c' },
-  { n: 4, label: 'Extreme', color: '#ff3b5c' },
+  { n: 0, color: '#3a4a5e' },
+  { n: 1, color: '#2ee6a6' },
+  { n: 2, color: '#ffd166' },
+  { n: 3, color: '#ff9f1c' },
+  { n: 4, color: '#ff3b5c' },
 ];
+/** The highest-ranked candidate { level, term, color } wins; on a tie the first listed. */
+function top(out, cands, quiet) {
+  const c = cands.filter(x => x && x.level != null).reduce((b, x) => !b || x.level > b.level ? x : b, null);
+  out.level = Math.max(out.level || 0, c?.level || 0);
+  out.term = c && c.level > 0 ? c.term : (c?.quietTerm || quiet || 'None');
+  out.color = c && c.level > 0 ? c.color || LEVELS[c.level].color : LEVELS[0].color;
+  return out;
+}
 
 // ── area: what NWS knows about a point ──────────────────────────────────
 /** County, forecast zone, NWS office, radar and nearest place for a point. */
@@ -48,8 +61,9 @@ export const NWS_COLOR = {
 };
 /** Which hazard on the board an NWS alert belongs to. */
 export function alertHazard(event = '') {
-  if (/tornado|severe thunderstorm|extreme wind|special weather statement/i.test(event)) return 'severe';
-  if (/hurricane|tropical|storm surge|typhoon/i.test(event)) return 'tropical';
+  if (/tornado/i.test(event)) return 'tornado';
+  if (/severe thunderstorm|special weather statement/i.test(event)) return 'severe';
+  if (/hurricane|tropical|storm surge|typhoon|extreme wind/i.test(event)) return 'tropical';
   if (/tsunami/i.test(event)) return 'tsunami';
   if (/flood|hydrologic/i.test(event)) return 'flood';
   if (/winter|ice storm|blizzard|freez|frost|cold|wind chill|snow|avalanche|sleet/i.test(event)) return 'winter';
@@ -59,12 +73,39 @@ export function alertHazard(event = '') {
   if (/wind|dust/i.test(event)) return 'wind';
   return 'other';
 }
+/**
+ * Every board hazard an alert bears on. A Severe Thunderstorm Warning carries
+ * its wind and hail in its tags; a watch covers what SPC issued it for.
+ */
+export function alertHazards(a) {
+  const e = a.event || '', p = a.parameters || {}, h = new Set([a.hazard || alertHazard(e)]);
+  if (/^Severe Thunderstorm Warning$/.test(e)) {
+    if ((p.maxWindGust || []).length || /wind/i.test((p.thunderstormDamageThreat || []).join(''))) h.add('tstmwind');
+    if (+(p.maxHailSize || [])[0] > 0) h.add('hail');
+  }
+  if (/^Severe Thunderstorm Watch$/.test(e)) { h.add('tstmwind'); h.add('hail'); }
+  if (/^Tornado Watch$/.test(e)) { h.add('severe'); h.add('tstmwind'); h.add('hail'); }
+  return [...h];
+}
+/** The alert as NWS names it, with the damage-threat wording NWS uses for the worst. */
+export function alertTerm(a) {
+  const e = a.event || '', p = a.parameters || {};
+  const tor = (p.tornadoDamageThreat || [])[0] || '', tst = (p.thunderstormDamageThreat || [])[0] || '', ff = (p.flashFloodDamageThreat || [])[0] || '';
+  const pds = /particularly dangerous situation/i.test(`${a.headline || ''} ${a.description || ''}`);
+  if (e === 'Tornado Warning' && /CATASTROPHIC/i.test(tor)) return 'Tornado Emergency';
+  if (e === 'Flash Flood Warning' && /CATASTROPHIC/i.test(ff)) return 'Flash Flood Emergency';
+  if (e === 'Tornado Warning' && /CONSIDERABLE/i.test(tor)) return 'Tornado Warning, considerable damage threat';
+  if (e === 'Severe Thunderstorm Warning' && /DESTRUCTIVE|CONSIDERABLE/i.test(tst)) return `Severe Thunderstorm Warning, ${tst.toLowerCase()} damage threat`;
+  if (e === 'Flash Flood Warning' && /CONSIDERABLE/i.test(ff)) return 'Flash Flood Warning, considerable damage threat';
+  if (/Watch$/.test(e) && pds) return `${e} (PDS)`;
+  return e;
+}
 /** Level of one alert: warnings high, watches and advisories lower; damage tags raise it. */
 export function alertLevel(a) {
   const e = a.event || '', p = a.parameters || {}, tags = [...(p.tornadoDamageThreat || []), ...(p.thunderstormDamageThreat || []), ...(p.flashFloodDamageThreat || [])].join(' ');
   if (/emergency/i.test(e) || /CATASTROPHIC|DESTRUCTIVE/i.test(tags) || /^(Tornado|Extreme Wind|Hurricane|Storm Surge|Tsunami) Warning$/.test(e)) return 4;
   if (/CONSIDERABLE/i.test(tags) || /Warning/.test(e)) return 3;
-  if (/^(Tornado|Hurricane|Storm Surge|Tsunami) Watch$/.test(e)) return 3;
+  if (/^(Tornado|Hurricane|Storm Surge|Tsunami) Watch$/.test(e)) return /particularly dangerous situation/i.test(`${a.headline || ''} ${a.description || ''}`) ? 4 : 3;
   if (/Watch/.test(e)) return 2;
   return 1;
 }
@@ -106,20 +147,50 @@ export async function zoneGeom(url, opts) {
 }
 
 // ── SPC convective outlooks ─────────────────────────────────────────────
+// SPC convective outlook categories, in the SPC's words and colors
+// (spc.noaa.gov/misc/about.html). `term` is how the platform names them.
 export const SPC_CAT = {
-  TSTM: { n: 0, label: 'General thunderstorms', short: 'Thunder', fill: '#C1E9C1' },
-  MRGL: { n: 1, label: 'Marginal', fill: '#66A366' },
-  SLGT: { n: 2, label: 'Slight', fill: '#FFE066' },
-  ENH: { n: 3, label: 'Enhanced', fill: '#FFA366' },
-  MDT: { n: 4, label: 'Moderate', fill: '#E06666' },
-  HIGH: { n: 5, label: 'High', fill: '#EE99EE' },
+  TSTM: { n: 0, label: 'General Thunderstorms', term: 'General Thunderstorms', short: 'Thunder', fill: '#C1E9C1' },
+  MRGL: { n: 1, label: 'Marginal', term: 'Marginal Risk (1 of 5)', fill: '#66A366' },
+  SLGT: { n: 2, label: 'Slight', term: 'Slight Risk (2 of 5)', fill: '#FFE066' },
+  ENH: { n: 3, label: 'Enhanced', term: 'Enhanced Risk (3 of 5)', fill: '#FFA366' },
+  MDT: { n: 4, label: 'Moderate', term: 'Moderate Risk (4 of 5)', fill: '#E06666' },
+  HIGH: { n: 5, label: 'High', term: 'High Risk (5 of 5)', fill: '#EE99EE' },
 };
-/** What each category means, in the SPC's words, for the briefing. */
+/** What each category means, quoted from the SPC (spc.noaa.gov/misc/about.html). */
 export const SPC_MEANS = {
-  TSTM: 'thunderstorms, no severe expected', MRGL: 'isolated severe storms possible, limited in how long and how strong',
-  SLGT: 'scattered severe storms possible, short-lived and not widespread, isolated intense storms possible', ENH: 'numerous severe storms possible, more persistent and widespread, a few intense',
-  MDT: 'widespread severe storms likely, long-lived and intense', HIGH: 'widespread severe storms expected, long-lived, very intense and widespread',
+  TSTM: '10% or greater probability of thunderstorms; no severe thunderstorms forecast',
+  MRGL: 'severe storms of either limited organization and longevity, or very low coverage and marginal intensity',
+  SLGT: 'organized severe thunderstorms are expected, but usually in low coverage with varying levels of intensity',
+  ENH: 'a greater concentration of organized severe thunderstorms with varying levels of intensity',
+  MDT: 'potential for widespread severe weather with several tornadoes and/or numerous severe thunderstorms, some of which may be intense',
+  HIGH: 'a severe weather outbreak is expected from either numerous intense and long-tracked tornadoes, or a long-lived derecho system with hurricane-force wind gusts producing widespread damage',
 };
+/** Attention rank of each SPC category. Day 2 tops out at 2 and Day 3 at 1: further out, less to do today. */
+const CAT_RANK = { TSTM: 0, MRGL: 1, SLGT: 2, ENH: 3, MDT: 4, HIGH: 4 };
+const DAY_CAP = { 1: 4, 2: 2, 3: 1 };
+export const catRank = (cat, day = 1) => Math.min(CAT_RANK[cat] || 0, DAY_CAP[day] ?? 4);
+/**
+ * SPC's probability-to-category conversion (spc.noaa.gov/about/outlooks): the
+ * categorical risk a tornado, wind or hail probability stands for, by its
+ * Conditional Intensity Group. Columns: no group, CIG 1, CIG 2, CIG 3.
+ * Day 3 "any severe" uses the hail table.
+ */
+const CONV = {
+  torn: [[2, ['MRGL', 'MRGL', 'SLGT', null]], [5, ['SLGT', 'SLGT', 'ENH', null]], [10, ['SLGT', 'ENH', 'ENH', 'ENH']], [15, ['ENH', 'ENH', 'MDT', 'MDT']], [30, ['ENH', 'MDT', 'HIGH', 'HIGH']], [45, ['ENH', 'MDT', 'HIGH', 'HIGH']], [60, ['ENH', 'HIGH', 'HIGH', 'HIGH']]],
+  wind: [[5, ['MRGL', 'MRGL', 'SLGT', null]], [15, ['SLGT', 'SLGT', 'ENH', null]], [30, ['SLGT', 'ENH', 'ENH', null]], [45, ['ENH', 'ENH', 'MDT', 'HIGH']], [60, ['ENH', 'MDT', 'HIGH', 'HIGH']], [75, ['ENH', 'MDT', 'HIGH', 'HIGH']], [90, ['ENH', 'MDT', 'HIGH', 'HIGH']]],
+  hail: [[5, ['MRGL', 'MRGL', 'SLGT']], [15, ['SLGT', 'SLGT', 'ENH']], [30, ['SLGT', 'ENH', 'ENH']], [45, ['ENH', 'ENH', 'MDT']], [60, ['ENH', 'MDT', 'MDT']]],
+};
+CONV.prob = CONV.hail;
+/** The SPC category a probability (percent) and Conditional Intensity Group stand for. */
+export function probCategory(kind, pct, cig = 0) {
+  const rows = CONV[kind]; if (!rows || !(pct > 0)) return null;
+  const row = [...rows].reverse().find(([p]) => pct >= p); if (!row) return null;
+  let c = Math.min(cig || 0, row[1].length - 1);
+  while (c > 0 && !row[1][c]) c--;
+  return row[1][c];
+}
+export const HAZ_WORD = { torn: 'tornado', wind: 'damaging wind', hail: 'large hail', prob: 'any severe' };
 const SPC = 'https://www.spc.noaa.gov/products/outlook';
 /** Day 1 to 3 convective outlooks: categorical, and the hazard probabilities. */
 export async function spcOutlook(day, opts) {
@@ -160,14 +231,14 @@ export function outlookOver(o, geom) {
   }
   return { cat, probs };
 }
-const PROB_WORD = { torn: 'tornado', wind: 'damaging wind', hail: 'large hail', prob: 'severe weather' };
-/** "Enhanced risk (3 of 5): 10% tornado (stronger tornadoes possible), 30% damaging wind, 15% large hail." */
+/** "10% tornado, Conditional Intensity Group 1" for one probability. */
+export const probText = (k, v) => `${v.pct}% ${HAZ_WORD[k]}${v.cig ? `, Conditional Intensity Group ${v.cig}` : v.sig ? ', significant severe (hatched)' : ''}`;
+/** "Enhanced Risk (3 of 5): a greater concentration of ... Probabilities within 25 miles of a point: 10% tornado, 30% damaging wind, 15% large hail." */
 export function outlookText(at) {
-  if (!at?.cat) return 'No thunderstorms forecast.';
-  const c = SPC_CAT[at.cat];
-  const head = at.cat === 'TSTM' ? 'General thunderstorms, no severe expected' : `${c.label} risk (${c.n} of 5): ${SPC_MEANS[at.cat]}`;
-  const ps = Object.entries(at.probs).filter(([, v]) => v.pct).map(([k, v]) => `${v.pct}% ${PROB_WORD[k]}${v.cig ? ` (conditional intensity group ${v.cig} of 3: stronger ${k === 'torn' ? 'tornadoes' : k === 'hail' ? 'hail' : 'gusts'} possible)` : v.sig ? ' (significant severe possible)' : ''}`);
-  return `${head}${ps.length ? `. Within 25 miles: ${ps.join(', ')}` : ''}.`;
+  if (!at?.cat) return 'No thunderstorm area.';
+  const head = at.cat === 'TSTM' ? `General Thunderstorms: ${SPC_MEANS.TSTM}` : `${SPC_CAT[at.cat].term}: ${SPC_MEANS[at.cat]}`;
+  const ps = Object.entries(at.probs).filter(([, v]) => v.pct).map(([k, v]) => probText(k, v));
+  return `${head}${ps.length ? `. Probability within 25 miles of a point: ${ps.join(', ')}` : ''}.`;
 }
 
 // ── SPC watches and mesoscale discussions (Iowa Environmental Mesonet) ──
@@ -243,38 +314,137 @@ function ringPts(g) { return g.type === 'Polygon' ? g.coordinates.flat() : g.typ
 const fmtT = (s, tz) => s ? new Date(s).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit', ...(tz ? { timeZone: tz } : {}) }) : '';
 const alertLines = (as, tz) => as.sort((a, b) => b.level - a.level).map(a => ({ level: a.level, text: `${a.event}${a.expires ? ` until ${fmtT(a.expires, tz)}` : ''}${alertTags(a).length ? `: ${alertTags(a).join(', ')}` : ''}`, alert: a }));
 
-/** Severe storms and tornadoes at the area. */
-export function assessSevere(D, A) {
-  const out = { level: 0, lines: [], alerts: [] };
-  const mine = (D.alertsHere || []).filter(a => a.hazard === 'severe').map(a => ({ ...a, level: alertLevel(a) }));
-  out.alerts = alertLines(mine, A.tz);
+// The convective picture for the area, shared by the four SPC hazards.
+function convective(D, A) {
   // With an area (city, county, state): anything touching it. Without: the point and radius.
   const G = A.geom, at = (o) => G ? outlookOver(o, G) : outlookAt(o, A.lon, A.lat);
-  const w = (D.watches?.features || []).filter(f => G ? f.geometry && intersects(f.geometry, G) : contains(f.geometry, A.lon, A.lat));
-  const md = (D.mds?.features || []).filter(f => G ? f.geometry && intersects(f.geometry, G) : nearPoly(f, A.lat, A.lon, 15));
-  const o1 = at(D.otlk1), o2 = at(D.otlk2), o3 = at(D.otlk3);
-  const lsr = (D.lsr?.features || []).filter(f => G ? intersects(f.geometry, G) : within(f, A.lat, A.lon, A.radius));
-  const catLv = { MRGL: 1, SLGT: 2, ENH: 3, MDT: 4, HIGH: 4 };
-  out.level = Math.max(0, ...mine.map(a => a.level), w.length ? (w.some(f => f.properties.type === 'TOR') ? 3 : 2) : 0, md.length ? 2 : 0, catLv[o1?.cat] || 0, Math.min(2, catLv[o2?.cat] || 0), Math.min(1, catLv[o3?.cat] || 0));
-  for (const f of w) out.lines.push(`${f.properties.label} in effect until ${fmtT(f.properties.utc_expired, A.tz)}.`);
-  for (const f of md) out.lines.push(`SPC mesoscale discussion ${f.properties.num}${f.properties.concerning ? ` (${f.properties.concerning.toLowerCase()})` : ''}${f.properties.watch_confidence ? `, ${Math.round(f.properties.watch_confidence)}% chance of a watch` : ''}.`);
-  out.lines.push(`Today (SPC Day 1): ${outlookText(o1)}`);
-  if (o2?.cat && o2.cat !== 'TSTM') out.lines.push(`Tomorrow (Day 2): ${outlookText(o2)}`);
-  if (o3?.cat && o3.cat !== 'TSTM') out.lines.push(`Day 3: ${outlookText(o3)}`);
-  if (lsr.length) {
-    const k = (t) => lsr.filter(f => f.properties.kind === t).length;
-    out.lines.push(`Storm reports ${G ? `in ${A.label || 'the area'}` : `within ${A.radius} miles`}: ${[['tornado', 'tornado or funnel cloud'], ['hail', 'hail'], ['wind', 'wind or damage'], ['flood', 'flooding']].filter(([t]) => k(t)).map(([t, w]) => `${k(t)} ${w}`).join(', ') || `${lsr.length} other`}.`);
-  }
-  out.summary = mine.length ? out.alerts[0].text : w.length ? w[0].properties.label : o1?.cat && o1.cat !== 'TSTM' ? `${SPC_CAT[o1.cat].label} risk today` : o2?.cat && o2.cat !== 'TSTM' ? `${SPC_CAT[o2.cat].label} risk tomorrow` : 'No severe weather expected';
-  out.o1 = o1; out.o2 = o2; out.o3 = o3; out.lsr = lsr; out.watches = w; out.mds = md;
+  return {
+    G,
+    w: (D.watches?.features || []).filter(f => G ? f.geometry && intersects(f.geometry, G) : contains(f.geometry, A.lon, A.lat)),
+    md: (D.mds?.features || []).filter(f => G ? f.geometry && intersects(f.geometry, G) : nearPoly(f, A.lat, A.lon, 15)),
+    o: [null, at(D.otlk1), at(D.otlk2), at(D.otlk3)],
+    lsr: (D.lsr?.features || []).filter(f => G ? intersects(f.geometry, G) : within(f, A.lat, A.lon, A.radius)),
+  };
+}
+const DAYW = { 1: 'Today (SPC Day 1)', 2: 'Tomorrow (SPC Day 2)', 3: 'SPC Day 3' };
+const dayTag = (d) => d === 1 ? '' : `Day ${d} `;
+const LSR_WORDS = { tornado: 'tornado or funnel cloud', hail: 'hail', wind: 'wind or damage', flood: 'flooding' };
+function lsrLine(C, A, kinds) {
+  const fs = C.lsr.filter(f => kinds.includes(f.properties.kind)); if (!fs.length) return null;
+  const k = (t) => fs.filter(f => f.properties.kind === t).length;
+  return `Storm reports ${C.G ? `in ${A.label || 'the area'}` : `within ${A.radius} miles`}: ${kinds.filter(k).map(t => `${k(t)} ${LSR_WORDS[t]}`).join(', ')}.`;
+}
+const alertsFor = (D, id) => (D.alertsHere || []).filter(a => alertHazards(a).includes(id));
+const watchCand = (f, level) => ({ level, term: f.properties.label, color: f.properties.color });
+
+/**
+ * Severe thunderstorms: the SPC categorical risk (Marginal to High), which
+ * covers tornadoes, damaging winds and large hail together; severe
+ * thunderstorm and tornado watches; severe thunderstorm warnings; mesoscale discussions.
+ */
+export function assessSevere(D, A) {
+  const out = { level: 0, lines: [], alerts: [] }, C = convective(D, A);
+  const mine = alertsFor(D, 'severe').map(a => ({ ...a, level: alertLevel(a) }));
+  out.alerts = alertLines(mine, A.tz);
+  const [, o1, o2, o3] = C.o;
+  top(out, [
+    ...mine.map(a => ({ level: a.level, term: alertTerm(a), color: a.color })),
+    ...C.w.map(f => watchCand(f, f.properties.type === 'TOR' ? 3 : 2)),
+    ...C.md.map(f => ({ level: 2, term: `Mesoscale Discussion ${f.properties.num}`, color: '#4cc9f0' })),
+    ...[1, 2, 3].map(d => C.o[d]?.cat && C.o[d].cat !== 'TSTM' ? { level: catRank(C.o[d].cat, d), term: `${dayTag(d)}${SPC_CAT[C.o[d].cat].term}`, color: SPC_CAT[C.o[d].cat].fill } : null),
+  ], o1?.cat === 'TSTM' ? 'General Thunderstorms' : 'No risk area');
+  for (const f of C.w) out.lines.push(`${f.properties.label} in effect until ${fmtT(f.properties.utc_expired, A.tz)}.`);
+  for (const f of C.md) out.lines.push(`SPC Mesoscale Discussion ${f.properties.num}${f.properties.concerning ? ` (${f.properties.concerning.toLowerCase()})` : ''}${f.properties.watch_confidence ? `, probability of watch issuance ${Math.round(f.properties.watch_confidence)}%` : ''}.`);
+  out.lines.push(`${DAYW[1]}: ${outlookText(o1)}`);
+  if (o2?.cat && o2.cat !== 'TSTM') out.lines.push(`${DAYW[2]}: ${outlookText(o2)}`);
+  if (o3?.cat && o3.cat !== 'TSTM') out.lines.push(`${DAYW[3]}: ${outlookText(o3)}`);
+  const l = lsrLine(C, A, ['tornado', 'hail', 'wind', 'flood']); if (l) out.lines.push(l);
+  out.summary = mine.length ? out.alerts[0].text : C.w.length ? C.w[0].properties.label : o1?.cat && o1.cat !== 'TSTM' ? `${SPC_CAT[o1.cat].term} today` : o2?.cat && o2.cat !== 'TSTM' ? `${SPC_CAT[o2.cat].term} tomorrow` : o1?.cat === 'TSTM' ? 'General Thunderstorms, no severe forecast' : 'No SPC risk area';
+  out.o1 = o1; out.o2 = o2; out.o3 = o3; out.lsr = C.lsr; out.watches = C.w; out.mds = C.md;
+  return out;
+}
+
+const PROB_HAZ = {
+  tornado: { k: 'torn', lsr: ['tornado'], name: 'tornado', none: 'No tornado probability' },
+  tstmwind: { k: 'wind', lsr: ['wind'], name: 'damaging wind', none: 'No damaging wind probability' },
+  hail: { k: 'hail', lsr: ['hail'], name: 'large hail', none: 'No large hail probability' },
+};
+/**
+ * Tornadoes, damaging thunderstorm winds, or large hail: the SPC probability
+ * within 25 miles of a point and its Conditional Intensity Group, ranked by
+ * the category SPC's conversion table gives it; the watches and warnings for
+ * that threat; storm reports of that kind.
+ */
+export function assessThreat(D, A, id) {
+  const P = PROB_HAZ[id], out = { level: 0, lines: [], alerts: [] }, C = convective(D, A);
+  // A watch for wind or hail ranks 2: the warning is where a storm has it.
+  const mine = alertsFor(D, id).map(a => ({ ...a, level: id !== 'tornado' && /Watch$/.test(a.event) ? Math.min(2, alertLevel(a)) : alertLevel(a) }));
+  out.alerts = alertLines(mine, A.tz);
+  const ws = C.w.filter(f => id === 'tornado' ? f.properties.type === 'TOR' : true);
+  const days = [1, 2].map(d => {
+    const v = C.o[d]?.probs?.[P.k]; if (!v?.pct) return null;
+    const cat = probCategory(P.k, v.pct, v.cig || (v.sig ? 1 : 0));
+    return { d, v, cat, level: catRank(cat, d), term: `${dayTag(d)}${v.pct}% ${P.name}${v.cig ? `, CIG ${v.cig}` : ''}`, color: SPC_CAT[cat]?.fill };
+  }).filter(Boolean);
+  top(out, [...mine.map(a => ({ level: a.level, term: alertTerm(a), color: a.color })), ...ws.map(f => watchCand(f, id === 'tornado' ? 3 : 2)), ...days], P.none);
+  for (const f of ws) out.lines.push(`${f.properties.label} in effect until ${fmtT(f.properties.utc_expired, A.tz)}.`);
+  for (const x of days) out.lines.push(`${DAYW[x.d]}: ${probText(P.k, x.v)} probability within 25 miles of a point. SPC's conversion table puts that at ${SPC_CAT[x.cat].term}.`);
+  if (!days.length) out.lines.push(`${DAYW[1]}: no ${P.name} probability area${C.o[1]?.cat && C.o[1].cat !== 'TSTM' ? ` (categorical: ${SPC_CAT[C.o[1].cat].term})` : ''}.`);
+  const l = lsrLine(C, A, P.lsr); if (l) out.lines.push(l);
+  out.summary = mine.length ? out.alerts[0].text : ws.length ? ws[0].properties.label : days.length ? `${probText(P.k, days[0].v)}${days[0].d === 2 ? ' tomorrow' : ' today'}` : P.none;
+  out.days = days;
   return out;
 }
 /** Hazards that NWS alerts carry on their own (flood, winter, heat, wind, fire weather, tsunami). */
 export function assessAlerts(D, A, hazard, quiet) {
   const mine = (D.alertsHere || []).filter(a => a.hazard === hazard).map(a => ({ ...a, level: alertLevel(a) }));
   const alerts = alertLines(mine, A.tz);
-  return { level: Math.max(0, ...mine.map(a => a.level)), alerts, lines: [], summary: mine.length ? alerts[0].text : quiet };
+  return top({ alerts, lines: [], summary: mine.length ? alerts[0].text : quiet }, mine.map(a => ({ level: a.level, term: alertTerm(a), color: a.color })), 'None');
 }
+
+// ── SPC fire weather outlooks ───────────────────────────────────────────
+// Categories as SPC names them (spc.noaa.gov/products/fire_wx): Elevated,
+// Critical and Extremely Critical for wind and low humidity; Isolated and
+// Scattered Dry Thunderstorms. The geojson labels are matched loosely on
+// LABEL and LABEL2 text, so a change in SPC's codes still reads.
+export const FIRE_CAT = {
+  ELEVATED: { term: 'Elevated', rank: 2, fill: '#FFA500', means: 'elevated fire weather risk from wind and low relative humidity' },
+  CRITICAL: { term: 'Critical', rank: 3, fill: '#FF0000', means: 'critical fire weather risk from wind and low relative humidity' },
+  EXTREME: { term: 'Extremely Critical', rank: 4, fill: '#FF00FF', means: 'extremely critical fire weather risk from wind and low relative humidity' },
+  ISODRYT: { term: 'Isolated Dry Thunderstorms', rank: 2, fill: '#A52A2A', means: 'elevated risk from dry thunderstorms' },
+  SCTDRYT: { term: 'Scattered Dry Thunderstorms', rank: 3, fill: '#FF0000', means: 'critical risk from dry thunderstorms' },
+};
+export function fireCat(p = {}, kind) {
+  const t = `${p.LABEL || ''} ${p.LABEL2 || ''}`;
+  if (!t.trim() || /no areas|predictab/i.test(t)) return null;
+  if (kind === 'dryt') return /SCT|scattered/i.test(t) ? 'SCTDRYT' : /ISO|IDRT|isolated|dry/i.test(t) ? 'ISODRYT' : null;
+  return /EXTM|EXTR|extremely/i.test(t) ? 'EXTREME' : /CRIT/i.test(t) ? 'CRITICAL' : /ELEV/i.test(t) ? 'ELEVATED' : null;
+}
+const FIREWX = 'https://www.spc.noaa.gov/products/fire_wx';
+/** Day 1 or 2 fire weather outlook: wind and humidity, and dry thunderstorms. */
+export async function spcFire(day, opts) {
+  const [windrh, dryt] = await Promise.all(['windrh', 'dryt'].map(k => j(`${FIREWX}/day${day}fw_${k}.nolyr.geojson`, opts).catch(() => FC())));
+  const p = [...windrh.features, ...dryt.features].find(f => f.properties?.ISSUE_ISO)?.properties || {};
+  const tag = (fc, kind) => (fc.features || []).map(f => ({ ...f, properties: { ...f.properties, cat: fireCat(f.properties, kind) } })).filter(f => f.properties.cat && /Polygon/.test(f.geometry?.type || ''));
+  return { day, areas: FC([...tag(windrh, 'windrh'), ...tag(dryt, 'dryt')]), issued: p.ISSUE_ISO || null, valid: p.VALID_ISO || null, expires: p.EXPIRE_ISO || null };
+}
+/** Fire weather: Red Flag Warnings and Fire Weather Watches, and the SPC Day 1 and 2 fire weather outlooks. */
+export function assessFire(D, A) {
+  const out = assessAlerts(D, A, 'fire', 'No fire weather alerts');
+  const hit = (f) => A.geom ? intersects(f.geometry, A.geom) : contains(f.geometry, A.lon, A.lat);
+  const days = [1, 2].map(d => {
+    const o = D[`fire${d}`]; if (!o) return null;
+    const cs = [...new Set(o.areas.features.filter(hit).map(f => f.properties.cat))].sort((a, b) => FIRE_CAT[b].rank - FIRE_CAT[a].rank);
+    return cs.length ? { d, cs, level: Math.min(FIRE_CAT[cs[0]].rank, DAY_CAP[d]), term: `${dayTag(d)}${FIRE_CAT[cs[0]].term}`, color: FIRE_CAT[cs[0]].fill } : { d, cs };
+  }).filter(Boolean);
+  const cand = [...mineCands(out), ...days.filter(x => x.cs.length)];
+  top(out, cand, 'None');
+  for (const x of days) out.lines.push(`SPC Day ${x.d} fire weather outlook: ${x.cs.length ? x.cs.map(c => `${FIRE_CAT[c].term} (${FIRE_CAT[c].means})`).join('; ') : 'no area'}.`);
+  if (!out.alerts.length && days.some(x => x.cs.length)) { const x = days.find(y => y.cs.length); out.summary = `SPC fire weather outlook: ${FIRE_CAT[x.cs[0]].term} ${x.d === 1 ? 'today' : 'tomorrow'}`; }
+  out.fire = days;
+  return out;
+}
+const mineCands = (out) => out.alerts.map(x => ({ level: x.level, term: alertTerm(x.alert), color: x.alert.color }));
 /** Floods: alerts plus river gauges at or forecast above flood stage. */
 export function assessFlood(D, A) {
   const out = assessAlerts(D, A, 'flood', 'No flood alerts');
@@ -282,8 +452,10 @@ export function assessFlood(D, A) {
   const hi = gs.filter(g => (FLOOD_CAT[g.obsCat]?.n || 0) >= 1 || (FLOOD_CAT[g.fcCat]?.n || 0) >= 1).sort((a, b) => Math.max(FLOOD_CAT[b.obsCat]?.n || 0, FLOOD_CAT[b.fcCat]?.n || 0) - Math.max(FLOOD_CAT[a.obsCat]?.n || 0, FLOOD_CAT[a.fcCat]?.n || 0));
   for (const g of hi.slice(0, 8)) out.lines.push(`${g.name}: ${g.obs != null ? `${g.obs} ${g.unit}, ` : ''}${(FLOOD_CAT[g.obsCat] || FLOOD_CAT.no_flooding).label.toLowerCase()}${g.fcCat && g.fcCat !== g.obsCat ? `; forecast ${FLOOD_CAT[g.fcCat].label.toLowerCase()}${g.fc != null ? ` (${g.fc} ${g.unit})` : ''}` : ''}.`);
   if (gs.length && !hi.length) out.lines.push(`${gs.length} river gauge${gs.length === 1 ? '' : 's'} within ${A.radius} miles, all below action stage.`);
-  const gl = Math.max(0, ...hi.map(g => Math.max(FLOOD_CAT[g.obsCat]?.n || 0, FLOOD_CAT[g.fcCat]?.n || 0)));
-  out.level = Math.max(out.level, gl >= 3 ? 3 : gl);
+  // NWS flood categories as the badge: "Moderate flooding" now, or "Moderate flooding forecast".
+  const gc = hi.slice(0, 1).flatMap(g => { const o = FLOOD_CAT[g.obsCat]?.n || 0, f = FLOOD_CAT[g.fcCat]?.n || 0, fc = f > o;
+    const c = FLOOD_CAT[fc ? g.fcCat : g.obsCat]; return [{ level: Math.min(3, c.n), term: `${c.label}${fc ? ' forecast' : ''}`, color: c.color }]; });
+  top(out, [...mineCands(out), ...gc], 'None');
   if (!out.alerts.length && hi.length) out.summary = `${hi.length} gauge${hi.length === 1 ? '' : 's'} at or above action stage`;
   return out;
 }
@@ -299,14 +471,14 @@ export function assessTropical(D, A) {
   const active = [...new Set(T.points.features.map(f => tcName(f.properties)))];
   if (active.length && !names.length) out.lines.push(`Active: ${active.join(', ')}. None forecast near the area.`);
   for (const f of T.areas.features.filter(f => nearPoly(f, A.lat, A.lon, 200))) out.lines.push(`NHC outlook area nearby: ${f.properties.prob7day || '?'} chance of formation in 7 days (${String(f.properties.risk7day || '').toLowerCase()}).`);
-  out.level = Math.max(out.level, cones.length ? 3 : names.length ? 2 : 0);
+  top(out, [...mineCands(out), cones.length ? { level: 3, term: 'In the forecast cone', color: '#ffffff' } : null, names.length ? { level: 2, term: 'Forecast track within 300 mi', color: '#ffffff' } : null], 'None');
   if (!out.alerts.length && names.length) out.summary = cones.length ? `In the cone of ${names[0]}` : `${names[0]} within 300 miles`;
   else if (!out.alerts.length && active.length) out.summary = `${active.length} active storm${active.length === 1 ? '' : 's'}, none near`;
   return out;
 }
 /** Earthquakes felt or near: magnitude, distance, USGS PAGER alert, tsunami flag. */
 export function assessQuake(D, A) {
-  const out = { level: 0, alerts: [], lines: [], summary: 'No earthquakes nearby' };
+  const out = { level: 0, term: 'None', alerts: [], lines: [], summary: 'No earthquakes nearby' };
   const qs = (D.quakes?.features || []).map(f => ({ ...f.properties, lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], depth: f.geometry.coordinates[2], dist: mi(A.lat, A.lon, f.geometry.coordinates[1], f.geometry.coordinates[0]) }));
   // Rough felt range: about 25 mi at M3, 60 at M4, 150 at M5, 400 at M6, 1000 at M7.
   const reach = (m) => 10 * Math.pow(2.5, m - 2);
@@ -315,10 +487,14 @@ export function assessQuake(D, A) {
   const big = near[0];
   const pager = { green: 1, yellow: 2, orange: 3, red: 4 };
   out.level = big ? Math.max(pager[big.alert] || 0, big.mag >= 6 && big.dist < 150 ? 4 : big.mag >= 5 && big.dist < 100 ? 3 : big.mag >= 4 && big.dist < 60 ? 2 : 1) : 0;
+  // USGS words: the magnitude, and the PAGER alert level when there is one.
+  out.term = big ? `M${big.mag.toFixed(1)}${big.alert ? `, PAGER ${big.alert}` : ''}` : 'None';
+  out.color = big ? ({ green: '#2ee6a6', yellow: '#ffd166', orange: '#ff9f1c', red: '#ff3b5c' }[big.alert] || LEVELS[out.level].color) : LEVELS[0].color;
   if (big) out.summary = `M${big.mag.toFixed(1)}, ${Math.round(big.dist)} mi ${big.dist < 1 ? '' : 'away'}`.trim();
   out.quakes = near;
   return out;
 }
+const cap = (t = '') => t.charAt(0).toUpperCase() + t.slice(1).toLowerCase();
 const roman = (x) => ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'][Math.max(0, Math.min(11, Math.round(x) - 1))];
 /** Tsunami: NWS tsunami alerts, and any earthquake USGS flags as possibly tsunamigenic. */
 export function assessTsunami(D, A) {
@@ -330,13 +506,16 @@ export function assessTsunami(D, A) {
 }
 /** Volcanoes above normal within reach of the area (ash travels hundreds of miles). */
 export function assessVolcano(D, A) {
-  const out = { level: 0, alerts: [], lines: [], summary: 'No elevated volcanoes nearby' };
+  const out = { level: 0, term: 'None', alerts: [], lines: [], summary: 'No elevated volcanoes nearby' };
   const vs = (D.volcanoes?.features || []).map(f => ({ ...f.properties, dist: mi(A.lat, A.lon, f.geometry.coordinates[1], f.geometry.coordinates[0]) })).sort((a, b) => a.dist - b.dist);
   const lvl = { ADVISORY: 1, WATCH: 2, WARNING: 4 };
   const near = vs.filter(v => v.dist <= 500);
   for (const v of near) out.lines.push(`${v.name}: ${v.level?.toLowerCase()} (aviation ${v.color?.toLowerCase()}), ${Math.round(v.dist)} miles away.`);
   if (vs.length && !near.length) out.lines.push(`${vs.length} US volcano${vs.length === 1 ? ' is' : 'es are'} above normal, the nearest ${Math.round(vs[0].dist)} miles away (${vs[0].name}).`);
   out.level = Math.max(0, ...near.map(v => (lvl[v.level] || 1) - (v.dist > 150 ? 1 : 0)));
+  // USGS volcano alert level and aviation color code.
+  const v0 = near[0]; out.term = v0 ? `${cap(v0.level)}, aviation ${String(v0.color || '').toLowerCase()}` : 'None';
+  out.color = v0 ? AVIATION[v0.color] || LEVELS[out.level].color : LEVELS[0].color;
   if (near.length) out.summary = `${near[0].name}: ${near[0].level?.toLowerCase()}`;
   return out;
 }

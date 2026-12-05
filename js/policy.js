@@ -28,9 +28,9 @@ function renderEoc() {
   const lvc = ['#3a4a5e', '#2ee6a6', '#ffd166', '#ff9f1c', '#ff3b5c'];
   $('#eoc').style.setProperty('--c', L.color);
   $('#eoc').innerHTML = `<div class="pe1"><span class="pel">EOC status</span><b>${esc(levelText(st.level))}</b><span class="pem">${st.at ? `Set ${esc(when(st.at))}${st.by ? ` by ${esc(st.by)}` : ''}` : 'No status set yet'}${st.soc ? ` · Texas SOC ${esc(TX_SOC[st.soc])}` : ''}${st.note ? ` · ${esc(st.note)}` : ''}</span></div>
-    ${ex ? `<div class="pex"><span class="pel">EXERCISE</span><b>${esc(LEVELS[ex.level].label)}</b></div>` : ''}
+    ${ex ? `<div class="pex"><span class="pel">EXERCISE</span><b>${esc(levelText(ex.level))}</b></div>` : ''}
     <div class="pe2"><span class="pel">Above normal this Operational Period${sa ? ` · ${esc(sa.area)}` : ''} (to ${esc(hm(p.end))} ${esc(zoneAbbr(p.end))})</span>
-      ${fresh ? (sa.items.length ? `<ul>${sa.items.slice(0, 6).map(x => `<li style="--c:${lvc[x.level]}">${x.ex ? '<b>EX</b> ' : ''}${esc(x.icon)} ${esc(x.title)}${x.detail ? `<small> · ${esc(x.detail)}</small>` : ''}</li>`).join('')}${sa.items.length > 6 ? `<li class="more">and ${sa.items.length - 6} more on <a href="sa.html">Situational Awareness</a></li>` : ''}</ul>` : '<span class="pem">Nothing above normal.</span>')
+      ${fresh ? (sa.items.length ? `<ul>${sa.items.slice(0, 10).map(x => `<li style="--c:${lvc[x.level]}">${x.ex ? '<b>EX</b> ' : ''}${esc(x.icon)} ${esc(x.title)}${x.term && !x.title.toLowerCase().includes(x.term.toLowerCase()) ? `: <b>${esc(x.term)}</b>` : ''}${x.detail && x.detail !== x.term ? `<small> · ${esc(x.detail)}</small>` : ''}</li>`).join('')}${sa.items.length > 10 ? `<li class="more">and ${sa.items.length - 10} more on <a href="sa.html">Situational Awareness</a></li>` : ''}</ul>` : '<span class="pem">Nothing above normal.</span>')
         : '<span class="pem">Open <a href="sa.html">Situational Awareness</a> on any screen to fill this in.</span>'}</div>`;
 }
 store.on('eocstatus', renderEoc); store.on('settings', renderEoc); setInterval(renderEoc, 60000);

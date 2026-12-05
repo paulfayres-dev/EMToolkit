@@ -12,7 +12,7 @@ import * as H from './hazfeeds.js';
 import { HAZ, fetchInto, assessAll, windowed } from './hazwatch.js';
 import { currentSpec, resolve, myChoice, setMyChoice, areaLine } from './watcharea.js';
 import { mountAreaPicker } from './areapick.js';
-import { LEVELS, LEVEL_ORDER, TX_SOC, current, exerciseStatus, setStatus, saPeriod, levelText, history } from './eocstatus.js';
+import { LEVELS, LEVEL_ORDER, TX_SOC, current, exerciseStatus, setStatus, saPeriod, levelText, meansOf, history } from './eocstatus.js';
 import { LV, SHOW_FROM, OPS, HAZ_IDS, viewFor, opsItems, hazardItems, internetItem, summaryText } from './salib.js';
 import { ESFS, esfLabel } from './esf.js';
 import * as NET from './netfeeds.js';
@@ -28,7 +28,9 @@ function toast(msg, err, ms = 5000) { const t = $('#toast'); t.innerHTML = msg; 
 const title = () => S.esf ? `${esfLabel(S.esf)}: situational awareness` : 'Situational awareness';
 const view = () => viewFor(S.esf, store.settings().saViews || {});
 const span = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`; };
-const lvTag = (n) => { const L = LV[n] || LV[0]; return `<span class="hzlv" style="--c:${L.color}">${L.label}</span>`; };
+/** The badge: the source's own words (SPC category, NWS product, record status), never a rank name. */
+const lvTag = (it) => `<span class="hzlv" style="--c:${it.color || (LV[it.level] || LV[0]).color}">${esc(it.term || '')}</span>`;
+const SVR = ['severe', 'tornado', 'tstmwind', 'hail'];
 
 // ── the EOC status banner ───────────────────────────────────────────────
 function renderBar() {
@@ -39,7 +41,7 @@ function renderBar() {
   $('#eocbar').innerHTML = `<div class="eocst"><span class="eoclbl">EOC status</span><b class="eoclv">${esc(levelText(st.level))}</b>
       <span class="eocmeta">${st.at ? `Set ${esc(when(st.at))}${st.by ? ` by ${esc(st.by)}${st.position ? ` (${esc(st.position)})` : ''}` : ''}` : 'Default: no status set yet'}${st.soc ? ` · Texas SOC ${esc(TX_SOC[st.soc])}` : ''}</span></div>
     ${ex ? `<div class="eocex"><span class="eoclbl">EXERCISE</span><b>${esc(levelText(ex.level))}</b><span class="eocmeta">for the exercise only</span></div>` : ''}
-    <div class="eocop"><span class="eoclbl">Operational Period${p.source === 'incident' ? ` ${p.n} (${esc(p.incident.name || 'incident')})` : p.source === 'normal' ? ' (normal operations)' : ''}</span><b>${esc(hm(p.start))} ${esc(new Date(p.start).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))} to ${esc(hm(p.end))} ${esc(new Date(p.end).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))} ${esc(zoneAbbr())}</b><span class="eocmeta">${Math.round(p.hours)} hours · ${span(left)} left</span></div>
+    <div class="eocop"><span class="eoclbl">Operational Period${p.source === 'incident' ? ` ${p.n} (${esc(p.incident.name || 'incident')})` : p.source === 'normal' ? ' (steady state)' : ''}</span><b>${esc(hm(p.start))} ${esc(new Date(p.start).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))} to ${esc(hm(p.end))} ${esc(new Date(p.end).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))} ${esc(zoneAbbr())}</b><span class="eocmeta">${Math.round(p.hours)} hours · ${span(left)} left</span></div>
     <div class="eocarea"><span class="eoclbl">${esc(S.esf ? `ESF ${S.esf} view` : 'Whole EOC view')}</span><b>${esc(S.area?.label || 'No area set')}</b><span class="eocmeta clock">${esc(hm(now))} ${esc(zoneAbbr())}</span></div>
     <button class="small eocchg" id="bStatus" title="Set by the EOC Director">Change status</button>`;
 }
@@ -52,15 +54,15 @@ function openStatus() {
   const pos = me ? open.map(i => positionOf(me, i.id)).find(Boolean) || positionOf(me) || '' : '';
   const f = $('#statusForm'); f.classList.remove('hidden');
   f.innerHTML = `<h3>EOC status</h3>
-    <div class="eocpick">${LEVEL_ORDER.map(k => `<label class="eocopt" style="--c:${LEVELS[k].color}"><input type="radio" name="lv" value="${k}"${k === st.level ? ' checked' : ''}><span><b>${esc(levelText(k))}</b><small>${esc(LEVELS[k].means)}</small></span></label>`).join('')}</div>
-    <label>Texas State Operations Center readiness (optional)<select id="st_soc">${Object.entries(TX_SOC).map(([k, v]) => `<option value="${k}"${String(st.soc || '') === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+    <div class="eocpick">${LEVEL_ORDER.map(k => `<label class="eocopt" style="--c:${LEVELS[k].color}"><input type="radio" name="lv" value="${k}"${k === st.level ? ' checked' : ''}><span><b>${esc(levelText(k))}</b><small>${esc(meansOf(k))}</small></span></label>`).join('')}</div>
+    <label>Texas SOC readiness level, if known (it can differ from the local level)<select id="st_soc">${Object.entries(TX_SOC).map(([k, v]) => `<option value="${k}"${String(st.soc || '') === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
     <div class="row"><label>Your name<input id="st_by" value="${esc(me || '')}" autocomplete="off"></label><label>Your position<input id="st_pos" value="${esc(pos)}" placeholder="EOC Director" autocomplete="off"></label></div>
     <label id="st_authL">On the authority of (the EOC Director)<input id="st_auth" autocomplete="off" placeholder="Name of the EOC Director"></label>
-    <label>Note (why, what changes)<input id="st_note" placeholder="Enhanced Risk for severe storms this afternoon; ESFs 1, 3, 5 and 15 to the EOC by 13:00" autocomplete="off"></label>
+    <label>Note (why, what changes)<input id="st_note" placeholder="SPC Enhanced Risk (3 of 5) this afternoon; ESFs 1, 3, 5 and 15 to the EOC by 13:00" autocomplete="off"></label>
     <label class="chk"><input type="checkbox" id="st_ex"> This is for an exercise (shown as EXERCISE; the real status does not change)</label>
     <p class="hint">The EOC Director sets the status. This is not a sign-in: the name is recorded as typed, not checked. The change goes on every open incident's log as a key decision and shows on every page.</p>
     <div class="btns"><button class="small primary" id="st_save">Set status</button><button class="small ghost" id="st_cancel">Cancel</button></div>
-    <details class="sahist"><summary>Recent changes</summary><ul>${history(12).map(h => `<li>${esc(when(h.at))}: ${h.exercise ? '<b>EXERCISE</b> ' : ''}${esc(LEVELS[h.level]?.short || h.level)}${h.by ? `, ${esc(h.by)}` : ''}${h.authority ? ` for ${esc(h.authority)}` : ''}${h.note ? `. ${esc(h.note)}` : ''}</li>`).join('') || '<li class="faint">None yet.</li>'}</ul></details>`;
+    <details class="sahist"><summary>Recent changes</summary><ul>${history(12).map(h => `<li>${esc(when(h.at))}: ${h.exercise ? '<b>EXERCISE</b> ' : ''}${esc(levelText(h.level))}${h.by ? `, ${esc(h.by)}` : ''}${h.authority ? ` for ${esc(h.authority)}` : ''}${h.note ? `. ${esc(h.note)}` : ''}</li>`).join('') || '<li class="faint">None yet.</li>'}</ul></details>`;
   const dir = () => /eoc director|emergency management director/i.test($('#st_pos').value);
   const sync = () => { $('#st_authL').classList.toggle('hidden', dir()); };
   $('#st_pos').addEventListener('input', sync); sync();
@@ -160,7 +162,7 @@ for (const c of COLS) store.on(c, () => compute());
 function snapshot(data, p) {
   if (!S.updated || !S.area) return;
   const all = [...hazardItems(S.A, HAZ_IDS, HAZ), ...opsItems(data)].filter(i => i.level >= SHOW_FROM).sort((a, b) => b.level - a.level)
-    .map(i => ({ level: i.level, title: i.title, detail: i.detail || '', icon: i.icon || OPS[i.kind]?.icon || HAZ.find(h => h.id === i.id)?.icon || '', ex: !!i.exercise }));
+    .map(i => ({ level: i.level, term: i.term || '', color: i.color || '', title: i.title, detail: i.detail || '', icon: i.icon || OPS[i.kind]?.icon || HAZ.find(h => h.id === i.id)?.icon || '', ex: !!i.exercise }));
   const snap = { area: S.area.label, start: p.start, end: p.end, items: all };
   const was = store.settings().saLast;
   if (was && JSON.stringify({ ...was, at: undefined }) === JSON.stringify({ ...snap, at: undefined })) return;
@@ -173,7 +175,7 @@ function itemHTML(it, i) {
   return `<div class="saitem" style="--c:${LV[it.level].color}" data-i="${i}"><span class="sai" aria-hidden="true">${it.icon || '•'}</span>
     <span class="sat"><b>${ex}${esc(it.title)}</b>${it.detail ? `<span>${esc(it.detail)}</span>` : ''}${it.incident && it.kind !== 'incident' ? `<span class="faint">${esc(it.incident)}</span>` : ''}
     ${it.lines?.length ? `<details><summary>${it.lines.length} detail${it.lines.length === 1 ? '' : 's'}</summary><ul>${it.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul></details>` : ''}</span>
-    <span class="sar">${lvTag(it.level)}${it.href ? `<a class="small" href="${esc(it.href)}">Open →</a>` : ''}</span></div>`;
+    <span class="sar">${it.term && !it.title.toLowerCase().includes(it.term.toLowerCase()) ? lvTag(it) : ''}${it.href ? `<a class="small" href="${esc(it.href)}">Open →</a>` : ''}</span></div>`;
 }
 function renderItems() {
   const v = view();
@@ -214,7 +216,7 @@ $('#brief').addEventListener('click', (e) => {
   }
 });
 function renderSources() {
-  const names = { alertsState: 'NWS alerts', otlk1: 'SPC Day 1', otlk2: 'SPC Day 2', watches: 'SPC watches', mds: 'SPC mesoscale discussions', lsr: 'Storm reports', tropical: 'NHC tropical', gauges: 'River gauges', quakes: 'USGS earthquakes', ioda: 'IODA internet' };
+  const names = { alertsState: 'NWS alerts', otlk1: 'SPC Day 1', otlk2: 'SPC Day 2', fire1: 'SPC fire weather Day 1', fire2: 'SPC fire weather Day 2', watches: 'SPC watches', mds: 'SPC mesoscale discussions', lsr: 'Storm reports', tropical: 'NHC tropical', gauges: 'River gauges', quakes: 'USGS earthquakes', ioda: 'IODA internet' };
   $('#sources').innerHTML = Object.entries(names).filter(([k]) => S.src[k]).map(([k, n]) => { const s = S.src[k]; return `<li>${s.ok ? '<span class="okl">●</span>' : '<span class="warnl">●</span>'} ${esc(n)}${!s.ok ? `: <span class="warnl">${esc(s.err)}</span>` : ''}</li>`; }).join('');
 }
 
@@ -231,6 +233,7 @@ let ready = false, LP = null;
 const GROUPS = [
   { id: 'radar', label: 'Radar', swatch: '#2ee6a6', layers: ['radar'], section: 'Hazards' },
   { id: 'otlk', label: 'SPC outlook (Day 1)', swatch: '#FFE066', layers: ['otlk', 'otlk-l'], section: 'Hazards', on: true },
+  { id: 'fwo', label: 'SPC fire weather outlook (Day 1)', swatch: '#FFA500', layers: ['fwo', 'fwo-l'], section: 'Hazards', on: true },
   { id: 'warn', label: 'Warnings and advisories', swatch: '#FF0000', layers: ['warn', 'warn-l'], section: 'Hazards', on: true },
   { id: 'watch', label: 'SPC watches', swatch: '#FFFF00', line: true, layers: ['watch'], section: 'Hazards', on: true },
   { id: 'tc', label: 'Tropical cones', swatch: '#ffffff', layers: ['cone', 'cone-l', 'track'], section: 'Hazards', on: true },
@@ -243,9 +246,11 @@ const GROUPS = [
 map.on('load', () => {
   map.addSource('radar', { type: 'raster', tiles: [H.radarTiles(0)], tileSize: 256, attribution: 'Radar: NEXRAD via Iowa Environmental Mesonet' });
   map.addLayer({ id: 'radar', type: 'raster', source: 'radar', paint: { 'raster-opacity': 0.7 } });
-  for (const s of ['otlk', 'warn', 'watch', 'cone', 'track', 'gauge', 'quake', 'ops', 'area']) map.addSource(s, { type: 'geojson', data: EMPTY });
+  for (const s of ['otlk', 'warn', 'watch', 'cone', 'track', 'gauge', 'quake', 'ops', 'area', 'fwo']) map.addSource(s, { type: 'geojson', data: EMPTY });
   map.addLayer({ id: 'otlk', type: 'fill', source: 'otlk', paint: { 'fill-color': ['get', 'fill'], 'fill-opacity': 0.3 } });
   map.addLayer({ id: 'otlk-l', type: 'line', source: 'otlk', paint: { 'line-color': ['get', 'stroke'], 'line-width': 1 } });
+  map.addLayer({ id: 'fwo', type: 'fill', source: 'fwo', paint: { 'fill-color': ['get', 'fill'], 'fill-opacity': 0.28 } });
+  map.addLayer({ id: 'fwo-l', type: 'line', source: 'fwo', paint: { 'line-color': ['get', 'fill'], 'line-width': 1.5 } });
   map.addLayer({ id: 'cone', type: 'fill', source: 'cone', paint: { 'fill-color': '#ffffff', 'fill-opacity': 0.15 } });
   map.addLayer({ id: 'cone-l', type: 'line', source: 'cone', paint: { 'line-color': '#ffffff', 'line-width': 1.5 } });
   map.addLayer({ id: 'track', type: 'line', source: 'track', paint: { 'line-color': '#ffffff', 'line-width': 2, 'line-dasharray': [2, 1] } });
@@ -266,17 +271,21 @@ map.on('load', () => {
 function presetLayers() {
   if (!LP) return;
   const v = view(), hot = (id) => v.hazards.includes(id) && (S.A[id]?.level || 0) >= SHOW_FROM;
-  if (store.settings().mapLayers?.sa?.radar === undefined) LP.set('radar', hot('severe') || hot('flood'), { quiet: true });
+  if (store.settings().mapLayers?.sa?.radar === undefined) LP.set('radar', SVR.some(hot) || hot('flood'), { quiet: true });
 }
+const drawn = { otlk: new Set(), fwo: new Set() };
 function drawMap(fit = false) {
   if (!ready) return;
   const v = view(), p = saPeriod(), W = windowed(S.D, p.start, p.end);
   const hot = (id) => v.hazards.includes(id) && (S.A[id]?.level || 0) >= SHOW_FROM;
-  const alerts = (W.alertsHere || []).filter(a => v.hazards.includes(a.hazard === 'other' ? '' : a.hazard) && H.alertLevel(a) >= SHOW_FROM);
-  map.getSource('warn').setData({ type: 'FeatureCollection', features: alerts.flatMap(a => (a.geometry ? [a.geometry] : a.zoneGeoms || []).map(g => ({ type: 'Feature', geometry: g, properties: { event: a.event, color: a.color, expires: a.expires, zone: !a.geometry, tags: H.alertTags(a).join(', ') } }))) });
-  const o = hot('severe') ? W.otlk1?.cat : null;
+  const alerts = (W.alertsHere || []).filter(a => H.alertHazards(a).some(h => v.hazards.includes(h)) && H.alertLevel(a) >= SHOW_FROM);
+  map.getSource('warn').setData({ type: 'FeatureCollection', features: alerts.flatMap(a => (a.geometry ? [a.geometry] : a.zoneGeoms || []).map(g => ({ type: 'Feature', geometry: g, properties: { event: a.event, term: H.alertTerm(a), color: a.color, expires: a.expires, zone: !a.geometry, tags: H.alertTags(a).join(', ') } }))) });
+  const svr = SVR.some(hot), o = svr ? W.otlk1?.cat : null;
+  drawn.otlk = new Set((o?.features || []).filter(f => f.geometry).map(f => f.properties.LABEL));
+  drawn.fwo = new Set(hot('fire') && W.fire1 ? W.fire1.areas.features.map(f => f.properties.cat) : []);
   map.getSource('otlk').setData(o ? { ...o, features: o.features.filter(f => f.geometry && H.SPC_CAT[f.properties.LABEL]?.n >= 1) } : EMPTY);
-  map.getSource('watch').setData(hot('severe') ? (S.A.severe?.watches?.length ? { type: 'FeatureCollection', features: S.A.severe.watches } : EMPTY) : EMPTY);
+  map.getSource('fwo').setData(hot('fire') && W.fire1 ? { type: 'FeatureCollection', features: W.fire1.areas.features.map(f => ({ ...f, properties: { ...f.properties, term: H.FIRE_CAT[f.properties.cat].term, fill: H.FIRE_CAT[f.properties.cat].fill } })) } : EMPTY);
+  map.getSource('watch').setData(svr ? (S.A.severe?.watches?.length ? { type: 'FeatureCollection', features: S.A.severe.watches } : EMPTY) : EMPTY);
   const T = hot('tropical') ? S.D.tropical : null;
   map.getSource('cone').setData(T?.cones || EMPTY); map.getSource('track').setData(T?.tracks || EMPTY);
   map.getSource('gauge').setData(v.hazards.includes('flood') ? { type: 'FeatureCollection', features: (S.D.gauges?.features || []).filter(f => (H.FLOOD_CAT[f.properties.obsCat]?.n || 0) >= 1 || (H.FLOOD_CAT[f.properties.fcCat]?.n || 0) >= 1).map(f => ({ ...f, properties: { ...f.properties, color: H.FLOOD_CAT[f.properties.fcCat]?.n > (H.FLOOD_CAT[f.properties.obsCat]?.n || 0) ? H.FLOOD_CAT[f.properties.fcCat].color : H.FLOOD_CAT[f.properties.obsCat].color } })) } : EMPTY);
@@ -292,20 +301,30 @@ function flyTo(g) {
   else { const pts = (g.type === 'Polygon' ? g.coordinates.flat() : g.coordinates.flat(2)); const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]); map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: 60 }); }
 }
 function renderLegend() {
-  const it = [...LV.slice(1).map(l => [l.color, l.label])];
-  $('#legend').innerHTML = it.map(([c, t]) => `<span><i style="background:${c}"></i>${esc(t)}</span>`).join('') + '<span><i class="dash" style="border-top:2px solid #fff"></i>Your area</span>';
+  // SPC areas in SPC's words and colors; toolkit items by how much attention they need.
+  const it = [];
+  const on = (id) => !LP || LP.isOn(id);
+  const cats = drawn.otlk;
+  if (on('otlk')) it.push(...Object.entries(H.SPC_CAT).filter(([k]) => cats.has(k)).map(([, c]) => [c.fill, c.term]));
+  const fcs = drawn.fwo;
+  if (on('fwo')) it.push(...Object.entries(H.FIRE_CAT).filter(([k]) => fcs.has(k)).map(([, c]) => [c.fill, `Fire weather: ${c.term}`]));
+  $('#legend').innerHTML = it.map(([c, t]) => `<span><i style="background:${c}"></i>${esc(t)}</span>`).join('')
+    + `<span class="ramp" title="Toolkit items and list stripes: how much attention each needs. The words on each badge come from its source.">${LV.slice(1).map(l => `<i style="background:${l.color}"></i>`).join('')} Less to more attention</span>`
+    + '<span><i class="dash" style="border-top:2px solid #fff"></i>Your area</span>';
 }
 map.on('click', (e) => {
   if (S.place) { const r = S.place; S.place = false; map.getCanvas().style.cursor = ''; $('#placing').classList.add('hidden'); setMyChoice({ kind: 'point', lat: +e.lngLat.lat.toFixed(4), lon: +e.lngLat.lng.toFixed(4), label: 'Picked on the map', radius: typeof r === 'number' ? r : 25 }); loadArea(); return; }
-  const layers = ['ops-pt', 'ops-area', 'warn', 'watch', 'gauge', 'quake', 'cone'].filter(l => map.getLayer(l) && map.getLayoutProperty(l, 'visibility') !== 'none');
+  const layers = ['ops-pt', 'ops-area', 'warn', 'watch', 'gauge', 'quake', 'cone', 'otlk', 'fwo'].filter(l => map.getLayer(l) && map.getLayoutProperty(l, 'visibility') !== 'none');
   const fs = map.queryRenderedFeatures(e.point, { layers }); if (!fs.length) return;
   const html = [...new Set(fs.map(f => { const p = f.properties, L = f.layer.id;
     if (L.startsWith('ops')) return `<b>${esc(p.title)}</b>${p.detail ? `<br>${esc(p.detail)}` : ''}${p.href ? `<br><a href="${esc(p.href)}">Open →</a>` : ''}`;
-    if (L === 'warn') return `<b>${esc(p.event)}</b><br>until ${esc(when(p.expires))}${p.tags ? `<br>${esc(p.tags)}` : ''}`;
+    if (L === 'warn') return `<b>${esc(p.term || p.event)}</b><br>until ${esc(when(p.expires))}${p.tags ? `<br>${esc(p.tags)}` : ''}`;
     if (L === 'watch') return `<b>${esc(p.label)}</b>`;
     if (L === 'gauge') return `<b>${esc(p.name)}</b><br>${esc(H.FLOOD_CAT[p.obsCat]?.label || '')}${p.fcCat && p.fcCat !== 'null' ? `; forecast ${esc(H.FLOOD_CAT[p.fcCat]?.label || '')}` : ''}`;
     if (L === 'quake') return `<b>M${(+p.mag).toFixed(1)}</b> ${esc(p.place)}`;
     if (L === 'cone') return `<b>${esc(H.tcName(p))}</b>`;
+    if (L === 'otlk') return `<b>SPC Day 1: ${esc(H.SPC_CAT[p.LABEL]?.term || p.LABEL)}</b>${H.SPC_MEANS[p.LABEL] ? `<br>${esc(H.SPC_MEANS[p.LABEL])}` : ''}`;
+    if (L === 'fwo') return `<b>SPC Day 1 fire weather: ${esc(p.term)}</b><br>${esc(H.FIRE_CAT[p.cat]?.means || '')}`;
     return ''; }))].slice(0, 4).join('<hr>');
   new maplibregl.Popup({ maxWidth: '320px' }).setLngLat(e.lngLat).setHTML(html).addTo(map);
 });

@@ -23,7 +23,7 @@ const MODULES = [
   { id: 'sa', esf: [], icon: '◎', title: 'Situational awareness', href: 'sa.html', phases: ['prepare', 'respond', 'recover'], dynamic: true,
     text: 'The EOC status and everything above normal for your jurisdiction this Operational Period, hazards and operations, on one map. One view for the whole EOC and one for each ESF.' },
   { id: 'hazards', esf: [], icon: '⚠', title: 'Hazard awareness', href: 'hazards.html', phases: ['prepare', 'respond', 'recover'], dynamic: true,
-    text: 'Every annex hazard for your area on one board: SPC outlooks, watches and mesoscale discussions, NWS warnings, radar and storm reports; hurricanes, floods and river gauges, winter, heat, wind, fire weather, earthquakes, tsunamis and volcanoes. One briefing for the EOC.' },
+    text: 'Every annex hazard for your area on one board, in the source\'s own terms: severe thunderstorms by SPC category, and tornadoes, damaging winds and large hail by their own SPC probabilities; watches, warnings, mesoscale discussions, radar and storm reports; hurricanes, floods and river gauges, winter, heat, high wind, fire weather, earthquakes, tsunamis and volcanoes. One briefing for the EOC.' },
   { id: 'incidents', esf: [5], icon: '🗂', title: 'Incidents', href: 'ops.html', phases: ['respond', 'recover'], dynamic: true,
     text: 'Open incidents and their next step. The Incident log holds the running log, check-in, plan and radio channels.' },
   { id: 'forms', esf: [5], icon: '📄', title: 'ICS forms', href: 'ops.html#forms', phases: ['respond', 'recover'],
@@ -97,19 +97,19 @@ function saCard(m, esf = null) {
   const st = eocNow(), ex = exerciseStatus(), L = LEVELS[st.level], sa = store.settings().saLast, p = saPeriod(), now = Date.now();
   const fresh = sa && sa.start <= now && sa.end > now, CL = ['#3a4a5e', '#2ee6a6', '#ffd166', '#ff9f1c', '#ff3b5c'];
   const href = esf ? `sa.html?esf=${esf}` : m.href;
-  const list = !esf && fresh ? (sa.items.length ? `<ul class="hzcard">${sa.items.slice(0, 5).map(x => `<li style="--c:${CL[x.level]}"><b>${x.ex ? 'EX ' : ''}${esc(x.icon)} ${esc(x.title)}</b>${x.detail ? `<br><small>${esc(x.detail)}</small>` : ''}</li>`).join('')}</ul>${sa.items.length > 5 ? `<p class="hint">${sa.items.length - 5} more on the map.</p>` : ''}` : '<p>Nothing above normal this Operational Period.</p>') : `<p>${esc(esf ? `Only what bears on ${esfLabel(esf)}: its hazards and its records, on its own map.` : m.text)}</p>`;
+  const list = !esf && fresh ? (sa.items.length ? `<ul class="hzcard">${sa.items.slice(0, 8).map(x => `<li style="--c:${CL[x.level]}"><b>${x.ex ? 'EX ' : ''}${esc(x.icon)} ${esc(x.title)}</b>${x.term && !x.title.toLowerCase().includes(x.term.toLowerCase()) ? ` <span>${esc(x.term)}</span>` : ''}${x.detail && x.detail !== x.term ? `<br><small>${esc(x.detail)}</small>` : ''}</li>`).join('')}</ul>${sa.items.length > 8 ? `<p class="hint">${sa.items.length - 8} more on the map.</p>` : ''}` : '<p>Nothing above normal this Operational Period.</p>') : `<p>${esc(esf ? `Only what bears on ${esfLabel(esf)}: its hazards and its records, on its own map.` : m.text)}</p>`;
   return `<a class="mcard sacard${esf ? '' : ' wide'}" href="${href}" style="--c:${L.color}"><div class="mi">${m.icon}</div><h3>${esc(esf ? `ESF ${esf} dashboard` : m.title)}</h3>
-    <div class="saeoc"><i></i><b>${esc(levelText(st.level))}</b>${ex ? ` <span class="saex">EXERCISE: ${esc(LEVELS[ex.level].short)}</span>` : ''}</div>
+    <div class="saeoc"><i></i><b>${esc(levelText(st.level))}</b>${ex ? ` <span class="saex">EXERCISE: ${esc(levelText(ex.level))}</span>` : ''}</div>
     <p class="hint">Operational Period to ${esc(hm(p.end))} ${esc(zoneAbbr(p.end))}${sa?.area ? ` · ${esc(sa.area)}` : ''}</p>${list}
     <div class="mfoot"><span class="go">Open the map →</span></div></a>`;
 }
 /** Hazard awareness card: the levels from the last time the Hazard Awareness page looked. */
 function hazardsCard(m) {
-  const h = store.settings().hzLast, LV = ['None', 'Monitor', 'Elevated', 'High', 'Extreme'], CL = ['#3a4a5e', '#2ee6a6', '#ffd166', '#ff9f1c', '#ff3b5c'];
+  const h = store.settings().hzLast, CL = ['#3a4a5e', '#2ee6a6', '#ffd166', '#ff9f1c', '#ff3b5c'];
   const up = (h?.items || []).filter(x => x.level > 0).sort((a, b) => b.level - a.level);
   const mins = h ? Math.round((Date.now() - Date.parse(h.at)) / 60000) : 0;
   const body = !h ? `<p>${m.text}</p>` : `<p class="hzcard-area">${esc(h.area)}, checked ${mins < 1 ? 'just now' : mins < 90 ? `${mins} min ago` : `${Math.round(mins / 60)} h ago`}${mins > 30 ? '. Open it to refresh' : ''}:</p>
-    ${up.length ? `<ul class="hzcard">${up.slice(0, 4).map(x => `<li style="--c:${CL[x.level]}"><b>${esc(x.label)}</b> <span>${LV[x.level]}</span><br><small>${esc(x.summary)}</small></li>`).join('')}</ul>` : '<p>Nothing above normal.</p>'}`;
+    ${up.length ? `<ul class="hzcard">${up.slice(0, 4).map(x => `<li style="--c:${CL[x.level]}"><b>${esc(x.label)}</b>${x.term ? ` <span>${esc(x.term)}</span>` : ''}<br><small>${esc(x.summary)}</small></li>`).join('')}</ul>` : '<p>Nothing above normal.</p>'}`;
   return `<a class="mcard" href="${m.href}"><div class="mi">${m.icon}</div><h3>${m.title}</h3>${body}<div class="mfoot"><span class="go">Open →</span></div></a>`;
 }
 function cardHTML(m) {

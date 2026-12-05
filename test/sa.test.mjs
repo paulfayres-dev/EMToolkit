@@ -3,7 +3,7 @@ const mem = new Map();
 globalThis.localStorage = { getItem: k => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k), key: i => [...mem.keys()][i] ?? null, get length() { return mem.size; } };
 const { intersects } = await import('../js/areas.js');
 const { inArea } = await import('../js/watcharea.js');
-const { anchored, saPeriod, setStatus, current, exerciseStatus, LEVELS } = await import('../js/eocstatus.js');
+const { anchored, saPeriod, setStatus, current, exerciseStatus, history, LEVELS, LEVEL_ORDER, levelText, levelShort, meansOf } = await import('../js/eocstatus.js');
 const { windowed } = await import('../js/hazwatch.js');
 const H = await import('../js/hazfeeds.js');
 const { opsItems, viewFor, ESF_VIEWS, summaryText, internetItem } = await import('../js/salib.js');
@@ -41,22 +41,27 @@ ok(new Date(early.start).getDate() === 4, 'before 07:00 the period began yesterd
 const tw = anchored(new Date(2026, 11, 5, 20, 0).getTime(), 12, '07:00');
 ok(new Date(tw.start).getHours() === 19, 'activated, 12 hours: 19:00 to 07:00');
 ok(saPeriod(t, { level: 'normal', a: { saHours: 24, saStart: '07:00' } }).hours === 24, 'saPeriod: normal is 24 hours by default');
-ok(saPeriod(t, { level: 'partial', a: { opHours: 12, saStart: '07:00' }, incidents: [] }).hours === 12, 'saPeriod: activated with no incident uses the agency period length');
+ok(saPeriod(t, { level: 'increased', a: { opHours: 12, saStart: '07:00' }, incidents: [] }).hours === 24, 'saPeriod: Level III with no incident stays on the steady-state 24 hours');
+ok(saPeriod(t, { level: 'escalated', a: { opHours: 12, saStart: '07:00' }, incidents: [] }).hours === 12, 'saPeriod: Level II with no incident uses the agency period length');
+ok(saPeriod(t, { level: 'full', a: { opHours: 12, saStart: '07:00' }, incidents: [] }).hours === 12, 'saPeriod: an old "full" record reads as Level I');
 
 // EOC status: logged on open incidents; exercise never changes the real status.
 const inc = store.put('incidents', { name: 'Ice storm', status: 'active' }), exi = store.put('incidents', { name: 'Drill', status: 'active', exercise: true });
 ok(current().level === 'normal', 'starts at normal operations');
-setStatus({ level: 'partial', by: 'J. Smith', position: 'EOC Director', note: 'Ice accumulation overnight' });
-ok(current().level === 'partial' && current().by === 'J. Smith', 'set to partial activation');
+setStatus({ level: 'increased', by: 'J. Smith', position: 'EOC Director', note: 'Ice accumulation overnight' });
+ok(current().level === 'increased' && current().by === 'J. Smith', 'set to Level III Increased Readiness');
 const lg = store.list('log', l => l.incidentId === inc.id);
-ok(lg.length === 1 && lg[0].kind === 'decision' && lg[0].key && /Level 2: Enhanced Steady-State \/ Partial Activation/.test(lg[0].text) && !lg[0].exercise, 'logged as a key decision on the real incident');
+ok(lg.length === 1 && lg[0].kind === 'decision' && lg[0].key && /Level III: Increased Readiness \(was Level IV: Normal Conditions\)/.test(lg[0].text) && !lg[0].exercise, 'logged as a key decision on the real incident');
 ok(!store.list('log', l => l.incidentId === exi.id).length, 'not on the exercise incident');
-setStatus({ level: 'full', by: 'Trainer', position: 'Controller', authority: 'Exercise Director', exercise: true });
-ok(current().level === 'partial' && exerciseStatus()?.level === 'full', 'an exercise activation leaves the real status alone');
+setStatus({ level: 'emergency', by: 'Trainer', position: 'Controller', authority: 'Exercise Director', exercise: true });
+ok(current().level === 'increased' && exerciseStatus()?.level === 'emergency', 'an exercise activation leaves the real status alone');
 ok(store.list('log', l => l.incidentId === exi.id)[0]?.exercise === true && /^EXERCISE: /.test(store.list('log', l => l.incidentId === exi.id)[0].text), 'exercise change logged on the exercise incident, marked');
 setStatus({ level: 'normal', by: 'Trainer', exercise: true });
 ok(exerciseStatus() === null, 'exercise back to normal clears the exercise banner');
-ok(LEVELS.full.n === 1 && LEVELS.normal.n === 3, 'NIMS numbering: 3 normal, 1 full');
+ok(LEVEL_ORDER.map(k => LEVELS[k].roman).join() === 'IV,III,II,I' && levelText('escalated') === 'Level II: Escalated Response' && levelShort('emergency') === 'Level I Emergency Conditions', 'Texas SOC levels: IV Normal Conditions to I Emergency Conditions');
+store.put('eocstatus', { level: 'full', at: new Date(Date.now() + 60000).toISOString(), by: 'Old record' });
+ok(current().level === 'emergency' && history(1)[0].level === 'emergency', 'records from the three-level scale read on the new one (full is Level I)');
+ok(/higher-than-normal level of readiness/.test(meansOf('increased', {})) && meansOf('increased', { socMeans: { increased: 'Our plan says so.' } }) === 'Our plan says so.', 'what a level means: the agency wording wins over the default');
 
 // Alerts and outlooks cut to the period.
 const D = { alertsHere: [{ event: 'Winter Storm Warning', onset: '2026-12-06T02:00:00Z', expires: '2026-12-06T18:00:00Z' }, { event: 'Wind Advisory', onset: '2026-12-08T02:00:00Z', expires: '2026-12-08T10:00:00Z' }],
@@ -89,10 +94,32 @@ const esf2 = opsItems(data, { ops: viewFor(2).ops });
 ok(esf2.every(i => ['incident', 'comms', 'internet'].includes(i.kind)), 'ESF 2 sees only incidents and communications');
 ok(!ESF_VIEWS[2].hazards.includes('severe') && !ESF_VIEWS[2].hazards.includes('fire'), 'ESF 2 does not see severe storms or fire weather by default');
 ok(viewFor(2, { 2: { hazards: ['severe'], ops: ['comms'] } }).hazards[0] === 'severe' && viewFor(2, { 2: { hazards: ['severe'], ops: ['comms'] } }).custom, 'a saved change to a view wins');
-ok(viewFor(null).hazards.length === 10, 'the whole EOC view sees every hazard');
+ok(viewFor(null).hazards.length === 13, 'the whole EOC view sees every hazard');
+ok(['severe', 'tornado', 'tstmwind', 'hail'].every(h => ESF_VIEWS[3].hazards.includes(h)), 'a view that watches severe weather watches all four SPC hazards');
+ok(viewFor(4, { 4: { hazards: ['severe', 'fire'], ops: [] } }).hazards.join() === 'severe,tornado,tstmwind,hail,fire', 'a view saved before the split keeps its meaning');
 ok(internetItem({ level: 'outage', label: 'Texas' }).level === 3 && internetItem({ level: 'normal' }) === null, 'internet outage is an item; normal is not');
 const txt = summaryText({ title: 'SA', area: 'Kaufman County, TX', period: { start: 0, end: 864e5, hours: 24 }, status: 'Level 3', items: all.slice(0, 2), watching: [{ title: 'Heat' }] });
-ok(/Operational Period/.test(txt) && /EXTREME: Evacuation: Zone A/.test(txt) && /Also watching: Heat/.test(txt), 'briefing text');
+ok(/Operational Period/.test(txt) && /Evacuation: Zone A: Ordered/.test(txt) && !/EXTREME|Extreme/.test(txt) && /Also watching: Heat/.test(txt), 'briefing text');
 ok(!/—/.test(txt), 'no em dashes');
+
+// SPC terms: each threat on its own, ranked by SPC's conversion table.
+ok(H.probCategory('torn', 10, 1) === 'ENH' && H.probCategory('torn', 5, 0) === 'SLGT' && H.probCategory('torn', 2, 0) === 'MRGL' && H.probCategory('torn', 30, 2) === 'HIGH', 'tornado probabilities convert as SPC does');
+ok(H.probCategory('wind', 45, 3) === 'HIGH' && H.probCategory('wind', 15, 0) === 'SLGT' && H.probCategory('wind', 5, 3) === 'SLGT', 'wind: CIG 3 not used at 5%, falls back to the CIG 2 column');
+ok(H.probCategory('hail', 60, 2) === 'MDT' && H.probCategory('hail', 30, 1) === 'ENH' && H.probCategory('hail', 1) === null, 'hail probabilities convert as SPC does');
+const SV = (lab, g) => ({ properties: { LABEL: lab }, geometry: g });
+const big = sq(-97, 32, -95.5, 33.5);
+const DD = { alertsHere: [], otlk1: { cat: { features: [SV('SLGT', big)] }, torn: { features: [SV('0.05', big)] }, wind: { features: [SV('0.15', big)] }, hail: { features: [SV('0.30', big), SV('CIG1', big)] } } };
+const AA = { lat: 32.6, lon: -96.3, radius: 20, geom: county, label: 'Kaufman County, TX' };
+const sv = H.assessSevere(DD, AA), tn = H.assessThreat(DD, AA, 'tornado'), wd = H.assessThreat(DD, AA, 'tstmwind'), hl = H.assessThreat(DD, AA, 'hail');
+ok(sv.term === 'Slight Risk (2 of 5)' && sv.level === 2, 'severe thunderstorms badge: the SPC category, ' + sv.term);
+ok(tn.term === '5% tornado' && tn.level === 2 && hl.term === '30% large hail, CIG 1' && hl.level === 3 && wd.term === '15% damaging wind', 'each threat badge: its own probability and intensity group');
+ok(/SPC's conversion table puts that at Enhanced Risk \(3 of 5\)/.test(hl.lines.join(' ')), 'the hail line says what category the probability stands for');
+const warn = { event: 'Severe Thunderstorm Warning', parameters: { maxWindGust: ['70 MPH'], maxHailSize: ['1.75'], thunderstormDamageThreat: ['DESTRUCTIVE'] }, color: '#FFA500' };
+warn.hazard = H.alertHazard(warn.event);
+ok(H.alertHazards(warn).join() === 'severe,tstmwind,hail' && H.alertTerm(warn) === 'Severe Thunderstorm Warning, destructive damage threat', 'a warning with wind and hail tags bears on both threats');
+ok(H.alertTerm({ event: 'Tornado Warning', parameters: { tornadoDamageThreat: ['CATASTROPHIC'] } }) === 'Tornado Emergency' && H.alertHazard('Tornado Warning') === 'tornado' && H.alertHazard('Extreme Wind Warning') === 'tropical', 'tornado wording and hazards as NWS names them');
+ok(H.fireCat({ LABEL: 'CRIT', LABEL2: 'Critical' }, 'windrh') === 'CRITICAL' && H.fireCat({ LABEL: 'EXTM', LABEL2: 'Extremely Critical' }, 'windrh') === 'EXTREME' && H.fireCat({ LABEL: 'SDRT', LABEL2: 'Scattered Dry Thunderstorms' }, 'dryt') === 'SCTDRYT' && H.fireCat({ LABEL: 'No Areas' }, 'windrh') === null, 'fire weather outlook categories read in SPC\'s words');
+const fr = H.assessFire({ alertsHere: [], fire1: { areas: { features: [{ properties: { cat: 'CRITICAL' }, geometry: big }] } } }, AA);
+ok(fr.term === 'Critical' && fr.level === 3 && /SPC Day 1 fire weather outlook: Critical/.test(fr.lines[0]), 'fire weather: SPC Critical area over the county');
 console.log(fail ? `${fail} FAILED` : 'ALL PASS');
 process.exit(fail ? 1 : 0);

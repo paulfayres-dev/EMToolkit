@@ -60,7 +60,7 @@ function assess() {
   if (!S.area) return;
   S.A = assessAll(S.D, S.area, S.info?.tz);
   // The hub's card shows these levels between visits.
-  if (S.updated) store.saveSettings({ hzLast: { at: S.updated, area: S.area.label, items: HAZ.map(h => ({ id: h.id, label: h.label, level: S.A[h.id].level, summary: S.A[h.id].summary || '' })) } });
+  if (S.updated) store.saveSettings({ hzLast: { at: S.updated, area: S.area.label, items: HAZ.map(h => ({ id: h.id, label: h.label, level: S.A[h.id].level, term: S.A[h.id].term || '', color: S.A[h.id].color || '', summary: S.A[h.id].summary || '' })) } });
 }
 /** Tell the room about a new alert for the area since the last look. */
 function notifyNew() {
@@ -86,24 +86,28 @@ $('#upd').addEventListener('click', (e) => {
   if (e.target.id === 'u_ref') refresh(); else if (e.target.id === 'u_brief') openBrief();
   else if (e.target.id === 'u_notif') Notification.requestPermission().then(() => renderUpd());
 });
-function lv(n) { const L = H.LEVELS[n] || H.LEVELS[0]; return `<span class="hzlv" style="--c:${L.color}">${L.label}</span>`; }
+/** The badge: the source's own words (SPC category, NWS product, flood category, USGS level). */
+function lv(a) { return `<span class="hzlv" style="--c:${a.color || (H.LEVELS[a.level] || H.LEVELS[0]).color}">${esc(a.term || 'None')}</span>`; }
 function render() {
   if (!S.area) { $('#board').innerHTML = ''; $('#detail').innerHTML = ''; return; }
   $('#board').innerHTML = HAZ.map(h => {
     const a = S.A[h.id]; if (!a) return '';
-    return `<button class="hzrow${h.id === S.sel ? ' on' : ''}" data-h="${h.id}" style="--c:${H.LEVELS[a.level].color}"><span class="hzi" aria-hidden="true">${h.icon}</span><span class="hzn"><b>${esc(h.label)}</b><span>${esc(a.summary || '')}</span></span>${lv(a.level)}</button>`;
+    return `<button class="hzrow${h.id === S.sel ? ' on' : ''}" data-h="${h.id}" style="--c:${H.LEVELS[a.level].color}"><span class="hzi" aria-hidden="true">${h.icon}</span><span class="hzn"><b>${esc(h.label)}</b><span>${esc(a.summary || '')}</span></span>${lv(a)}</button>`;
   }).join('');
   renderDetail();
 }
 const FAR = { quake: 400, volcano: 900, tropical: 700, tsunami: 900 };
-$('#board').addEventListener('click', (e) => { const b = e.target.closest('[data-h]'); if (!b) return; const was = FAR[S.sel]; S.sel = b.dataset.h; store.saveSettings({ hzSel: S.sel }); render(); applyPreset(); drawMap(was !== FAR[S.sel]); });
+$('#board').addEventListener('click', (e) => { const b = e.target.closest('[data-h]'); if (!b) return; const was = FAR[S.sel]; S.sel = b.dataset.h; store.saveSettings({ hzSel: S.sel }); otlkFor(); render(); applyPreset(); drawMap(was !== FAR[S.sel]); });
+/** Each SPC hazard opens on its own outlook: categorical for severe thunderstorms, the probability for the rest. */
+function otlkFor() { const k = hz(S.sel).otlk; if (k) S.otlk = { day: S.otlk.day === 3 && k !== 'cat' ? 1 : S.otlk.day, kind: k }; }
+otlkFor();
 function renderDetail() {
   const h = hz(S.sel), a = S.A[h.id]; if (!a) { $('#detail').innerHTML = ''; return; }
   const steps = ACTIONS[h.id] ? Object.entries(ACTIONS[h.id]).filter(([k]) => +k <= a.level) : [];
   const acts = steps.length ? steps[steps.length - 1][1] : [], earlier = steps.slice(0, -1).flatMap(([, xs]) => xs);
-  let x = `<h2 class="hzh">${h.icon} ${esc(h.label)} ${lv(a.level)}</h2>`;
+  let x = `<h2 class="hzh">${h.icon} ${esc(h.label)} ${lv(a)}</h2>`;
   if (a.alerts.length) x += `<div class="hzalerts">${a.alerts.map(({ alert: al }) => alertCard(al)).join('')}</div>`;
-  if (h.id === 'severe') x += severeExtra(a);
+  if (h.otlk) x += severeExtra(S.A.severe || a);
   if (a.lines.length) x += `<ul class="hzlines">${a.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>`;
   if (!a.alerts.length && !a.lines.length) x += `<p class="hint">${esc(a.summary)}.</p>`;
   if (acts.length) x += `<details class="hzacts" open><summary>Suggested EOC actions</summary><ul>${acts.map(t => `<li>${esc(t)}</li>`).join('')}</ul>${earlier.length ? `<details class="hzearl"><summary>And from the lower levels (${earlier.length})</summary><ul>${earlier.map(t => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}<p class="hint">A starting point. Your hazard annex and the EOC Director decide.</p></details>`;
@@ -111,14 +115,14 @@ function renderDetail() {
   $('#detail').innerHTML = x;
 }
 function alertCard(al) {
-  const L = H.alertLevel(al), tags = H.alertTags(al);
-  return `<details class="hzal" style="--c:${al.color}"><summary><b>${esc(al.event)}</b>${lv(L)}<span class="faint">until ${esc(fmt(al.expires))}</span>${tags.length ? `<span class="hztags">${esc(tags.join(' · '))}</span>` : ''}</summary>
+  const tags = H.alertTags(al);
+  return `<details class="hzal" style="--c:${al.color}"><summary><b>${esc(H.alertTerm(al))}</b><span class="faint">until ${esc(fmt(al.expires))}</span>${tags.length ? `<span class="hztags">${esc(tags.join(' · '))}</span>` : ''}</summary>
     ${al.headline ? `<p><b>${esc(al.headline)}</b></p>` : ''}<pre class="hztext">${esc(al.description)}</pre>${al.instruction ? `<p class="hzins">${esc(al.instruction)}</p>` : ''}<p class="faint">${esc(al.sender || '')} · ${esc(al.areaDesc || '')}</p>
     <div class="btns"><button class="small" data-log="${esc(al.id)}">Log on an incident</button></div></details>`;
 }
 function severeExtra(a) {
-  const day = (n, o) => `<button class="hzday${S.otlk.day === n ? ' on' : ''}" data-day="${n}" style="--c:${o?.cat ? H.SPC_CAT[o.cat].fill : '#3a4a5e'}"><span>Day ${n}</span><b>${o?.cat ? esc(o.cat === 'TSTM' ? 'Thunder' : H.SPC_CAT[o.cat].label) : 'None'}</b></button>`;
-  const kinds = S.otlk.day === 3 ? [['cat', 'Categorical'], ['prob', 'Any severe']] : [['cat', 'Categorical'], ['torn', 'Tornado'], ['wind', 'Wind'], ['hail', 'Hail']];
+  const day = (n, o) => `<button class="hzday${S.otlk.day === n ? ' on' : ''}" data-day="${n}" style="--c:${o?.cat ? H.SPC_CAT[o.cat].fill : '#3a4a5e'}"><span>Day ${n}</span><b>${o?.cat ? esc(o.cat === 'TSTM' ? 'General Thunderstorms' : `${H.SPC_CAT[o.cat].label} (${H.SPC_CAT[o.cat].n} of 5)`) : 'No risk area'}</b></button>`;
+  const kinds = S.otlk.day === 3 ? [['cat', 'Categorical'], ['prob', 'Any severe']] : [['cat', 'Categorical'], ['torn', 'Tornado'], ['wind', 'Damaging wind'], ['hail', 'Large hail']];
   const o = S.D[`otlk${S.otlk.day}`];
   return `<div class="hzdays">${day(1, a.o1)}${day(2, a.o2)}${day(3, a.o3)}</div>
     <div class="seg hzkind" role="group" aria-label="Outlook shown on the map">${kinds.map(([k, t]) => `<button data-kind="${k}" class="${S.otlk.kind === k ? 'on' : ''}">${t}</button>`).join('')}</div>
@@ -141,7 +145,7 @@ function briefText() {
   if (!act.length) L.push('', 'No hazards above normal for the area.');
   for (const h of act) {
     const a = S.A[h.id];
-    L.push('', `${h.label}: ${H.LEVELS[a.level].label.toLowerCase()}.`, ...a.alerts.map(x => `- ${x.text}`), ...a.lines.map(x => `- ${x}`));
+    L.push('', `${h.label}: ${a.term}.`, ...a.alerts.map(x => `- ${x.text}`), ...a.lines.map(x => `- ${x}`));
   }
   const quiet = HAZ.filter(h => !(S.A[h.id]?.level > 0)).map(h => h.label.toLowerCase());
   if (act.length && quiet.length) L.push('', `Nothing above normal for: ${quiet.join(', ')}.`);
@@ -176,7 +180,7 @@ function logAlert(id) {
   toast(`Logged on ${esc(inc.name || 'the incident')}.`);
 }
 function renderSources() {
-  const names = { info: 'NWS point and county', alertsHere: 'NWS alerts for the area', alertsState: 'NWS alerts for the state', otlk1: 'SPC Day 1 outlook', otlk2: 'SPC Day 2 outlook', otlk3: 'SPC Day 3 outlook', watches: 'SPC watches (Iowa Mesonet)', mds: 'SPC mesoscale discussions (Iowa Mesonet)', lsr: 'NWS storm reports (Iowa Mesonet)', tropical: 'NHC storms (NOAA map services)', quakes: 'USGS earthquakes, M2.5+, past week', volcanoes: 'USGS volcanoes above normal', gauges: 'NWS river gauges (NWPS)', radarAt: 'NEXRAD radar mosaic (Iowa Mesonet)' };
+  const names = { info: 'NWS point and county', alertsHere: 'NWS alerts for the area', alertsState: 'NWS alerts for the state', otlk1: 'SPC Day 1 outlook', otlk2: 'SPC Day 2 outlook', fire1: 'SPC Day 1 fire weather outlook', fire2: 'SPC Day 2 fire weather outlook', otlk3: 'SPC Day 3 outlook', watches: 'SPC watches (Iowa Mesonet)', mds: 'SPC mesoscale discussions (Iowa Mesonet)', lsr: 'NWS storm reports (Iowa Mesonet)', tropical: 'NHC storms (NOAA map services)', quakes: 'USGS earthquakes, M2.5+, past week', volcanoes: 'USGS volcanoes above normal', gauges: 'NWS river gauges (NWPS)', radarAt: 'NEXRAD radar mosaic (Iowa Mesonet)' };
   $('#sources').innerHTML = Object.entries(names).map(([k, n]) => { const s = S.src[k]; return `<li>${s ? (s.ok ? '<span class="okl">●</span>' : '<span class="warnl">●</span>') : '<span class="faint">○</span>'} ${esc(n)}${s && !s.ok ? `: <span class="warnl">${esc(s.err)}</span>` : ''}</li>`; }).join('');
 }
 
@@ -192,9 +196,11 @@ map.on('load', () => {
     map.addSource(`rad${m}`, { type: 'raster', tiles: [H.radarTiles(m)], tileSize: 256, attribution: 'Radar: NEXRAD via Iowa Environmental Mesonet' });
     map.addLayer({ id: `rad${m}`, type: 'raster', source: `rad${m}`, paint: { 'raster-opacity': 0, 'raster-fade-duration': 0 } }, before);
   }
-  for (const s of ['otlk', 'warn', 'watch', 'md', 'lsr', 'cone', 'track', 'tcpt', 'tcww', 'tcarea', 'quake', 'volc', 'gauge', 'area']) map.addSource(s, { type: 'geojson', data: EMPTY });
+  for (const s of ['otlk', 'warn', 'watch', 'md', 'lsr', 'cone', 'track', 'tcpt', 'tcww', 'tcarea', 'quake', 'volc', 'gauge', 'area', 'fwo']) map.addSource(s, { type: 'geojson', data: EMPTY });
   map.addLayer({ id: 'otlk', type: 'fill', source: 'otlk', paint: { 'fill-color': ['get', 'fill'], 'fill-opacity': 0.35 } }, before);
   map.addLayer({ id: 'otlk-l', type: 'line', source: 'otlk', paint: { 'line-color': ['get', 'stroke'], 'line-width': 1.2 } }, before);
+  map.addLayer({ id: 'fwo', type: 'fill', source: 'fwo', paint: { 'fill-color': ['get', 'fill'], 'fill-opacity': 0.3 } }, before);
+  map.addLayer({ id: 'fwo-l', type: 'line', source: 'fwo', paint: { 'line-color': ['get', 'fill'], 'line-width': 1.5 } }, before);
   map.addLayer({ id: 'tcarea', type: 'fill', source: 'tcarea', paint: { 'fill-color': ['match', ['get', 'risk7day'], 'High', '#ff3b5c', 'Medium', '#ff9f1c', '#ffd166'], 'fill-opacity': 0.25 } });
   map.addLayer({ id: 'cone', type: 'fill', source: 'cone', paint: { 'fill-color': '#ffffff', 'fill-opacity': 0.18 } });
   map.addLayer({ id: 'cone-l', type: 'line', source: 'cone', paint: { 'line-color': '#ffffff', 'line-width': 1.5 } });
@@ -221,6 +227,7 @@ map.on('load', () => {
 const GROUPS = [
   { id: 'radar', label: 'Radar', swatch: '#2ee6a6', layers: [], section: 'Weather', on: true },
   { id: 'otlk', label: 'SPC outlook', swatch: '#FFE066', layers: ['otlk', 'otlk-l'], section: 'Weather' },
+  { id: 'fwo', label: 'SPC fire weather outlook', swatch: '#FFA500', layers: ['fwo', 'fwo-l'], section: 'Weather' },
   { id: 'warn', label: 'Warnings and advisories', swatch: '#FF0000', layers: ['warn', 'warn-l'], section: 'Weather' },
   { id: 'watch', label: 'SPC watches', swatch: '#FFFF00', line: true, layers: ['watch'], section: 'Weather' },
   { id: 'md', label: 'Mesoscale discussions', swatch: '#4cc9f0', line: true, dash: true, layers: ['md'], section: 'Weather' },
@@ -232,12 +239,12 @@ const GROUPS = [
   { id: 'area', label: 'Your area and radius', swatch: '#ffffff', line: true, layers: ['area', 'area-pt'], section: 'Boundaries', on: true },
   ...BOUNDARY_GROUPS.map(g => ({ ...g, on: g.id === 'bd-county' })),
 ];
-const HAZ_GROUPS = ['otlk', 'warn', 'watch', 'md', 'lsr', 'tc', 'gauge', 'quake', 'volc'];
+const HAZ_GROUPS = ['otlk', 'fwo', 'warn', 'watch', 'md', 'lsr', 'tc', 'gauge', 'quake', 'volc'];
 const preset = (h) => Object.fromEntries([...HAZ_GROUPS.map(id => [id, h.layers.includes(id)]), ['radar', !!h.radar]]);
 const PRESET_ON = preset(hz(S.sel));
 let LP = null;
 function applyPreset() { if (!LP) return; for (const [id, on] of Object.entries(preset(hz(S.sel)))) LP.set(id, on); S.radar = LP.isOn('radar'); if (!S.radar) stopLoop(); }
-const popLayers = ['warn', 'watch', 'md', 'lsr', 'quake', 'volc', 'gauge', 'tcpt', 'cone', 'otlk', 'tcarea', 'bd-city-fill'];
+const popLayers = ['fwo', 'warn', 'watch', 'md', 'lsr', 'quake', 'volc', 'gauge', 'tcpt', 'cone', 'otlk', 'tcarea', 'bd-city-fill'];
 map.on('click', (e) => {
   if (S.place) { const r = S.place; S.place = false; map.getCanvas().style.cursor = ''; $('#placing').classList.add('hidden'); pick({ kind: 'point', lat: +e.lngLat.lat.toFixed(4), lon: +e.lngLat.lng.toFixed(4), label: 'Picked on the map', radius: typeof r === 'number' ? r : 25 }); return; }
   const fs = map.queryRenderedFeatures(e.point, { layers: popLayers.filter(l => map.getLayer(l) && map.getLayoutProperty(l, 'visibility') !== 'none') });
@@ -258,9 +265,11 @@ function popupHTML(f) {
   if (L === 'tcpt' || L === 'cone') return `<b>${esc(H.tcName(p))}</b>${p.advisnum ? `<br>Advisory ${esc(p.advisnum)}` : ''}${p.maxwind ? `<br>${esc(p.fldatelbl || p.datelbl || '')}: ${Math.round(p.maxwind * 1.15078)} mph` : ''}`;
   if (L === 'tcarea') return `<b>NHC outlook area</b><br>2 days: ${esc(p.prob2day)}, 7 days: ${esc(p.prob7day)}`;
   if (L === 'bd-city-fill') return `<b>${esc(p.NAME)}</b>`;
-  if (L === 'otlk') return `<b>${esc(p.LABEL2 || p.LABEL)}</b>`;
+  if (L === 'otlk') return `<b>${esc(H.SPC_CAT[p.LABEL]?.term || p.LABEL2 || p.LABEL)}</b>${H.SPC_MEANS[p.LABEL] ? `<br>${esc(H.SPC_MEANS[p.LABEL])}` : ''}`;
+  if (L === 'fwo') return `<b>SPC Day ${esc(p.day)} fire weather: ${esc(p.term)}</b><br>${esc(H.FIRE_CAT[p.cat]?.means || '')}`;
   return '';
 }
+const LSR_OF = { flood: ['flood'], tornado: ['tornado'], tstmwind: ['wind'], hail: ['hail'] };
 function drawMap(fit = false) {
   if (!ready) return;
   const D = S.D;
@@ -268,13 +277,14 @@ function drawMap(fit = false) {
   const o = D[`otlk${S.otlk.day}`]?.[S.otlk.kind];
   map.getSource('otlk').setData(o ? { ...o, features: o.features.filter(f => f.geometry).sort((a, b) => (a.properties.DN || 0) - (b.properties.DN || 0)).map(f => /^CIG|SIGN/.test(f.properties.LABEL) ? { ...f, properties: { ...f.properties, fill: '#000000', stroke: '#000000' } } : f) } : EMPTY);
   // Warnings: polygons for the state, zone outlines for alerts covering the area.
-  const ofHaz = (a) => S.sel === 'tsunami' ? a.hazard === 'tsunami' : a.hazard === S.sel;
+  const ofHaz = (a) => H.alertHazards(a).includes(S.sel);
   const pol = (D.alertsState || []).filter(a => a.geometry && ofHaz(a)).map(a => ({ type: 'Feature', geometry: a.geometry, properties: { event: a.event, color: a.color, expires: a.expires, tags: H.alertTags(a).join(', '), zone: false } }));
   const zon = (D.alertsHere || []).filter(a => !a.geometry && ofHaz(a)).flatMap(a => (a.zoneGeoms || []).map(g => ({ type: 'Feature', geometry: g, properties: { event: a.event, color: a.color, expires: a.expires, tags: H.alertTags(a).join(', '), zone: true } })));
   map.getSource('warn').setData({ type: 'FeatureCollection', features: [...zon, ...pol.sort((a, b) => H.alertLevel({ event: a.properties.event }) - H.alertLevel({ event: b.properties.event }))] });
-  map.getSource('watch').setData(D.watches || EMPTY);
+  map.getSource('watch').setData(D.watches ? { ...D.watches, features: D.watches.features.filter(f => S.sel !== 'tornado' || f.properties.type === 'TOR') } : EMPTY);
+  map.getSource('fwo').setData({ type: 'FeatureCollection', features: [2, 1].flatMap(d => (D[`fire${d}`]?.areas.features || []).filter(f => d === 1 || !D.fire1).map(f => ({ ...f, properties: { ...f.properties, day: d, term: H.FIRE_CAT[f.properties.cat].term, fill: H.FIRE_CAT[f.properties.cat].fill } }))).sort((a, b) => H.FIRE_CAT[a.properties.cat].rank - H.FIRE_CAT[b.properties.cat].rank) });
   map.getSource('md').setData(D.mds || EMPTY);
-  map.getSource('lsr').setData({ type: 'FeatureCollection', features: (D.lsr?.features || []).filter(f => S.sel !== 'flood' || f.properties.kind === 'flood').map(f => ({ ...f, properties: { ...f.properties, color: H.LSR_COLOR[f.properties.kind] } })) });
+  map.getSource('lsr').setData({ type: 'FeatureCollection', features: (D.lsr?.features || []).filter(f => !LSR_OF[S.sel] || LSR_OF[S.sel].includes(f.properties.kind)).map(f => ({ ...f, properties: { ...f.properties, color: H.LSR_COLOR[f.properties.kind] } })) });
   const T = D.tropical;
   map.getSource('cone').setData(T?.cones || EMPTY); map.getSource('track').setData(T?.tracks || EMPTY); map.getSource('tcpt').setData(T?.points || EMPTY); map.getSource('tcww').setData(T?.ww || EMPTY); map.getSource('tcarea').setData(T?.areas || EMPTY);
   const now = Date.now();
@@ -309,11 +319,19 @@ $('#mapbar').addEventListener('click', (e) => { if (e.target.id === 'm_loop') { 
 function stopLoop() { S.loop = false; clearInterval(S.loopT); }
 function renderLegend() {
   const h = hz(S.sel), it = [];
-  if (h.id === 'severe') {
-    if (S.otlk.kind === 'cat') it.push(...Object.entries(H.SPC_CAT).map(([k, c]) => [c.fill, k === 'TSTM' ? 'Thunder' : c.label, '', 'otlk']));
-    else it.push(['#000', 'Intensity group', '', 'otlk']);
-    it.push(['#FFFF00', 'Tornado watch', 'ln', 'watch'], ['#DB7093', 'Severe watch', 'ln', 'watch'], ['#4cc9f0', 'Mesoscale discussion', 'ln', 'md'], [H.LSR_COLOR.tornado, 'Tornado report', '', 'lsr'], [H.LSR_COLOR.wind, 'Wind report', '', 'lsr'], [H.LSR_COLOR.hail, 'Hail report', '', 'lsr']);
-  } else if (h.id === 'flood') it.push(...Object.values(H.FLOOD_CAT).map(c => [c.color, c.label]));
+  if (h.otlk) {
+    if (S.otlk.kind === 'cat') it.push(...Object.entries(H.SPC_CAT).map(([k, c]) => [c.fill, c.term, '', 'otlk']));
+    else {
+      // The probabilities in SPC's own labels and colors, as drawn.
+      const fs = S.D[`otlk${S.otlk.day}`]?.[S.otlk.kind]?.features || [], seen = new Map();
+      for (const f of fs) { const p = f.properties; if (!/^CIG|SIGN/.test(p.LABEL) && Number.isFinite(+p.LABEL)) seen.set(p.LABEL, [p.fill, `${Math.round(+p.LABEL * 100)}% ${H.HAZ_WORD[S.otlk.kind]}`, '', 'otlk']); }
+      it.push(...[...seen.entries()].sort((a, b) => +a[0] - +b[0]).map(([, v]) => v), ['#000', 'Conditional Intensity Group (hatched)', '', 'otlk']);
+    }
+    it.push(['#FFFF00', 'Tornado Watch', 'ln', 'watch']);
+    if (h.id !== 'tornado') it.push(['#DB7093', 'Severe Thunderstorm Watch', 'ln', 'watch']);
+    if (h.id === 'severe') it.push(['#4cc9f0', 'Mesoscale Discussion', 'ln', 'md']);
+    for (const k of LSR_OF[h.id] || ['tornado', 'wind', 'hail']) it.push([H.LSR_COLOR[k], `${k === 'wind' ? 'Wind damage' : k === 'tornado' ? 'Tornado' : 'Hail'} report`, '', 'lsr']);
+  } else if (h.id === 'fire') it.push(...Object.values(H.FIRE_CAT).map(c => [c.fill, c.term, '', 'fwo'])); else if (h.id === 'flood') it.push(...Object.values(H.FLOOD_CAT).map(c => [c.color, c.label]));
   else if (h.id === 'quake' || h.id === 'tsunami') it.push(['#ff3b5c', 'Past day'], ['#ff9f1c', 'Past 2 to 7 days'], ['#ffd166', 'Older']);
   else if (h.id === 'volcano') it.push(...Object.entries(H.AVIATION).map(([k, c]) => [c, `Aviation ${k.toLowerCase()}`]));
   else if (h.id === 'tropical') it.push(['#ffffff', 'Forecast cone'], ['#DC143C', 'Hurricane warning', 'ln'], ['#FF00FF', 'Hurricane watch', 'ln'], ['#B22222', 'Tropical storm warning', 'ln'], ['#ff9f1c', 'Outlook area']);

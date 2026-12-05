@@ -9,7 +9,7 @@ import { phoneInput, readPhone } from './phone.js';
 import { BUILT_IN, SOURCES, VERIFY_NOTE, listToText, textToItems } from './typing.js';
 import { mountAreaPicker } from './areapick.js';
 import { specLabel, myChoice, setMyChoice, agencyArea } from './watcharea.js';
-import { saSettings } from './eocstatus.js';
+import { saSettings, LEVELS, LEVEL_ORDER, levelText } from './eocstatus.js';
 import { TX_COUNTIES, US_STATES, NWS_OFFICES, datalist, knownAgencies } from './lists.js';
 
 mountShell({ module: 'settings' });
@@ -61,8 +61,12 @@ const SECTIONS = {
     <div class="stcard"><h2>Operational Periods</h2>
       <div class="row three"><label>Length (hours)<input id="ag_opHours" type="number" min="1" max="72" value="${esc(a.opHours)}"></label>${field('ag_opShift', 'Shift change (optional)', a.opShift, 'placeholder="07:00"')}</div>
       <p class="hint">With a shift change of 07:00 and 12-hour periods, the first period of a new incident runs to the next 07:00 or 19:00, then 12 hours at a time.</p>
-      <div class="row three"><label>Normal operations period (hours)<input id="ag_saHours" type="number" min="1" max="72" value="${esc(saSettings(a).normalHours)}"></label>${field('ag_saStart', 'Daily start time', saSettings(a).start, 'placeholder="07:00"')}</div>
-      <p class="hint">Situational awareness looks across one Operational Period. During normal operations that is this length (24 hours unless changed) from the daily start time. When the EOC is activated it follows the active incident's Operational Period, or the length above.</p></div>
+      <div class="row three"><label>Steady-state period (hours)<input id="ag_saHours" type="number" min="1" max="72" value="${esc(saSettings(a).normalHours)}"></label>${field('ag_saStart', 'Daily start time', saSettings(a).start, 'placeholder="07:00"')}</div>
+      <p class="hint">Situational awareness looks across one Operational Period. At Level IV Normal Conditions that is this length (24 hours unless changed) from the daily start time. At Level III Increased Readiness it follows the active incident's Operational Period if there is one, else this length. At Levels II and I it follows the active incident's Operational Period, or the length above.</p></div>
+    <div class="stcard"><h2>EOC readiness levels</h2>
+      <p class="hint">The EOC status uses the Texas State Operations Center levels, IV (normal) to I (highest), so the county and the state speak the same words. Write what each level means in your emergency management plan: who reports, hours, and what changes. It shows beside each level when the EOC Director sets the status. Leave a box empty to use the starting wording shown.</p>
+      ${LEVEL_ORDER.map(k => `<label>${esc(levelText(k))}<textarea id="sm_${k}" rows="2" placeholder="${esc(LEVELS[k].means)}">${esc(a.socMeans?.[k] || '')}</textarea></label>`).join('')}
+      <p class="hint">The starting wording for Levels IV to II follows older Texas SOC briefing material; TDEM's current plan has no public definitions. Level I has none to quote. Confirm all four against your plan.</p></div>
     <div class="stcard"><h2>Watch area</h2>
       <p class="hint">The jurisdiction that Hazard Awareness and Situational Awareness watch for everyone, unless a person picks their own (Preferences). Anything touching any part of it is flagged: warnings that touch the city limits or county, and county-wide alerts for the counties it sits in.</p>
       <p>Now: <b id="agAreaNow">${esc(specLabel(agencyArea()))}</b></p><div id="agArea"></div></div>`;
@@ -138,6 +142,8 @@ body.addEventListener('input', (e) => {
   } else if (id.startsWith('ag_')) {
     const k = id.slice(3);
     saveAgency({ [k]: k === 'state' || k === 'nwsOffice' ? v.toUpperCase() : k === 'opHours' ? Math.max(1, +v || 12) : k === 'saHours' ? Math.max(1, +v || 24) : v }); flash();
+  } else if (id.startsWith('sm_')) {
+    saveAgency({ socMeans: { ...(agency().socMeans || {}), [id.slice(3)]: v } }); flash();
   } else if (id === 'pr_units') { try { localStorage.setItem('plumescope:units', v); } catch { /* ignore */ } flash(); }
   else if (e.target.closest('.tyrow')) saveTyping({ custom: readCustom() });
   else if (id === 'pr_meFromProfile') { store.saveSettings({ meFromProfile: v }); flash(); }

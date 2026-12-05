@@ -6,13 +6,18 @@ import { inArea } from './watcharea.js';
 
 // The hazards on the board. `alerts` hazards come from NWS alerts alone.
 export const HAZ = [
-  { id: 'severe', label: 'Tornado & severe storms', icon: '⛈', assess: H.assessSevere, layers: ['otlk', 'watch', 'md', 'warn', 'lsr'], radar: true, links: [['SPC', 'https://www.spc.noaa.gov/'], ['NWS', 'https://www.weather.gov/']] },
+  // Severe weather in SPC's terms: the categorical risk for severe thunderstorms,
+  // and the three threats it is built from, each with its own probability.
+  { id: 'severe', label: 'Severe thunderstorms', icon: '⛈', assess: H.assessSevere, layers: ['otlk', 'watch', 'md', 'warn', 'lsr'], radar: true, otlk: 'cat', links: [['SPC outlooks', 'https://www.spc.noaa.gov/products/outlook/'], ['What the categories mean', 'https://www.spc.noaa.gov/misc/about.html'], ['NWS', 'https://www.weather.gov/']] },
+  { id: 'tornado', label: 'Tornadoes', icon: '🌪', assess: (D, A) => H.assessThreat(D, A, 'tornado'), layers: ['otlk', 'watch', 'warn', 'lsr'], radar: true, otlk: 'torn', links: [['SPC outlooks', 'https://www.spc.noaa.gov/products/outlook/'], ['Probabilities and categories', 'https://www.spc.noaa.gov/about/outlooks']] },
+  { id: 'tstmwind', label: 'Damaging thunderstorm winds', icon: '🌬', assess: (D, A) => H.assessThreat(D, A, 'tstmwind'), layers: ['otlk', 'watch', 'warn', 'lsr'], radar: true, otlk: 'wind', links: [['SPC outlooks', 'https://www.spc.noaa.gov/products/outlook/'], ['Probabilities and categories', 'https://www.spc.noaa.gov/about/outlooks']] },
+  { id: 'hail', label: 'Large hail', icon: '🧊', assess: (D, A) => H.assessThreat(D, A, 'hail'), layers: ['otlk', 'watch', 'warn', 'lsr'], radar: true, otlk: 'hail', links: [['SPC outlooks', 'https://www.spc.noaa.gov/products/outlook/'], ['Probabilities and categories', 'https://www.spc.noaa.gov/about/outlooks']] },
   { id: 'tropical', label: 'Hurricane & tropical', icon: '🌀', assess: H.assessTropical, layers: ['tc', 'warn'], links: [['NHC', 'https://www.nhc.noaa.gov/']] },
   { id: 'flood', label: 'Flood & flash flood', icon: '🌊', assess: H.assessFlood, layers: ['gauge', 'warn', 'lsr'], radar: true, links: [['River gauges', 'https://water.noaa.gov/'], ['WPC rainfall', 'https://www.wpc.ncep.noaa.gov/qpf/excessive_rainfall_outlook_ero.php']] },
   { id: 'winter', label: 'Winter storm & cold', icon: '❄', assess: (D, A) => H.assessAlerts(D, A, 'winter', 'No winter or cold alerts'), layers: ['warn'], radar: true, links: [['WPC winter', 'https://www.wpc.ncep.noaa.gov/wwd/winter_wx.shtml']] },
   { id: 'heat', label: 'Extreme heat', icon: '🌡', assess: (D, A) => H.assessAlerts(D, A, 'heat', 'No heat alerts'), layers: ['warn'], links: [['HeatRisk', 'https://www.wpc.ncep.noaa.gov/heatrisk/']] },
-  { id: 'wind', label: 'High wind & dust', icon: '💨', assess: (D, A) => H.assessAlerts(D, A, 'wind', 'No wind alerts'), layers: ['warn'] },
-  { id: 'fire', label: 'Fire weather', icon: '🔥', assess: (D, A) => H.assessAlerts(D, A, 'fire', 'No fire weather alerts'), layers: ['warn'], links: [['SPC fire outlook', 'https://www.spc.noaa.gov/products/fire_wx/'], ['Wildland Fire tool', 'wildland.html']] },
+  { id: 'wind', label: 'High wind (non-thunderstorm) & dust', icon: '💨', assess: (D, A) => H.assessAlerts(D, A, 'wind', 'No wind alerts'), layers: ['warn'] },
+  { id: 'fire', label: 'Fire weather', icon: '🔥', assess: H.assessFire, layers: ['warn', 'fwo'], links: [['SPC fire weather outlook', 'https://www.spc.noaa.gov/products/fire_wx/'], ['Wildland Fire tool', 'wildland.html']] },
   { id: 'quake', label: 'Earthquake', icon: '〰', assess: H.assessQuake, layers: ['quake'], links: [['USGS', 'https://earthquake.usgs.gov/earthquakes/map/']] },
   { id: 'tsunami', label: 'Tsunami', icon: '🌊', assess: H.assessTsunami, layers: ['quake', 'warn'], links: [['tsunami.gov', 'https://www.tsunami.gov/']] },
   { id: 'volcano', label: 'Volcano & ash', icon: '🌋', assess: H.assessVolcano, layers: ['volc'], links: [['USGS volcanoes', 'https://www.usgs.gov/programs/VHP/volcano-updates']] },
@@ -21,15 +26,20 @@ export const hz = (id) => HAZ.find(h => h.id === id) || HAZ[0];
 
 // Suggestions for the EOC by level. A starting point; the hazard annex rules.
 export const ACTIONS = {
-  severe: { 2: ['Brief the EOC Director and PIO on timing and the threats (tornado, wind, hail).', 'Check the SKYWARN spotter activation plan with the NWS office.', 'Test outdoor warning sirens on schedule; confirm WEA/IPAWS log-in works.', 'Remind schools, events and shelters of their severe weather plans.'],
-    3: ['Activate spotters; open a line to the NWS office (NWSChat or phone).', 'Staff the EOC at monitoring level through the event window.', 'Pre-stage debris clearance and damage assessment teams out of the storm path.', 'Push "know where you will shelter" messaging before storms arrive.'],
-    4: ['Sound sirens per policy for warnings covering the area.', 'Send WEA/IPAWS if a warning needs local amplification.', 'Start Field Reports for damage; plan search and rescue for any touchdown.', 'Open shelters for displaced residents once storms pass.'] },
+  severe: { 2: ['Brief the EOC Director and PIO on the SPC category, timing and which threats drive it (tornado, wind, hail).', 'Check the SKYWARN spotter activation plan with the NWS office.', 'Confirm WEA/IPAWS log-in works.', 'Remind schools, events and shelters of their severe weather plans.'],
+    3: ['Activate spotters; open a line to the NWS office (NWSChat or phone).', 'Staff the EOC through the event window.', 'Pre-stage debris clearance and damage assessment teams out of the storm path.'],
+    4: ['Start Field Reports for damage as storms pass.', 'Open shelters for displaced residents once storms pass.'] },
+  tornado: { 2: ['Push "know where you will shelter" messaging before storms arrive.', 'Test outdoor warning sirens on schedule.'],
+    3: ['Check siren activation authority and who holds it through the watch.', 'Remind mobile home parks, schools and large venues where to shelter.'],
+    4: ['Sound sirens per policy for warnings covering the area.', 'Send WEA/IPAWS if a warning needs local amplification.', 'Plan search and rescue for any touchdown.'] },
+  tstmwind: { 2: ['Brief utilities and public works on downed trees and lines.'], 3: ['Stage debris clearance and line crews out of the storm path.', 'Message securing loose outdoor items and staying away from downed lines.'], 4: ['Expect widespread outages and blocked roads; plan generator and fuel priorities.'] },
+  hail: { 2: ['Message moving vehicles and equipment under cover.'], 3: ['Plan for roof and window damage reports after storms (Field Reports).'], 4: ['Stage tarps and temporary roofing resources for after the storms.'] },
   tropical: { 2: ['Review the hurricane annex timeline and decision points.', 'Check fuel, generators, shelter and evacuation transport (ESF 1).'], 3: ['Hold a coordination call with the NWS office, school districts and utilities.', 'Plan evacuation zones and contraflow decisions in the Evacuation tool.'], 4: ['Execute evacuation orders and open shelters.', 'Pre-position resources outside the surge and wind zones.'] },
   flood: { 2: ['Check low-water crossings and barricade stock (Road Closures).', 'Brief PIO: "Turn around, don\'t drown."'], 3: ['Close known flooding roads; stage swift-water rescue.', 'Watch the river gauges and forecast crests.'], 4: ['Evacuate threatened areas; open shelters.', 'Request swift-water and high-water vehicles through Resource Requests.'] },
   winter: { 2: ['Check road treatment stock and crews (ESF 3).', 'Warming centers: confirm sites and staffing.'], 3: ['Open warming centers; check on vulnerable residents and STEER registrants.', 'Coordinate with utilities on outage restoration.'] },
   heat: { 2: ['Open cooling centers; message hydration and checking on neighbors.'], 3: ['Extend cooling center hours; welfare checks for vulnerable residents.'] },
   wind: { 2: ['Brief utilities and public works on downed trees and lines.'], 3: ['Secure loose items at public sites; stage debris clearance.'] },
-  fire: { 2: ['Consider burn ban; brief fire departments.'], 3: ['Pre-position wildland resources; check Wildland Fire tool for spread.'] },
+  fire: { 2: ['Consider burn ban; brief fire departments.'], 3: ['Pre-position wildland resources; check Wildland Fire tool for spread.'], 4: ['Staff for multiple fast-moving fires; review evacuation triggers.'] },
   quake: { 2: ['Check for damage reports; inspect critical facilities and bridges.'], 3: ['Activate damage assessment; check dams and pipelines.'], 4: ['Full activation: search and rescue, shelters, utilities.'] },
   tsunami: { 1: ['Watch tsunami.gov for a message for your coast.'], 2: ['Prepare to evacuate tsunami zones.'], 3: ['Evacuate tsunami hazard zones now.'] },
   volcano: { 2: ['Check ash advisories for aviation and air quality messaging.'] },
@@ -43,6 +53,7 @@ export async function fetchInto(D, src, area, { lsrHours = 24 } = {}) {
   await Promise.all([
     grab('alertsState', () => H.alertsIn(st)),
     grab('otlk1', () => H.spcOutlook(1)), grab('otlk2', () => H.spcOutlook(2)), grab('otlk3', () => H.spcOutlook(3)),
+    grab('fire1', () => H.spcFire(1)), grab('fire2', () => H.spcFire(2)),
     grab('watches', () => H.spcWatches()), grab('mds', () => H.spcMDs()),
     grab('lsr', () => H.stormReports(st, lsrHours)),
     grab('tropical', () => H.tropical()),
@@ -73,6 +84,6 @@ const overlaps = (s, e, start, end) => (s ? Date.parse(s) : -Infinity) < end && 
 export function windowed(D, start, end) {
   const W = { ...D };
   W.alertsHere = (D.alertsHere || []).filter(a => overlaps(a.onset, a.expires, start, end));
-  for (const k of ['otlk1', 'otlk2', 'otlk3']) { const o = D[k]; if (o?.valid && !overlaps(o.valid, o.expires, start, end)) W[k] = null; }
+  for (const k of ['otlk1', 'otlk2', 'otlk3', 'fire1', 'fire2']) { const o = D[k]; if (o?.valid && !overlaps(o.valid, o.expires, start, end)) W[k] = null; }
   return W;
 }

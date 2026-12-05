@@ -47,3 +47,5 @@ body.tv .eocbar { top: 0; padding: 14px 24px; } body.tv .eoclv { font-size: 30px
 body.tv .sagrid { top: 104px; grid-template-columns: minmax(420px, 560px) 1fr; }
 body.tv .sahead, body.tv .saarea, body.tv .sacfg, body.tv .rhow, body.tv .hzsrc, body.tv #statusForm, body.tv #brief { display: none; }
 body.tv .sat { font-size: 18px; } body.tv .sat > span { font-size: 15px; } body.tv .sai { font-size: 24px; }
+.evlegend .ramp i { width: 10px; margin-right: -3px; border-radius: 2px; }
+.evlegend .ramp i:last-of-type { margin-right: 4px; }
