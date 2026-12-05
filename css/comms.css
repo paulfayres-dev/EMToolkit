@@ -22,7 +22,7 @@
 .cmpri h3 { margin: 4px 0; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .cmpri ul { margin: 4px 0; padding-left: 18px; }
 .cmpri li { margin: 4px 0; }
-#statusBox textarea { width: 100%; font: 12.5px var(--mono, ui-monospace, monospace); }
+#statusBox textarea { width: 100%; font: 12.5px var(--mono, ui-monospace, monospace); background: rgba(5,9,14,.6); border: 1px solid var(--line); border-radius: 8px; color: var(--text); padding: 7px 9px; resize: vertical; }
 @media (max-width: 1100px) { .cmx .trgrid { grid-template-columns: 1fr 1fr; } #colS { grid-column: 1 / -1; } }
 @media (max-width: 700px) { .cmx .trgrid { grid-template-columns: 1fr; } .cmrow.two { grid-template-columns: 1fr; } }
 .cmnet { margin-bottom: 10px; }

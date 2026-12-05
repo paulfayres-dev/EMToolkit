@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Public Works · EM Toolkit</title>
+<meta name="description" content="ESF 3 public works board: public infrastructure damage by FEMA Public Assistance category with cost estimates against the county threshold, building safety placards, and debris sites, loads and volumes, on a map.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='%230d131c' stroke='%234cc9f0' stroke-width='2'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='Arial' font-weight='700' font-size='13' fill='%23ffd166'%3EPW%3C/text%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/evacuation.css">
+<link rel="stylesheet" href="css/esf1.css">
+<link rel="stylesheet" href="css/publicworks.css">
+</head>
+<body class="evx pwx">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="evgrid">
+  <aside class="evpanel" id="panel">
+    <div class="evbar">
+      <label>Incident<select id="inc"></select></label>
+      <label>You are<input id="me" list="dirNames" placeholder="Your name" autocomplete="off"></label>
+    </div>
+    <div class="pwtabs" role="tablist">
+      <button role="tab" data-tab="pa" class="on">Damage <span id="tnPa"></span></button>
+      <button role="tab" data-tab="bld">Buildings <span id="tnBld"></span></button>
+      <button role="tab" data-tab="deb">Debris <span id="tnDeb"></span></button>
+      <button class="small" id="bStatus" title="Public works status in plain words for the briefing">Status</button>
+    </div>
+    <section id="statusBox" class="cform hidden"></section>
+
+    <section class="pwtab" id="tab-pa">
+      <div class="pwthr" id="thr"></div>
+      <div class="evh"><h2>Public infrastructure damage</h2><button class="small primary" data-add="site">+ Site</button><button class="small" data-csv="site">CSV</button></div>
+      <section class="cform hidden" id="f-site"></section>
+      <div id="sites"></div>
+    </section>
+
+    <section class="pwtab hidden" id="tab-bld">
+      <div class="tally" id="bTally"></div>
+      <div class="evh"><h2>Building safety</h2><button class="small primary" data-add="insp">+ Building</button><button class="small" data-csv="insp">CSV</button></div>
+      <section class="cform hidden" id="f-insp"></section>
+      <div class="cfilter"><label>Show<select id="bFilter"><option value="">All</option><option value="unsafe">Unsafe</option><option value="restricted">Restricted use</option><option value="inspected">Inspected</option><option value="pending">Not yet inspected</option></select></label></div>
+      <div id="insps"></div>
+    </section>
+
+    <section class="pwtab hidden" id="tab-deb">
+      <div class="tally" id="dTally"></div>
+      <div class="evh"><h2>Debris sites</h2><button class="small primary" data-add="dsite">+ Site</button></div>
+      <section class="cform hidden" id="f-dsite"></section>
+      <div id="dsites"></div>
+      <div class="evh"><h2>Load tickets</h2><button class="small primary" data-add="load">+ Load</button><button class="small" data-csv="load">CSV</button></div>
+      <section class="cform hidden" id="f-load"></section>
+      <div id="loads"></div>
+      <details class="pwest" id="estBox"><summary>Progress against the debris estimate</summary><div id="est"></div></details>
+    </section>
+
+    <details class="rhow"><summary>How this works</summary>
+      <ol>
+        <li><b>Damage:</b> each damaged public road, bridge, building, park or utility is a site, with its FEMA Public Assistance category, the work it needs and a cost estimate. The total is set against your county's per capita indicator, which FEMA uses with the statewide figure when it weighs a major disaster declaration. Estimates are for that decision and for the Texas damage report; they are not a claim.</li>
+        <li><b>Buildings:</b> log each building evaluated and the placard posted: Inspected (green), Restricted use (yellow) or Unsafe (red), with any restrictions. Unsafe buildings show in red on the map.</li>
+        <li><b>Debris:</b> open each temporary debris site with its capacity. Record each load as it is ticketed: truck, capacity, how full, debris type and where it went. Volumes add up by type and by site, and a site warns as it fills.</li>
+        <li><b>Place on the map</b> with the Place button in any form, then click the map. Private homes stay in Field Reports with their FEMA damage level.</li>
+        <li>Opening, closing and status changes go on the incident log with your name and the time. <b>Status</b> writes the picture in plain words for the briefing.</li>
+        <li>Keep photos with the record in your own system; this page keeps the record and the numbers.</li>
+      </ol>
+    </details>
+  </aside>
+  <div class="evmap"><div id="map"></div><div class="evlegend" id="legend"></div><div class="placing hidden" id="placing">Click the map to place it. <button class="small" id="bPlaceCancel">Cancel</button></div></div>
+</main>
+<datalist id="dirNames"></datalist>
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="vendor/maplibre-gl.js"></script>
+<script type="module" src="js/publicworks.js"></script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+// Public Works (ESF 3): PA totals and thresholds, placards, debris loads and the status text.
+import { paTotals, threshold, indicatorFor, placardTally, loadCY, debrisTotals, statusText, TX_POP_2020 } from '../js/pwlib.js';
+let fail = 0;
+const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); if (!c) fail++; };
+ok(indicatorFor('2026-11-20T00:00:00Z').county === 5.03 && indicatorFor('2026-10-01').state === 2.01, 'indicator from Oct 1, 2026: $5.03 county, $2.01 state');
+ok(indicatorFor('2026-09-30T23:00:00Z').county === 4.86 && indicatorFor('2025-10-01').state === 1.94, 'indicator Oct 1, 2025 to Sept 30, 2026: $4.86 and $1.94');
+ok(indicatorFor('2025-06-01') === null, 'older incidents: no indicator, check the notice');
+const sites = [{ cat: 'A', estimate: 400000 }, { cat: 'C', estimate: 450000 }, { cat: 'F' }, { cat: 'C', estimate: 5, deletedAt: 'x' }];
+const p = paTotals(sites);
+ok(p.total === 850000 && p.emergency === 400000 && p.permanent === 450000 && p.n === 3 && p.noEstimate === 1, 'PA totals, split, and sites without an estimate');
+const t = threshold({ total: p.total, population: 145310, startedAt: '2026-11-20' });
+ok(Math.round(t.county) === 730909 && t.pct > 1.16 && t.pct < 1.17, 'Kaufman: 145,310 x $5.03 = $730,909; 116%');
+ok(Math.round(t.state) === Math.round(TX_POP_2020 * 2.01), 'Texas statewide indicator from the 2020 population');
+ok(placardTally([{ placard: 'unsafe' }, { placard: 'unsafe' }, { placard: 'restricted' }, {}]).unsafe === 2, 'placard tally; no placard counts as waiting');
+ok(loadCY({ capacity: 50, pct: 80 }) === 40, 'load CY = capacity x percent full');
+const d = debrisTotals([{ capacity: 50, pct: 80, type: 'veg', siteId: 's' }, { capacity: 50, pct: 100, type: 'cd', siteId: 's', void: true }, { capacity: 20, pct: 50, type: 'cd', siteId: 's' }], [{ id: 's', name: 'Barn', capacity: 100 }]);
+ok(d.total === 50 && d.byType.veg === 40 && d.byType.cd === 10 && d.loads === 2 && d.sites[0].full === 0.5, 'debris totals skip void loads; site fill');
+const txt = statusText({ incident: { name: 'Tornado', startedAt: '2026-11-20' }, sites, insp: [{ placard: 'unsafe' }], loads: [{ capacity: 50, pct: 80, type: 'veg', siteId: 's' }], dsites: [{ id: 's', name: 'Barn', capacity: 100 }], county: { name: 'Kaufman', population: 145310 } });
+ok(/Kaufman County threshold: \$730,909/.test(txt) && /1 unsafe \(red\)/.test(txt) && /Barn: open, 40 CY of 100 CY \(40% full\)/.test(txt), 'status text');
+ok(!/—/.test(txt), 'no em dashes');
+if (fail) { console.log(`${fail} FAILED`); process.exit(1); } else console.log('ALL PASS');

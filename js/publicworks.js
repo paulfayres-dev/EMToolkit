@@ -1,0 +1,303 @@
+// Public Works (ESF 3): public infrastructure damage by FEMA Public Assistance
+// category against the county threshold, building safety placards, and
+// debris sites and load tickets, on one map. Changes go on the incident log.
+import * as store from './store.js';
+import { esc } from './store.js';
+import { mountShell } from './shell.js';
+import { currentUser, setCurrentUser, directory, positionOf } from './messaging.js';
+import { buildStyle } from './mapview.js';
+import { when } from './when.js';
+import { addBoundaries, BOUNDARY_GROUPS, layerPanel } from './maplayers.js';
+import { PA_CATS, SITE_STATUS, PLACARDS, EVALS, DEBRIS, paTotals, threshold, indicatorFor, money, placardTally, loadCY, debrisTotals, statusText } from './pwlib.js';
+import { ESTIMATE } from './debrisest.js';
+
+mountShell({ module: 'publicworks' });
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const S = { inc: null, tab: 'pa', form: null, edit: null, open: null, place: null, draft: null };
+function toast(msg, err, ms = 4500) { const t = $('#toast'); t.innerHTML = msg; t.classList.toggle('err', !!err); t.classList.remove('hidden'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), ms); }
+const me = () => currentUser();
+const needMe = () => { if (me()) return true; toast('Type your name in "You are" first, so the entry is credited to you.', true); $('#me').focus(); return false; };
+const incs = () => store.list('incidents').sort((a, b) => (a.status === 'closed') - (b.status === 'closed') || b.updatedAt.localeCompare(a.updatedAt));
+const inc = () => S.inc && store.get('incidents', S.inc);
+const now = () => new Date().toISOString();
+function download(name, text, type) { const u = URL.createObjectURL(new Blob([text], { type })); const l = document.createElement('a'); l.href = u; l.download = name; l.click(); setTimeout(() => URL.revokeObjectURL(u), 2000); }
+const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+const fileBase = () => (inc()?.name || 'incident').replace(/[^\w-]+/g, '_');
+const of = (col) => S.inc ? store.list(col, x => x.incidentId === S.inc).sort((a, b) => a.n - b.n) : [];
+const nextN = (col) => store.list(col, x => x.incidentId === S.inc).length + 1;
+function log(text, extra = {}) { store.put('log', { incidentId: S.inc, kind: 'action', text, at: now(), from: me() || '', fromPosition: positionOf(me(), S.inc) || '', auto: true, esf: 3, exercise: !!inc()?.exercise, ...extra }); }
+const cy = (n) => `${Math.round(n).toLocaleString('en-US')} CY`;
+const EMPTY = { type: 'FeatureCollection', features: [] };
+
+// ── counties (Census 2020 population, from TIGERweb) ─────────────────────
+const CTY_URL = 'https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/tigerWMS_Census2020/MapServer/82/query?where=STATE%3D%2748%27&outFields=BASENAME,COUNTY,POP100&returnGeometry=false&orderByFields=BASENAME&f=json';
+let COUNTIES = null;
+try { COUNTIES = JSON.parse(localStorage.getItem('emt:txCounties') || 'null'); } catch { /* none */ }
+async function loadCounties() {
+  if (COUNTIES?.length) return COUNTIES;
+  try {
+    const r = await fetch(CTY_URL); const j = await r.json();
+    COUNTIES = j.features.map(f => ({ code: f.attributes.COUNTY, name: f.attributes.BASENAME, population: f.attributes.POP100 }));
+    try { localStorage.setItem('emt:txCounties', JSON.stringify(COUNTIES)); } catch { /* full */ }
+  } catch { COUNTIES = []; }
+  renderPA(); return COUNTIES;
+}
+const county = () => (COUNTIES || []).find(c => c.code === store.settings().pwCounty) || null;
+
+// ── render ──────────────────────────────────────────────────────────────
+function renderIncidents() {
+  const list = incs();
+  $('#inc').innerHTML = list.length ? list.map(i => `<option value="${i.id}"${i.id === S.inc ? ' selected' : ''}>${esc(i.name || 'Untitled incident')}${i.exercise ? ' (exercise)' : ''}${i.status === 'closed' ? ' (closed)' : ''}</option>`).join('') : '<option value="">No incidents yet</option>';
+  if (!list.some(i => i.id === S.inc)) S.inc = list[0]?.id || null;
+  $('#me').value = me() || '';
+  $('#dirNames').innerHTML = directory().names.map(n => `<option>${esc(n)}</option>`).join('');
+}
+function render() {
+  if (!S.inc) { for (const id of ['thr', 'sites', 'insps', 'dsites', 'loads', 'bTally', 'dTally']) $(`#${id}`).innerHTML = ''; $('#thr').innerHTML = '<p class="hint">Create an incident on the <a href="ops.html">Incident Log</a> first.</p>'; drawMap(); return; }
+  renderPA(); renderBld(); renderDeb(); drawMap();
+}
+function pill(c, label) { return `<span class="ast" style="border-color:${c};color:${c}">${esc(label)}</span>`; }
+function renderPA() {
+  if (!S.inc) return;
+  const sites = of('pwsites'), p = paTotals(sites), c = county(), t = threshold({ total: p.total, population: c?.population, startedAt: inc()?.startedAt || inc()?.createdAt });
+  $('#tnPa').textContent = sites.length ? `(${sites.length})` : '';
+  const ind = indicatorFor(inc()?.startedAt || inc()?.createdAt);
+  const bar = t.county ? Math.min(100, t.pct * 100) : 0;
+  $('#thr').innerHTML = `<div class="pwthrh"><div><span class="pwbig">${money(p.total)}</span><span class="faint"> estimated, ${p.n} site${p.n === 1 ? '' : 's'}${p.noEstimate ? `, ${p.noEstimate} without an estimate` : ''}</span></div>
+      <label class="inl">County<select id="cty"><option value="">${COUNTIES ? 'Pick your county' : 'Loading counties…'}</option>${(COUNTIES || []).map(x => `<option value="${x.code}"${x.code === c?.code ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label></div>
+    ${t.county ? `<div class="pwbar${t.pct >= 1 ? ' over' : ''}"><i style="width:${bar}%"></i></div>
+      <p class="meta">${Math.round(t.pct * 100)}% of the ${esc(c.name)} County indicator: ${money(t.county)} (${c.population.toLocaleString('en-US')} people, 2020 census, x $${t.ind.county.toFixed(2)}). Texas statewide indicator: ${money(t.state)}.</p>`
+      : c && !ind ? '<p class="meta">This incident started before the indicators in this toolkit (October 1, 2025). Check FEMA\'s notice for that year.</p>' : '<p class="meta">Pick your county to compare the estimate with its FEMA per capita indicator.</p>'}
+    <p class="meta">Emergency work (A, B) ${money(p.emergency)} · permanent work (C to G) ${money(p.permanent)}</p>`;
+  const rows = Object.entries(PA_CATS).filter(([k]) => p.by[k].n);
+  if (rows.length) $('#thr').innerHTML += `<div class="pwcats">${rows.map(([k, v]) => `<span><b>${k}</b> ${esc(v.label)} <em>${money(p.by[k].cost)}</em></span>`).join('')}</div>`;
+  $('#sites').innerHTML = sites.map(siteCard).join('') || '<p class="hint">No sites yet. Add each damaged public road, bridge, building, park or utility with its category and a cost estimate.</p>';
+}
+function siteCard(s) {
+  const on = S.open === s.id, st = SITE_STATUS[s.status] || SITE_STATUS.reported, cat = PA_CATS[s.cat];
+  return `<div class="ccard${on ? ' on' : ''}${s.status === 'done' ? ' re' : ''}" style="--c:${st.color}" data-open="${s.id}">
+    <div class="ch"><span class="an">${esc(s.cat || '?')}</span><div class="am"><b>${esc(s.name)}</b><span>${esc(cat?.label || '')}${s.owner ? ` · ${esc(s.owner)}` : ''}${+s.estimate ? ` · ${money(+s.estimate)}` : ' · no estimate'}${s.lat == null ? ' · not on map' : ''}</span></div>${pill(st.color, st.label)}</div>
+    ${on ? `<div class="cd">${s.desc ? `<p>${esc(s.desc)}</p>` : ''}
+      <p class="meta">${esc(cat?.work === 'emergency' ? 'Emergency work' : 'Permanent work')}${s.insured ? ' · insured' : ''} · reported ${esc(when(s.reportedAt))}${s.reportedBy ? ` by ${esc(s.reportedBy)}` : ''}</p>
+      <div class="btns">${Object.entries(SITE_STATUS).filter(([k]) => k !== s.status).map(([k, v]) => `<button class="small" data-sst="${k}">${esc(v.label)}</button>`).join('')}<button class="small" data-edit="site">Edit</button></div></div>` : ''}</div>`;
+}
+function renderBld() {
+  if (!S.inc) return;
+  const all = of('pwinsp'), t = placardTally(all), f = $('#bFilter').value;
+  $('#tnBld').textContent = all.length ? `(${all.length})` : '';
+  $('#bTally').innerHTML = ['unsafe', 'restricted', 'inspected', 'pending'].map(k => `<span class="t${k === 'unsafe' && t.unsafe ? ' hot' : ''}" style="--c:${PLACARDS[k].color}"><b>${t[k]}</b> ${esc(PLACARDS[k].label.toLowerCase())}</span>`).join('');
+  const L = all.filter(i => !f || i.placard === f).sort((a, b) => ['unsafe', 'restricted', 'pending', 'inspected'].indexOf(a.placard) - ['unsafe', 'restricted', 'pending', 'inspected'].indexOf(b.placard) || b.n - a.n);
+  $('#insps').innerHTML = L.map(inspCard).join('') || `<p class="hint">${all.length ? 'None with that placard.' : 'No buildings yet. Add each one evaluated, or one waiting for an inspector.'}</p>`;
+}
+function inspCard(i) {
+  const on = S.open === i.id, P = PLACARDS[i.placard] || PLACARDS.pending;
+  return `<div class="ccard${on ? ' on' : ''}" style="--c:${P.color}" data-open="${i.id}">
+    <div class="ch"><span class="an">B${i.n}</span><div class="am"><b>${esc(i.addr || 'No address')}</b><span>${esc(i.use || '')}${i.eval ? ` · ${esc(EVALS[i.eval] || i.eval)}` : ''}${i.inspector ? ` · ${esc(i.inspector)}` : ''}${i.inspectedAt ? ` · ${esc(when(i.inspectedAt))}` : ''}</span></div>${pill(P.color, P.label)}</div>
+    ${on ? `<div class="cd"><p class="meta">${esc(P.means)}.</p>${i.restrict ? `<p><b>Restrictions:</b> ${esc(i.restrict)}</p>` : ''}${i.note ? `<p class="meta">${esc(i.note)}</p>` : ''}
+      <div class="btns">${['inspected', 'restricted', 'unsafe'].filter(k => k !== i.placard).map(k => `<button class="small" data-plc="${k}" style="border-left:3px solid ${PLACARDS[k].color}">Post ${esc(PLACARDS[k].label.toLowerCase())}</button>`).join('')}<button class="small" data-edit="insp">Edit</button></div></div>` : ''}</div>`;
+}
+function renderDeb() {
+  if (!S.inc) return;
+  const ds = of('debrissites'), L = of('debrisloads'), d = debrisTotals(L, ds);
+  $('#tnDeb').textContent = d.total ? `(${cy(d.total)})` : '';
+  $('#dTally').innerHTML = `<span class="t" style="--c:#ff9f1c"><b>${Math.round(d.total).toLocaleString('en-US')}</b> CY hauled</span><span class="t" style="--c:#4cc9f0"><b>${d.loads}</b> loads</span>${Object.entries(d.byType).filter(([, v]) => v).map(([k, v]) => `<span class="t" style="--c:${DEBRIS[k].color}"><b>${Math.round(v).toLocaleString('en-US')}</b> ${esc(DEBRIS[k].label.toLowerCase())}</span>`).join('')}`;
+  $('#dsites').innerHTML = d.sites.map(s => { const on = S.open === s.id, hot = s.full != null && s.full >= 0.8;
+    return `<div class="ccard${on ? ' on' : ''}${s.open === false ? ' re' : ''}" style="--c:${s.open === false ? '#6b7a8c' : hot ? '#ff3b5c' : '#ff9f1c'}" data-open="${s.id}"><div class="ch"><span class="an">D${s.n}</span><div class="am"><b>${esc(s.name)}</b><span>${cy(s.cy)}${+s.capacity ? ` of ${cy(+s.capacity)}` : ''}${s.accepts?.length ? ` · ${esc(s.accepts.map(k => DEBRIS[k]?.label).filter(Boolean).join(', '))}` : ''}</span></div>${s.full != null ? `<span class="ast${hot ? ' hotb' : ''}">${Math.round(s.full * 100)}% full</span>` : `<span class="ast">${s.open === false ? 'Closed' : 'Open'}</span>`}</div>
+      ${on ? `<div class="cd">${s.addr ? `<p class="meta">${esc(s.addr)}</p>` : ''}${s.note ? `<p class="meta">${esc(s.note)}</p>` : ''}<div class="btns"><button class="small" data-dso="${s.open === false ? 'open' : 'close'}">${s.open === false ? 'Reopen' : 'Close'}</button><button class="small" data-edit="dsite">Edit</button></div></div>` : ''}</div>`; }).join('') || '<p class="hint">No debris sites. Open each temporary debris storage and reduction site with its capacity.</p>';
+  const recent = L.slice().reverse().slice(0, 30);
+  $('#loads').innerHTML = recent.map(l => `<div class="pwload${l.void ? ' void' : ''}"><span class="mono">${esc(l.ticket || `L${l.n}`)}</span><span>${esc(l.truck || '')}</span><span>${esc(DEBRIS[l.type]?.label || '')}</span><span>${cy(loadCY(l))}</span><span class="faint">${esc(ds.find(s => s.id === l.siteId)?.name || '')} · ${esc(when(l.at))}</span>${l.void ? '<em>void</em>' : `<button class="small ghost" data-void="${l.id}" title="Void this ticket">Void</button>`}</div>`).join('') + (L.length > 30 ? `<p class="meta">Showing the last 30 of ${L.length}. The CSV has every load.</p>` : '') || '<p class="hint">No loads yet. Record each load as it is ticketed at the site.</p>';
+  renderEst();
+}
+
+const hauled = () => debrisTotals(of('debrisloads')).total;
+// ── debris estimate ─────────────────────────────────────────────────────
+function renderEst() {
+  const e = (store.settings().pwEst || {})[S.inc] || {};
+  $('#est').innerHTML = ESTIMATE.form(e) + `<p class="pwestout" id="estOut">${esc(ESTIMATE.text(e, hauled()))}</p>`;
+}
+document.addEventListener('input', (e) => {
+  if (!e.target.closest('#est')) return;
+  const v = Object.fromEntries($$('#est [data-e]').map(x => [x.dataset.e, x.value]));
+  store.saveSettings({ pwEst: { ...(store.settings().pwEst || {}), [S.inc]: v } }); $('#estOut').textContent = ESTIMATE.text(v, hauled());
+});
+
+// ── forms ───────────────────────────────────────────────────────────────
+const COL = { site: 'pwsites', insp: 'pwinsp', dsite: 'debrissites', load: 'debrisloads' };
+function placeBtn(r) { const has = S.draft || (r.lat != null ? { lat: r.lat, lon: r.lon } : null); return `<div class="pwplace"><button type="button" class="small" data-place>${has ? 'Move on map' : 'Place on map'}</button><span class="meta" id="placeTxt">${has ? `${(+has.lat).toFixed(5)}, ${(+has.lon).toFixed(5)}` : 'Not placed yet'}</span></div>`; }
+function openForm(kind, rec = null) {
+  if (!S.inc) return toast('Pick an incident first.', true);
+  closeForm(); S.form = kind; S.edit = rec?.id || null; S.draft = null;
+  const f = $(`#f-${kind}`); f.classList.remove('hidden');
+  const r = rec || {}, v = (k) => esc(r[k] ?? '');
+  if (kind === 'site') {
+    f.innerHTML = `<h3>${rec ? 'Edit site' : 'New damaged site'}</h3>
+      <label>What and where<input id="s_name" value="${v('name')}" placeholder="CR 241 low-water crossing, City Hall roof" autocomplete="off"></label>
+      <div class="row"><label>Category<select id="s_cat">${Object.entries(PA_CATS).map(([k, x]) => `<option value="${k}"${k === (r.cat || 'C') ? ' selected' : ''}>${k}: ${esc(x.label)}</option>`).join('')}</select></label><label>Cost estimate ($)<input id="s_est" type="number" min="0" step="100" value="${v('estimate')}" placeholder="0"></label></div>
+      <p class="meta" id="s_eg">${esc(PA_CATS[r.cat || 'C'].eg)}</p>
+      <div class="row"><label>Owner<input id="s_owner" value="${v('owner')}" placeholder="County Road and Bridge, City of Crandall"></label><label class="chk"><input type="checkbox" id="s_ins"${r.insured ? ' checked' : ''}> Insured</label></div>
+      <label>Damage and work needed<input id="s_desc" value="${v('desc')}" placeholder="Washed out, 40 ft of road gone; needs culvert and base"></label>
+      ${placeBtn(r)}
+      <div class="btns"><button class="primary" data-save>${rec ? 'Save' : 'Add site'}</button><button class="ghost" data-cancel>Cancel</button></div>`;
+  } else if (kind === 'insp') {
+    f.innerHTML = `<h3>${rec ? `Edit B${r.n}` : 'Building'}</h3>
+      <div class="row"><label>Address<input id="i_addr" value="${v('addr')}" placeholder="212 Main St" autocomplete="off"></label><label>Use<input id="i_use" value="${v('use')}" placeholder="Home, school, church, business"></label></div>
+      <div class="flbl">Placard posted</div><div class="btns pwplc">${Object.entries(PLACARDS).map(([k, x]) => `<button type="button" class="small${k === (r.placard || 'pending') ? ' on' : ''}" data-np="${k}" style="--c:${x.color}">${esc(x.label)}</button>`).join('')}</div>
+      <div class="row"><label>Evaluation<select id="i_eval">${Object.entries(EVALS).map(([k, x]) => `<option value="${k}"${k === (r.eval || 'rapid') ? ' selected' : ''}>${x}</option>`).join('')}</select></label><label>Inspector<input id="i_by" value="${v('inspector') || esc(me() || '')}"></label></div>
+      <label>Restrictions (for Restricted use)<input id="i_res" value="${v('restrict')}" placeholder="No entry to the east wing; owner may remove belongings"></label>
+      <label>Notes<input id="i_note" value="${v('note')}"></label>
+      ${placeBtn(r)}
+      <div class="btns"><button class="primary" data-save>${rec ? 'Save' : 'Add building'}</button><button class="ghost" data-cancel>Cancel</button></div>`;
+  } else if (kind === 'dsite') {
+    f.innerHTML = `<h3>${rec ? `Edit D${r.n}` : 'Open a debris site'}</h3>
+      <div class="row"><label>Name<input id="d_name" value="${v('name')}" placeholder="County barn TDSR site"></label><label>Capacity (CY)<input id="d_cap" type="number" min="0" step="100" value="${v('capacity')}"></label></div>
+      <label>Address or directions<input id="d_addr" value="${v('addr')}"></label>
+      <div class="flbl">Accepts</div><div class="needs">${Object.entries(DEBRIS).map(([k, x]) => `<label class="chk"><input type="checkbox" data-acc="${k}"${(r.accepts || ['veg', 'cd']).includes(k) ? ' checked' : ''}> ${esc(x.label)}</label>`).join('')}</div>
+      <label>Notes<input id="d_note" value="${v('note')}" placeholder="TCEQ notified; open 7 am to 7 pm"></label>
+      ${placeBtn(r)}
+      <div class="btns"><button class="primary" data-save>${rec ? 'Save' : 'Open site'}</button><button class="ghost" data-cancel>Cancel</button></div>`;
+  } else {
+    const ds = of('debrissites').filter(s => s.open !== false), last = of('debrisloads').slice(-1)[0] || {};
+    if (!ds.length) { closeForm(); return toast('Open a debris site first.', true); }
+    f.innerHTML = `<h3>Load ticket</h3>
+      <div class="row three"><label>Ticket no.<input id="l_tk" placeholder="Pre-printed number"></label><label>Truck<input id="l_truck" value="${esc(last.truck || '')}" placeholder="Plate or truck ID"></label><label>Capacity (CY)<input id="l_cap" type="number" min="0" value="${esc(last.capacity || '')}"></label></div>
+      <div class="row three"><label>How full (%)<input id="l_pct" type="number" min="0" max="100" step="5" value="100"></label><label>Debris<select id="l_type">${Object.entries(DEBRIS).map(([k, x]) => `<option value="${k}"${k === (last.type || 'veg') ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label><label>To site<select id="l_site">${ds.map(s => `<option value="${s.id}"${s.id === last.siteId ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label></div>
+      <label>Picked up in<input id="l_from" value="${esc(last.from || '')}" placeholder="Zone 3, or the street"></label>
+      <div class="btns"><button class="primary" data-save>Add load</button><button class="ghost" data-cancel>Cancel</button></div>`;
+  }
+  f.querySelector('input')?.focus();
+}
+function closeForm() { for (const k of Object.keys(COL)) { $(`#f-${k}`).classList.add('hidden'); $(`#f-${k}`).innerHTML = ''; } S.form = null; S.edit = null; S.draft = null; setPlacing(false); drawMap(); }
+function saveForm() {
+  if (!needMe()) return;
+  const val = (id) => $(`#${id}`).value.trim(), ex = !!inc()?.exercise, pos = S.draft ? { lat: S.draft.lat, lon: S.draft.lon } : {};
+  const col = COL[S.form];
+  if (S.form === 'site') {
+    const rec = { name: val('s_name'), cat: val('s_cat'), estimate: Math.max(0, +val('s_est') || 0), owner: val('s_owner'), insured: $('#s_ins').checked, desc: val('s_desc'), ...pos };
+    if (!rec.name) return toast('Say what is damaged and where.', true);
+    if (S.edit) { store.put(col, { id: S.edit, ...rec }); }
+    else { const s = store.put(col, { incidentId: S.inc, n: nextN(col), status: 'reported', reportedAt: now(), reportedBy: me(), exercise: ex, lat: null, lon: null, ...rec }); S.open = s.id; log(`Public works: damage at ${s.name} (Category ${s.cat}, ${PA_CATS[s.cat].label})${s.estimate ? `, estimated ${money(s.estimate)}` : ''}.`, { siteId: s.id }); }
+  } else if (S.form === 'insp') {
+    const placard = $('[data-np].on')?.dataset.np || 'pending';
+    const rec = { addr: val('i_addr'), use: val('i_use'), placard, eval: val('i_eval'), inspector: val('i_by'), restrict: val('i_res'), note: val('i_note'), ...pos };
+    if (!rec.addr && !pos.lat) return toast('Give the address or place it on the map.', true);
+    const old = S.edit && store.get(col, S.edit);
+    if (placard !== 'pending' && (!old || old.placard !== placard)) rec.inspectedAt = now();
+    if (S.edit) store.put(col, { id: S.edit, ...rec });
+    else { const i = store.put(col, { incidentId: S.inc, n: nextN(col), exercise: ex, lat: null, lon: null, ...rec }); S.open = i.id; }
+    if (placard !== 'pending' && (!old || old.placard !== placard)) log(`Building safety: ${rec.addr || 'building'} posted ${PLACARDS[placard].label.toUpperCase()}${rec.restrict && placard === 'restricted' ? ` (${rec.restrict})` : ''}.`);
+  } else if (S.form === 'dsite') {
+    const rec = { name: val('d_name'), capacity: Math.max(0, +val('d_cap') || 0), addr: val('d_addr'), note: val('d_note'), accepts: $$('[data-acc]:checked').map(c => c.dataset.acc), ...pos };
+    if (!rec.name) return toast('Name the site.', true);
+    if (S.edit) store.put(col, { id: S.edit, ...rec });
+    else { const s = store.put(col, { incidentId: S.inc, n: nextN(col), open: true, openedAt: now(), exercise: ex, lat: null, lon: null, ...rec }); S.open = s.id; log(`Debris: site opened at ${s.name}${s.capacity ? ` (capacity ${cy(s.capacity)})` : ''}.`, { debrisSiteId: s.id }); }
+  } else if (S.form === 'load') {
+    const rec = { ticket: val('l_tk'), truck: val('l_truck'), capacity: Math.max(0, +val('l_cap') || 0), pct: Math.min(100, Math.max(0, +val('l_pct') || 0)), type: val('l_type'), siteId: val('l_site'), from: val('l_from') };
+    if (!rec.capacity) return toast('Truck capacity in cubic yards?', true);
+    store.put(col, { incidentId: S.inc, n: nextN(col), at: now(), monitor: me(), exercise: ex, ...rec });
+    const d = debrisTotals(of('debrisloads'), of('debrissites')).sites.find(s => s.id === rec.siteId);
+    toast(`Load added: ${cy(loadCY(rec))}.${d?.full >= 0.8 ? ` <b>${esc(d.name)} is ${Math.round(d.full * 100)}% full.</b>` : ''}`, d?.full >= 0.8);
+    $('#l_tk').value = ''; $('#l_tk').focus(); render(); return;
+  }
+  closeForm(); render();
+}
+
+// ── map ─────────────────────────────────────────────────────────────────
+const map = new maplibregl.Map({ container: 'map', style: buildStyle('dark'), center: [-96.8, 32.8], zoom: 9, attributionControl: { compact: true } });
+map.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'top-right');
+map.addControl(new maplibregl.ScaleControl({ unit: 'imperial' }), 'bottom-right');
+let mapReady = false, LP = null, fitted = false;
+map.on('load', () => {
+  for (const s of ['pa', 'bld', 'dsite', 'draft']) map.addSource(s, { type: 'geojson', data: EMPTY });
+  map.addLayer({ id: 'dsite', type: 'circle', source: 'dsite', paint: { 'circle-radius': 12, 'circle-color': ['get', 'color'], 'circle-opacity': 0.85, 'circle-stroke-color': '#04070b', 'circle-stroke-width': 2 } });
+  map.addLayer({ id: 'dsite-n', type: 'symbol', source: 'dsite', layout: { 'text-field': ['get', 'label'], 'text-size': 10, 'text-font': ['Noto Sans Bold'], 'text-allow-overlap': true }, paint: { 'text-color': '#04070b' } });
+  map.addLayer({ id: 'bld', type: 'circle', source: 'bld', paint: { 'circle-radius': ['case', ['get', 'sel'], 8, 6], 'circle-color': ['get', 'color'], 'circle-stroke-color': '#04070b', 'circle-stroke-width': 1.5 } });
+  map.addLayer({ id: 'pa', type: 'circle', source: 'pa', paint: { 'circle-radius': ['case', ['get', 'sel'], 12, 10], 'circle-color': ['get', 'color'], 'circle-stroke-color': '#04070b', 'circle-stroke-width': 2 } });
+  map.addLayer({ id: 'pa-n', type: 'symbol', source: 'pa', layout: { 'text-field': ['get', 'label'], 'text-size': 11, 'text-font': ['Noto Sans Bold'], 'text-allow-overlap': true }, paint: { 'text-color': '#04070b' } });
+  map.addLayer({ id: 'draft', type: 'circle', source: 'draft', paint: { 'circle-radius': 9, 'circle-color': '#fff', 'circle-stroke-color': '#ff3b5c', 'circle-stroke-width': 3 } });
+  addBoundaries(map, { before: 'dsite' });
+  LP = layerPanel(map, { key: 'publicworks', groups: [
+    { id: 'pa', label: 'Damaged public sites', swatch: '#ff9f1c', layers: ['pa', 'pa-n'], on: true },
+    { id: 'bld', label: 'Building placards', swatch: '#ff3b5c', layers: ['bld'], on: true },
+    { id: 'dsite', label: 'Debris sites', swatch: '#c08552', layers: ['dsite', 'dsite-n'], on: true },
+    ...BOUNDARY_GROUPS] });
+  mapReady = true; drawMap();
+});
+const pt = (x, props) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [+x.lon, +x.lat] }, properties: { id: x.id, sel: S.open === x.id, ...props } });
+const placed = (a) => a.filter(x => x.lat != null && isFinite(x.lat));
+function drawMap() {
+  if (!mapReady) return;
+  const sites = placed(of('pwsites')), ins = placed(of('pwinsp')), ds = placed(debrisTotals(of('debrisloads'), of('debrissites')).sites);
+  map.getSource('pa').setData({ type: 'FeatureCollection', features: sites.map(s => pt(s, { color: (SITE_STATUS[s.status] || SITE_STATUS.reported).color, label: s.cat })) });
+  map.getSource('bld').setData({ type: 'FeatureCollection', features: ins.map(i => pt(i, { color: (PLACARDS[i.placard] || PLACARDS.pending).color })) });
+  map.getSource('dsite').setData({ type: 'FeatureCollection', features: ds.map(s => pt(s, { color: s.open === false ? '#6b7a8c' : s.full >= 0.8 ? '#ff3b5c' : '#c08552', label: `D${s.n}` })) });
+  map.getSource('draft').setData(S.draft ? { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [S.draft.lon, S.draft.lat] }, properties: {} }] } : EMPTY);
+  const allPts = [...sites, ...ins, ...ds];
+  if (!fitted && allPts.length) { fitted = true; const b = new maplibregl.LngLatBounds(); allPts.forEach(p => b.extend([+p.lon, +p.lat])); map.fitBounds(b, { padding: 80, maxZoom: 14, duration: 0 }); }
+  $('#legend').innerHTML = `<span><i style="background:${SITE_STATUS.reported.color}"></i>Damaged public site (letter = category)</span>${Object.entries(PLACARDS).filter(([k]) => k !== 'pending').map(([, x]) => `<span><i style="background:${x.color}"></i>${esc(x.label)}</span>`).join('')}<span><i style="background:#c08552"></i>Debris site</span>`;
+}
+function setPlacing(on) { S.place = on; $('#placing').classList.toggle('hidden', !on); map.getCanvas().style.cursor = on ? 'crosshair' : ''; }
+map.on('click', (e) => {
+  if (S.place) { S.draft = { lat: e.lngLat.lat, lon: e.lngLat.lng }; setPlacing(false); const t = $('#placeTxt'); if (t) t.textContent = `${S.draft.lat.toFixed(5)}, ${S.draft.lon.toFixed(5)}`; drawMap(); return; }
+  const f = map.queryRenderedFeatures(e.point, { layers: ['pa', 'bld', 'dsite'].filter(l => map.getLayer(l)) })[0];
+  if (f) { const id = f.properties.id, tab = f.layer.id === 'pa' ? 'pa' : f.layer.id === 'bld' ? 'bld' : 'deb'; setTab(tab); S.open = id; render(); document.querySelector(`[data-open="${id}"]`)?.scrollIntoView({ block: 'center' }); }
+});
+for (const l of ['pa', 'bld', 'dsite']) { map.on('mouseenter', l, () => { if (!S.place) map.getCanvas().style.cursor = 'pointer'; }); map.on('mouseleave', l, () => { if (!S.place) map.getCanvas().style.cursor = ''; }); }
+$('#bPlaceCancel').addEventListener('click', () => setPlacing(false));
+
+// ── events ──────────────────────────────────────────────────────────────
+function setTab(t) { S.tab = t; $$('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); $$('.pwtab').forEach(s => s.classList.toggle('hidden', s.id !== `tab-${t}`)); try { localStorage.setItem('emt:pwTab', t); } catch { /* none */ } }
+$('#inc').addEventListener('change', (e) => { S.inc = e.target.value; S.open = null; fitted = false; closeForm(); store.saveSettings({ lastIncident: S.inc }); const u = new URL(location.href); u.searchParams.set('incident', S.inc); history.replaceState(null, '', u); render(); });
+$('#me').addEventListener('change', (e) => setCurrentUser(e.target.value.trim()));
+$('#bFilter').addEventListener('change', renderBld);
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'cty') { store.saveSettings({ pwCounty: e.target.value }); renderPA(); }
+  if (e.target.id === 's_cat') $('#s_eg').textContent = PA_CATS[e.target.value]?.eg || '';
+});
+document.addEventListener('click', (e) => {
+  const tb = e.target.closest('[data-tab]'); if (tb) return setTab(tb.dataset.tab);
+  const np = e.target.closest('[data-np]'); if (np) { $$('[data-np]').forEach(b => b.classList.toggle('on', b === np)); return; }
+  if (e.target.closest('[data-place]')) { setPlacing(true); return; }
+  const add = e.target.closest('[data-add]')?.dataset.add; if (add) return openForm(add);
+  if (e.target.closest('[data-save]')) return saveForm();
+  if (e.target.closest('[data-cancel]')) return closeForm();
+  const csv = e.target.closest('[data-csv]')?.dataset.csv; if (csv) return exportCsv(csv);
+  const vd = e.target.dataset.void;
+  if (vd) { if (!needMe()) return; const l = store.get('debrisloads', vd); const why = prompt(`Void ticket ${l.ticket || `L${l.n}`}? Reason:`); if (why === null) return; store.put('debrisloads', { id: vd, void: true, voidReason: why, voidedBy: me(), voidedAt: now() }); log(`Debris: ticket ${l.ticket || `L${l.n}`} voided (${why || 'no reason given'}).`); render(); return; }
+  const card = e.target.closest('[data-open]');
+  if (card && !e.target.closest('.cd')) { S.open = S.open === card.dataset.open ? null : card.dataset.open; render(); return; }
+  const id = S.open; if (!id) return;
+  const ed = e.target.dataset.edit; if (ed) return openForm(ed, store.get(COL[ed], id));
+  const sst = e.target.dataset.sst, plc = e.target.dataset.plc, dso = e.target.dataset.dso;
+  if ((sst || plc || dso) && !needMe()) return;
+  if (sst) { const s = store.get('pwsites', id); store.put('pwsites', { id, status: sst, [`${sst}At`]: now() }); log(`Public works: ${s.name} is ${SITE_STATUS[sst].label.toLowerCase()}.`, { siteId: id }); }
+  if (plc) { const i = store.get('pwinsp', id); let restrict = i.restrict; if (plc === 'restricted' && !restrict) { restrict = prompt('Restrictions to write on the placard:') || ''; } store.put('pwinsp', { id, placard: plc, inspectedAt: now(), inspector: i.inspector || me(), restrict }); log(`Building safety: ${i.addr || `B${i.n}`} posted ${PLACARDS[plc].label.toUpperCase()}${plc === 'restricted' && restrict ? ` (${restrict})` : ''}.`); }
+  if (dso) { const s = store.get('debrissites', id); store.put('debrissites', { id, open: dso === 'open', [dso === 'open' ? 'openedAt' : 'closedAt']: now() }); log(`Debris: site ${dso === 'open' ? 'reopened' : 'closed'} at ${s.name}.`, { debrisSiteId: id }); }
+  render();
+});
+function exportCsv(kind) {
+  if (!S.inc) return;
+  let rows;
+  if (kind === 'site') { rows = [['No.', 'Site', 'Category', 'Category name', 'Work', 'Owner', 'Estimate', 'Insured', 'Status', 'Damage and work', 'Lat', 'Lon', 'Reported', 'Reported by', 'Exercise']]; for (const s of of('pwsites')) rows.push([s.n, s.name, s.cat, PA_CATS[s.cat]?.label, PA_CATS[s.cat]?.work, s.owner, s.estimate, s.insured ? 'yes' : '', SITE_STATUS[s.status]?.label, s.desc, s.lat ?? '', s.lon ?? '', s.reportedAt, s.reportedBy, s.exercise ? 'yes' : '']); }
+  if (kind === 'insp') { rows = [['No.', 'Address', 'Use', 'Placard', 'Evaluation', 'Inspector', 'Inspected', 'Restrictions', 'Notes', 'Lat', 'Lon', 'Exercise']]; for (const i of of('pwinsp')) rows.push([`B${i.n}`, i.addr, i.use, PLACARDS[i.placard]?.label, EVALS[i.eval] || '', i.inspector, i.inspectedAt || '', i.restrict, i.note, i.lat ?? '', i.lon ?? '', i.exercise ? 'yes' : '']); }
+  if (kind === 'load') { const ds = of('debrissites'); rows = [['No.', 'Ticket', 'Time', 'Truck', 'Capacity CY', 'Percent full', 'Load CY', 'Debris', 'Picked up in', 'Site', 'Monitor', 'Void', 'Void reason', 'Exercise']]; for (const l of of('debrisloads')) rows.push([l.n, l.ticket, l.at, l.truck, l.capacity, l.pct, loadCY(l).toFixed(1), DEBRIS[l.type]?.label, l.from, ds.find(s => s.id === l.siteId)?.name, l.monitor, l.void ? 'yes' : '', l.voidReason || '', l.exercise ? 'yes' : '']); }
+  download(`${fileBase()}_${{ site: 'public_damage', insp: 'building_placards', load: 'debris_loads' }[kind]}.csv`, rows.map(r => r.map(q).join(',')).join('\r\n'), 'text/csv');
+}
+$('#bStatus').addEventListener('click', () => {
+  if (!S.inc) return;
+  const box = $('#statusBox'); if (!box.classList.contains('hidden')) { box.classList.add('hidden'); return; }
+  const txt = statusText({ incident: { ...inc(), startedAt: inc()?.startedAt || inc()?.createdAt }, sites: of('pwsites'), insp: of('pwinsp'), loads: of('debrisloads'), dsites: of('debrissites'), county: county() });
+  box.innerHTML = `<h3>Public works status</h3><textarea id="stTxt" rows="${Math.min(18, txt.split('\n').length + 1)}">${esc(txt)}</textarea><div class="btns"><button class="small" id="stCopy">Copy</button><button class="small primary-soft" id="stLog">Put on the log</button><button class="small ghost" id="stClose">Close</button></div>`;
+  box.classList.remove('hidden');
+});
+$('#statusBox').addEventListener('click', async (e) => {
+  if (e.target.id === 'stClose') $('#statusBox').classList.add('hidden');
+  if (e.target.id === 'stCopy') { try { await navigator.clipboard.writeText($('#stTxt').value); toast('Copied.'); } catch { $('#stTxt').select(); toast('Select all and copy.', true); } }
+  if (e.target.id === 'stLog') { if (!needMe()) return; store.put('log', { incidentId: S.inc, kind: 'report', text: $('#stTxt').value, at: now(), from: me(), fromPosition: positionOf(me(), S.inc) || '', esf: 3, exercise: !!inc()?.exercise }); toast('Public works status is on the log.'); $('#statusBox').classList.add('hidden'); }
+});
+for (const c of ['pwsites', 'pwinsp', 'debrissites', 'debrisloads', 'incidents']) store.on(c, () => { if (c === 'incidents') renderIncidents(); if (!S.form) render(); });
+
+// ── start ───────────────────────────────────────────────────────────────
+S.inc = new URLSearchParams(location.search).get('incident') || store.settings().lastIncident || null;
+try { const t = localStorage.getItem('emt:pwTab'); if (['pa', 'bld', 'deb'].includes(t)) setTab(t); } catch { /* none */ }
+renderIncidents(); render(); loadCounties();
