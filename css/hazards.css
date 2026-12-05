@@ -1,0 +1,55 @@
+/* Hazard Awareness */
+.hzh { font-size: 14px; margin: 10px 0 8px; display: flex; align-items: center; gap: 8px; }
+.hzarea { margin-bottom: 6px; }
+.hzarow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.hzarow > div { flex: 1 1 200px; min-width: 0; font-size: 14px; }
+.hzalbl { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.hzrad { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.hzpick { display: flex; gap: 6px; margin-bottom: 6px; }
+.hzpick input { flex: 1; }
+.hzres { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }
+.hzres button { text-align: left; }
+.hzupd { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin: 4px 0 8px; }
+.hzupd span { flex: 1; }
+.hzboard { display: flex; flex-direction: column; gap: 4px; }
+.hzrow { display: flex; align-items: center; gap: 10px; text-align: left; width: 100%; padding: 7px 10px; border-left: 4px solid var(--c); }
+.hzrow.on { border-color: var(--accent, #4cc9f0); border-left-color: var(--c); background: var(--card-hi, #16202c); }
+.hzi { font-size: 18px; width: 24px; text-align: center; flex: none; }
+.hzn { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.hzn b { font-size: 13px; }
+.hzn span { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hzlv { display: inline-block; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--c); color: var(--text); background: color-mix(in srgb, var(--c) 22%, transparent); white-space: nowrap; }
+.hzdetail { margin-top: 8px; border-top: 1px solid var(--line); }
+.hzdays { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 6px 0; }
+.hzday { display: flex; flex-direction: column; align-items: flex-start; border-left: 6px solid var(--c); padding: 6px 9px; }
+.hzday span { font-size: 11px; color: var(--muted); }
+.hzday.on { border-color: var(--accent, #4cc9f0); border-left-color: var(--c); }
+.hzkind { margin: 4px 0 6px; }
+.hzmeta { font-size: 11.5px; margin: 2px 0 6px; }
+.hzlsrh { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin: 4px 0; }
+.hzlines { margin: 8px 0; padding-left: 18px; font-size: 13px; }
+.hzlines li { margin: 3px 0; }
+.hzalerts { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+details.hzal { border: 1px solid var(--line); border-left: 5px solid var(--c); border-radius: 9px; padding: 6px 10px; }
+details.hzal summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13px; }
+details.hzal .faint { font-size: 12px; }
+.hztags { width: 100%; font-size: 12px; color: var(--text); }
+.hztext { white-space: pre-wrap; font: 12px/1.45 var(--mono, ui-monospace, monospace); max-height: 260px; overflow: auto; background: rgba(0, 0, 0, .25); padding: 8px; border-radius: 6px; }
+.hzins { font-size: 12.5px; }
+.hzacts { margin: 8px 0; font-size: 13px; }
+.hzacts summary { cursor: pointer; color: var(--accent, #4cc9f0); }
+.hzacts ul { margin: 6px 0; padding-left: 18px; }
+.hzlinks { font-size: 12.5px; }
+.hzsrc { list-style: none; padding: 0; font-size: 12px; }
+.hzsrc li { margin: 2px 0; }
+.hzmapbar { position: absolute; top: 10px; left: 10px; display: flex; gap: 8px; align-items: center; background: rgba(5, 9, 14, .85); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 12.5px; }
+.hzchk { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.hzchk input { width: auto; }
+.hzx .maplibregl-popup-content { background: #0d131c; color: var(--text); border: 1px solid var(--line); font-size: 12.5px; }
+.hzx .maplibregl-popup-content hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; }
+.hzx .maplibregl-popup-tip { border-top-color: #0d131c; }
+.hzx .maplibregl-popup-close-button { color: var(--muted); }
+#brief textarea { width: 100%; font: 12.5px var(--mono, ui-monospace, monospace); }
+@media (max-width: 860px) { .hzdays { grid-template-columns: repeat(3, 1fr); } }
+.hzearl { margin: 4px 0; font-size: 12.5px; }
+.hzearl summary { cursor: pointer; color: var(--muted); }

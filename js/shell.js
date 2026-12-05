@@ -14,6 +14,7 @@ import { localInput } from './when.js';
 export const APP_NAME = 'EM Toolkit';
 export const MODULES = [
   { id: 'home', label: 'Home', href: './', icon: '⌂' },
+  { id: 'hazards', label: 'Hazard Awareness', href: 'hazards.html', icon: '⚠' },
   { id: 'ops', label: 'Incident Log', href: 'ops.html', icon: '🗂', incident: true },
   { id: 'field', label: 'Field Reports', href: 'field.html', icon: '📻', incident: true },
   { id: 'planning', label: 'Planning P', href: 'planning.html', icon: '🅿', incident: true },

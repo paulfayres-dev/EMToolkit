@@ -18,6 +18,8 @@ const PHASES = {
 
 // href null = planned, not built yet.
 const MODULES = [
+  { id: 'hazards', esf: [5], icon: '⚠', title: 'Hazard awareness', href: 'hazards.html', phases: ['prepare', 'protect', 'respond', 'recover'],
+    text: 'Every annex hazard for your area on one board: SPC outlooks, watches and mesoscale discussions, NWS warnings, radar and storm reports; hurricanes, floods and river gauges, winter, heat, wind, fire weather, earthquakes, tsunamis and volcanoes. One briefing for the EOC.' },
   { id: 'incidents', esf: [5], icon: '🗂', title: 'Incidents', href: 'ops.html', phases: ['respond', 'recover'], dynamic: true,
     text: 'Open incidents and their next step. The Incident log holds the running log, check-in, plan and radio channels.' },
   { id: 'forms', esf: [5], icon: '📄', title: 'ICS forms', href: 'ops.html#forms', phases: ['respond', 'recover'],
@@ -93,15 +95,15 @@ function cardHTML(m) {
  *  works for the Public Information Officer. */
 const ORG = [
   { g: 'Policy Group', items: [
-    { k: 'pg', icon: '🏛', t: 'Policy Group', d: 'Elected and appointed officials: declarations, priorities, policy decisions, approving public messages and spending.', tools: ['policy'] }] },
+    { k: 'pg', icon: '🏛', t: 'Policy Group', d: 'Elected and appointed officials: declarations, priorities, policy decisions, approving public messages and spending.', tools: ['policy', 'hazards'] }] },
   { g: 'Command Staff', items: [
-    { k: 'dir', icon: '⭐', t: 'EOC Director', d: 'Runs the EOC: sets objectives, the schedule and staffing, approves the plan and briefs the Policy Group.', tools: ['planningp', 'policy', 'forms'] },
-    { k: 'pio', icon: '📢', t: 'Public Information', d: 'One voice to the public and the media: warnings, updates and rumor control. ESF 15 supports this position.', tools: ['warn', 'evac'] },
-    { k: 'safety', icon: '🦺', t: 'Safety', d: 'Watches for hazards to EOC and field staff and can stop unsafe work.', tools: ['field', 'plume'] },
+    { k: 'dir', icon: '⭐', t: 'EOC Director', d: 'Runs the EOC: sets objectives, the schedule and staffing, approves the plan and briefs the Policy Group.', tools: ['hazards', 'planningp', 'policy', 'forms'] },
+    { k: 'pio', icon: '📢', t: 'Public Information', d: 'One voice to the public and the media: warnings, updates and rumor control. ESF 15 supports this position.', tools: ['hazards', 'warn', 'evac'] },
+    { k: 'safety', icon: '🦺', t: 'Safety', d: 'Watches for hazards to EOC and field staff and can stop unsafe work.', tools: ['hazards', 'field', 'plume'] },
     { k: 'liaison', icon: '🤝', t: 'Liaison', d: 'Point of contact for agency representatives, partners, volunteer groups and mutual aid.', tools: ['staging', 'requests'] }] },
   { g: 'Sections', items: [
     { k: 'ops', icon: '🚒', t: 'Operations', d: 'Directs the ESFs that do the work: field resources, assignments, protective actions.', tools: ['assign', 'field', 'staging'], esfs: [1, 3, 4, 6, 8, 9, 10, 11, 12, 13, 15] },
-    { k: 'plan', icon: '🅿', t: 'Planning', d: 'Situation and resource status, the planning cycle, the Incident Action Plan and documentation.', tools: ['planningp', 'forms', 'field', 'pda'], esfs: [5, 14] },
+    { k: 'plan', icon: '🅿', t: 'Planning', d: 'Situation and resource status, the planning cycle, the Incident Action Plan and documentation.', tools: ['hazards', 'planningp', 'forms', 'field', 'pda'], esfs: [5, 14] },
     { k: 'log', icon: '📦', t: 'Logistics', d: 'Orders, staff, supplies, facilities and communications for the response.', tools: ['requests', 'staging'], esfs: [2, 7] },
     { k: 'fin', icon: '💲', t: 'Finance & Admin', d: 'Time, costs, procurement and claims: the records that drive reimbursement.', tools: ['costs'], esfs: [] }] },
 ];

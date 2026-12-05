@@ -25,6 +25,7 @@ export const esfLabel = (n) => { const e = ESFS.find(x => x.n === n); return e ?
 
 /** Tools, each under the ESFs it serves. `inc` tools take ?incident=. */
 export const TOOLS = {
+  hazards: { label: 'Hazard Awareness', href: 'hazards.html', icon: '⚠', esf: [5, 15] },
   ops: { label: 'Incident Log', href: 'ops.html', icon: '🗂', esf: [5], inc: true },
   planning: { label: 'Planning P', href: 'planning.html', icon: '🅿', esf: [5], inc: true },
   policy: { label: 'Policy Room', href: 'policy.html', icon: '📺', esf: [5], inc: true },

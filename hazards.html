@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hazard Awareness · EM Toolkit</title>
+<meta name="description" content="Live awareness of every annex hazard for your area: SPC outlooks, watches and mesoscale discussions, NWS warnings, radar, storm reports, hurricanes, floods and river gauges, winter, heat, wind, fire weather, earthquakes, tsunamis and volcanoes. One briefing for the EOC.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='%230d131c' stroke='%234cc9f0' stroke-width='2'/%3E%3Cpath d='M10 21 L16 9 L22 21 Z' fill='none' stroke='%23ffd166' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/evacuation.css">
+<link rel="stylesheet" href="css/esf1.css">
+<link rel="stylesheet" href="css/hazards.css">
+</head>
+<body class="evx hzx">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="evgrid">
+  <aside class="evpanel" id="panel">
+    <div class="hzarea" id="area"></div>
+    <div class="hzupd" id="upd"></div>
+    <section id="board" class="hzboard" aria-label="Hazards for your area"></section>
+    <section id="detail" class="hzdetail"></section>
+    <section id="brief" class="cform hidden"></section>
+    <details class="rhow"><summary>Sources and limits</summary>
+      <ul id="sources" class="hzsrc"></ul>
+      <p class="hint">Everything is read live from the agencies in your browser and refreshed every 3 minutes while this page is open. Levels here are the toolkit's reading of their products for your area, to help you decide what to watch; the NWS, SPC, NHC, USGS and the Tsunami Warning Centers issue the official word. Their pages are linked. The page cannot wake a closed browser: keep it open on the EOC display, and keep NOAA Weather Radio and wireless emergency alerts as your alarm.</p>
+    </details>
+  </aside>
+  <div class="evmap"><div id="map"></div>
+    <div class="hzmapbar" id="mapbar"></div>
+    <div class="evlegend" id="legend"></div>
+    <div class="placing hidden" id="placing">Click the map to set your area. <button class="small" id="bPlaceCancel">Cancel</button></div>
+  </div>
+</main>
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="vendor/maplibre-gl.js"></script>
+<script type="module" src="js/hazards.js"></script>
+</body>
+</html>
