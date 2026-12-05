@@ -95,7 +95,7 @@ const esf2 = opsItems(data, { ops: viewFor(2).ops });
 ok(esf2.every(i => ['incident', 'comms', 'internet'].includes(i.kind)), 'ESF 2 sees only incidents and communications');
 ok(!ESF_VIEWS[2].hazards.includes('severe') && !ESF_VIEWS[2].hazards.includes('fire'), 'ESF 2 does not see severe storms or fire weather by default');
 ok(viewFor(2, { 2: { hazards: ['severe'], ops: ['comms'] } }).hazards[0] === 'severe' && viewFor(2, { 2: { hazards: ['severe'], ops: ['comms'] } }).custom, 'a saved change to a view wins');
-ok(viewFor(null).hazards.length === 13, 'the whole EOC view sees every hazard');
+ok(viewFor(null).hazards.length === 18, 'the whole EOC view sees every hazard');
 ok(['severe', 'tornado', 'tstmwind', 'hail'].every(h => ESF_VIEWS[3].hazards.includes(h)), 'a view that watches severe weather watches all four SPC hazards');
 ok(viewFor(4, { 4: { hazards: ['severe', 'fire'], ops: [] } }).hazards.join() === 'severe,tornado,tstmwind,hail,fire', 'a view saved before the split keeps its meaning');
 ok(internetItem({ level: 'outage', label: 'Texas' }).level === 3 && internetItem({ level: 'normal' }) === null, 'internet outage is an item; normal is not');

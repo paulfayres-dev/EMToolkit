@@ -18,9 +18,16 @@ export const HAZ = [
   { id: 'heat', label: 'Extreme heat', icon: '🌡', assess: (D, A) => H.assessAlerts(D, A, 'heat', 'No heat alerts'), layers: ['warn'], links: [['HeatRisk', 'https://www.wpc.ncep.noaa.gov/heatrisk/']] },
   { id: 'wind', label: 'High wind (non-thunderstorm) & dust', icon: '💨', assess: (D, A) => H.assessAlerts(D, A, 'wind', 'No wind alerts'), layers: ['warn'] },
   { id: 'fire', label: 'Fire weather', icon: '🔥', assess: H.assessFire, layers: ['warn', 'fwo'], links: [['SPC fire weather outlook', 'https://www.spc.noaa.gov/products/fire_wx/'], ['Wildland Fire tool', 'wildland.html']] },
+  { id: 'air', label: 'Air quality, smoke & fog', icon: '🌫', assess: (D, A) => H.assessAlerts(D, A, 'air', 'No air quality, smoke or fog alerts'), layers: ['warn'], links: [['AirNow', 'https://www.airnow.gov/'], ['TCEQ air quality', 'https://www.tceq.texas.gov/airquality/monops/forecast_today.html']] },
+  { id: 'marine', label: 'Marine, surf & beach', icon: '⚓', assess: (D, A) => H.assessAlerts(D, A, 'marine', 'No marine, surf or beach alerts'), layers: ['warn'], links: [['NWS marine', 'https://www.weather.gov/marine/']] },
+  { id: 'civil', label: 'Civil emergency messages (EAS)', icon: '📢', assess: (D, A) => H.assessAlerts(D, A, 'civil', 'No civil emergency messages'), layers: ['warn'], links: [['IPAWS', 'https://www.fema.gov/emergency-managers/practitioners/integrated-public-alert-warning-system']] },
   { id: 'quake', label: 'Earthquake', icon: '〰', assess: H.assessQuake, layers: ['quake'], links: [['USGS', 'https://earthquake.usgs.gov/earthquakes/map/']] },
   { id: 'tsunami', label: 'Tsunami', icon: '🌊', assess: H.assessTsunami, layers: ['quake', 'warn'], links: [['tsunami.gov', 'https://www.tsunami.gov/']] },
   { id: 'volcano', label: 'Volcano & ash', icon: '🌋', assess: H.assessVolcano, layers: ['volc'], links: [['USGS volcanoes', 'https://www.usgs.gov/programs/VHP/volcano-updates']] },
+  // Outlooks and administrative messages: there to read, never above normal.
+  { id: 'info', label: 'NWS outlooks & statements', icon: '📄', assess: (D, A) => H.assessAlerts(D, A, 'info', 'No outlooks or messages'), layers: ['warn'], links: [['NWS', 'https://www.weather.gov/']] },
+  // Any alert type NWS adds that the toolkit does not know yet, so nothing is dropped.
+  { id: 'other', label: 'Other NWS alerts', icon: '⚠', assess: (D, A) => H.assessAlerts(D, A, 'other', 'None'), layers: ['warn'] },
 ];
 export const hz = (id) => HAZ.find(h => h.id === id) || HAZ[0];
 
@@ -42,6 +49,9 @@ export const ACTIONS = {
   fire: { 2: ['Consider burn ban; brief fire departments.'], 3: ['Pre-position wildland resources; check Wildland Fire tool for spread.'], 4: ['Staff for multiple fast-moving fires; review evacuation triggers.'] },
   quake: { 2: ['Check for damage reports; inspect critical facilities and bridges.'], 3: ['Activate damage assessment; check dams and pipelines.'], 4: ['Full activation: search and rescue, shelters, utilities.'] },
   tsunami: { 1: ['Watch tsunami.gov for a message for your coast.'], 2: ['Prepare to evacuate tsunami zones.'], 3: ['Evacuate tsunami hazard zones now.'] },
+  air: { 1: ['Message sensitive groups on air quality, smoke or fog; check AirNow and TCEQ.'] },
+  marine: { 2: ['Brief harbor, parks and beach staff; message boaters and beachgoers.'], 3: ['Close beaches or piers per policy; stage water rescue.'] },
+  civil: { 2: ['Confirm who issued the message and what they ask the public to do; amplify it.'], 3: ['Coordinate with the issuing agency; open the matching incident if this jurisdiction is affected.', 'For a 911 outage: publish the alternate numbers and staff the backup lines.'], 4: ['Act on the protective action (evacuate or shelter in place) per policy; open shelters and routes.'] },
   volcano: { 2: ['Check ash advisories for aviation and air quality messaging.'] },
 };
 
@@ -63,7 +73,7 @@ export async function fetchInto(D, src, area, { lsrHours = 24 } = {}) {
     grab('radarAt', () => H.radarTime()),
   ]);
   // Alerts that reach any part of the area: polygons that touch it, zone and county alerts for its counties.
-  D.alertsHere = (D.alertsState || []).filter(a => inArea(a, area));
+  D.alertsHere = (D.alertsState || []).filter(a => H.real(a) && inArea(a, area));
   if (src.alertsState) src.alertsHere = src.alertsState;
   // Zone-based alerts have no outline of their own: fetch their zones for the map.
   const zs = [...new Set(D.alertsHere.filter(a => !a.geometry).flatMap(a => a.zones).slice(0, 60))];

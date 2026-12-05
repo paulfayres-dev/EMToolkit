@@ -21,7 +21,7 @@ export const LV = [
 /** Shown as needing attention from this level up; lower levels sit under "Also watching". */
 export const SHOW_FROM = 2;
 
-export const HAZ_IDS = ['severe', 'tornado', 'tstmwind', 'hail', 'tropical', 'flood', 'winter', 'heat', 'wind', 'fire', 'quake', 'tsunami', 'volcano'];
+export const HAZ_IDS = ['severe', 'tornado', 'tstmwind', 'hail', 'tropical', 'flood', 'winter', 'heat', 'wind', 'fire', 'air', 'marine', 'civil', 'quake', 'tsunami', 'volcano', 'info', 'other'];
 /** What each kind of toolkit record is, for the view settings. */
 export const OPS = {
   incident: { label: 'Open incidents', icon: '🗂' },
@@ -46,19 +46,19 @@ const sv = (xs) => xs.flatMap(x => x === 'severe' ? SVR : [x]);
  * Each can be changed on the dashboard (saved per device).
  */
 export const ESF_VIEWS = {
-  1: { hazards: sv(['severe', 'tropical', 'flood', 'winter', 'wind', 'fire', 'quake']), ops: ['incident', 'evac', 'closure', 'rides'] },
-  2: { hazards: ['tropical', 'winter'], ops: ['incident', 'comms', 'internet'] },
-  3: { hazards: sv(['severe', 'tropical', 'flood', 'winter', 'wind', 'quake']), ops: ['incident', 'closure', 'pwsite', 'unsafe', 'debris'] },
-  4: { hazards: sv(['fire', 'severe', 'wind', 'heat']), ops: ['incident', 'evac', 'needs'] },
+  1: { hazards: sv(['severe', 'tropical', 'flood', 'winter', 'wind', 'fire', 'quake', 'air', 'marine', 'civil']), ops: ['incident', 'evac', 'closure', 'rides'] },
+  2: { hazards: ['tropical', 'winter', 'civil'], ops: ['incident', 'comms', 'internet'] },
+  3: { hazards: sv(['severe', 'tropical', 'flood', 'winter', 'wind', 'quake', 'civil']), ops: ['incident', 'closure', 'pwsite', 'unsafe', 'debris'] },
+  4: { hazards: sv(['fire', 'severe', 'wind', 'heat', 'air']), ops: ['incident', 'evac', 'needs'] },
   5: { hazards: HAZ_IDS, ops: ALL_OPS },
-  6: { hazards: sv(['severe', 'tropical', 'flood', 'winter', 'heat']), ops: ['incident', 'evac', 'rides'] },
+  6: { hazards: sv(['severe', 'tropical', 'flood', 'winter', 'heat', 'civil']), ops: ['incident', 'evac', 'rides'] },
   7: { hazards: sv(['tropical', 'winter', 'flood', 'severe']), ops: ['incident', 'urgent'] },
-  8: { hazards: sv(['heat', 'winter', 'tropical', 'flood', 'severe']), ops: ['incident', 'evac', 'needs'] },
-  9: { hazards: sv(['severe', 'flood', 'tropical', 'quake']), ops: ['incident', 'needs', 'unsafe', 'closure'] },
-  10: { hazards: sv(['severe', 'flood', 'tropical', 'wind', 'quake']), ops: ['incident', 'evac', 'needs'] },
+  8: { hazards: sv(['heat', 'winter', 'tropical', 'flood', 'severe', 'air']), ops: ['incident', 'evac', 'needs'] },
+  9: { hazards: sv(['severe', 'flood', 'tropical', 'quake', 'marine', 'civil']), ops: ['incident', 'needs', 'unsafe', 'closure'] },
+  10: { hazards: sv(['severe', 'flood', 'tropical', 'wind', 'quake', 'air', 'civil']), ops: ['incident', 'evac', 'needs'] },
   11: { hazards: ['heat', 'winter', 'fire', 'flood', 'tropical'], ops: ['incident'] },
-  12: { hazards: sv(['tropical', 'winter', 'heat', 'severe', 'wind']), ops: ['incident', 'comms'] },
-  13: { hazards: sv(['severe', 'tropical', 'flood', 'fire', 'winter']), ops: ['incident', 'evac', 'closure', 'needs'] },
+  12: { hazards: sv(['tropical', 'winter', 'heat', 'severe', 'wind', 'civil']), ops: ['incident', 'comms'] },
+  13: { hazards: sv(['severe', 'tropical', 'flood', 'fire', 'winter', 'civil', 'marine']), ops: ['incident', 'evac', 'closure', 'needs'] },
   14: { hazards: sv(['tropical', 'winter', 'severe', 'flood', 'quake']), ops: ['incident', 'comms', 'pwsite'] },
   15: { hazards: HAZ_IDS, ops: ALL_OPS },
 };

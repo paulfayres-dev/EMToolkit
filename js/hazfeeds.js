@@ -57,20 +57,89 @@ export const NWS_COLOR = {
   'Winter Storm Warning': '#FF69B4', 'Winter Storm Watch': '#4682B4', 'Ice Storm Warning': '#8B008B', 'Blizzard Warning': '#FF4500', 'Winter Weather Advisory': '#7B68EE', 'Extreme Cold Warning': '#0000FF', 'Extreme Cold Watch': '#5F9EA0', 'Cold Weather Advisory': '#AFEEEE', 'Wind Chill Warning': '#B0C4DE', 'Wind Chill Advisory': '#AFEEEE', 'Freeze Warning': '#483D8B', 'Freeze Watch': '#00FFFF', 'Frost Advisory': '#6495ED', 'Hard Freeze Warning': '#9400D3',
   'Extreme Heat Warning': '#C71585', 'Excessive Heat Warning': '#C71585', 'Extreme Heat Watch': '#800000', 'Excessive Heat Watch': '#800000', 'Heat Advisory': '#FF7F50',
   'High Wind Warning': '#DAA520', 'High Wind Watch': '#B8860B', 'Wind Advisory': '#D2B48C', 'Dust Storm Warning': '#FFE4C4', 'Blowing Dust Advisory': '#BDB76B', 'Dense Fog Advisory': '#708090',
+  'Air Quality Alert': '#808080', 'Air Stagnation Advisory': '#808080', 'Dense Smoke Advisory': '#F0E68C', 'Freezing Fog Advisory': '#008080',
+  'Gale Warning': '#DDA0DD', 'Storm Warning': '#9400D3', 'Special Marine Warning': '#FFA500', 'Hurricane Force Wind Warning': '#CD5C5C', 'Hazardous Seas Warning': '#D8BFD8', 'Small Craft Advisory': '#D8BFD8', 'High Surf Warning': '#228B22', 'High Surf Advisory': '#BA55D3', 'Rip Current Statement': '#40E0D0', 'Beach Hazards Statement': '#40E0D0',
+  'Evacuation Immediate': '#7FFF00', 'Shelter In Place Warning': '#FA8072', 'Civil Danger Warning': '#FFB6C1', 'Civil Emergency Message': '#FFB6C1', 'Hazardous Materials Warning': '#4B0082', 'Nuclear Power Plant Warning': '#4B0082', 'Radiological Hazard Warning': '#4B0082',
+  'Fire Warning': '#A0522D', 'Law Enforcement Warning': '#C0C0C0', 'Local Area Emergency': '#C0C0C0', '911 Telephone Outage': '#C0C0C0', 'Child Abduction Emergency': '#FFFFFF', 'Blue Alert': '#4169E1',
+  'Volcano Warning': '#2F4F4F', 'Ashfall Warning': '#A9A9A9', 'Ashfall Advisory': '#696969', 'Extreme Fire Danger': '#E9967A',
   'Red Flag Warning': '#FF1493', 'Fire Weather Watch': '#FFDEAD', 'Tsunami Warning': '#FD6347', 'Tsunami Advisory': '#D2691E', 'Tsunami Watch': '#FF00FF', 'Earthquake Warning': '#8B4513',
 };
-/** Which hazard on the board an NWS alert belongs to. */
+// Every NWS alert type (api.weather.gov/alerts/types, which includes every EAS
+// event code NWS relays), with the hazard it belongs to and its attention rank
+// (0 to 4; sorting only, the badge shows the NWS name). Ranks follow the
+// product: warnings 3 (4 for the most dangerous), watches 2 (3 where the
+// threat is the most dangerous), advisories and statements 1, outlooks and
+// administrative messages 0 (readable, never "above normal"). Non-weather EAS
+// messages that NWS relays for local officials (civil emergencies) are their own hazard.
+const EV = (hazard, level) => ({ hazard, level });
+export const NWS_EVENTS = {
+  // Tornado and severe thunderstorm
+  'Tornado Warning': EV('tornado', 4), 'Tornado Watch': EV('tornado', 3),
+  'Severe Thunderstorm Warning': EV('severe', 3), 'Severe Thunderstorm Watch': EV('severe', 2),
+  'Severe Weather Statement': EV('severe', 1), 'Special Weather Statement': EV('severe', 1),
+  // Tropical
+  'Hurricane Warning': EV('tropical', 4), 'Hurricane Watch': EV('tropical', 3), 'Typhoon Warning': EV('tropical', 4), 'Typhoon Watch': EV('tropical', 3),
+  'Tropical Storm Warning': EV('tropical', 3), 'Tropical Storm Watch': EV('tropical', 2), 'Storm Surge Warning': EV('tropical', 4), 'Storm Surge Watch': EV('tropical', 3),
+  'Extreme Wind Warning': EV('tropical', 4), 'Tropical Cyclone Local Statement': EV('tropical', 1),
+  // Flood (river, flash, coastal, lakeshore)
+  'Flash Flood Warning': EV('flood', 3), 'Flash Flood Watch': EV('flood', 2), 'Flash Flood Statement': EV('flood', 1),
+  'Flood Warning': EV('flood', 3), 'Flood Watch': EV('flood', 2), 'Flood Advisory': EV('flood', 1), 'Flood Statement': EV('flood', 1), 'Hydrologic Outlook': EV('flood', 0),
+  'Coastal Flood Warning': EV('flood', 3), 'Coastal Flood Watch': EV('flood', 2), 'Coastal Flood Advisory': EV('flood', 1), 'Coastal Flood Statement': EV('flood', 1),
+  'Lakeshore Flood Warning': EV('flood', 3), 'Lakeshore Flood Watch': EV('flood', 2), 'Lakeshore Flood Advisory': EV('flood', 1), 'Lakeshore Flood Statement': EV('flood', 1),
+  // Winter and cold
+  'Blizzard Warning': EV('winter', 3), 'Ice Storm Warning': EV('winter', 3), 'Winter Storm Warning': EV('winter', 3), 'Winter Storm Watch': EV('winter', 2), 'Winter Weather Advisory': EV('winter', 1),
+  'Lake Effect Snow Warning': EV('winter', 3), 'Snow Squall Warning': EV('winter', 3), 'Extreme Cold Warning': EV('winter', 3), 'Extreme Cold Watch': EV('winter', 2), 'Cold Weather Advisory': EV('winter', 1),
+  'Freeze Warning': EV('winter', 2), 'Freeze Watch': EV('winter', 1), 'Frost Advisory': EV('winter', 1),
+  'Avalanche Warning': EV('winter', 3), 'Avalanche Watch': EV('winter', 2), 'Avalanche Advisory': EV('winter', 1),
+  // Heat
+  'Extreme Heat Warning': EV('heat', 3), 'Extreme Heat Watch': EV('heat', 2), 'Heat Advisory': EV('heat', 1),
+  'Excessive Heat Warning': EV('heat', 3), 'Excessive Heat Watch': EV('heat', 2),
+  // Non-thunderstorm wind and dust
+  'High Wind Warning': EV('wind', 3), 'High Wind Watch': EV('wind', 2), 'Wind Advisory': EV('wind', 1), 'Lake Wind Advisory': EV('wind', 1), 'Brisk Wind Advisory': EV('marine', 1),
+  'Dust Storm Warning': EV('wind', 3), 'Blowing Dust Warning': EV('wind', 3), 'Blowing Dust Advisory': EV('wind', 1), 'Dust Advisory': EV('wind', 1),
+  // Fire weather
+  'Red Flag Warning': EV('fire', 3), 'Fire Weather Watch': EV('fire', 2), 'Extreme Fire Danger': EV('fire', 3),
+  // Air quality, smoke, fog and visibility
+  'Air Quality Alert': EV('air', 1), 'Air Stagnation Advisory': EV('air', 1), 'Dense Smoke Advisory': EV('air', 1), 'Dense Fog Advisory': EV('air', 1), 'Freezing Fog Advisory': EV('air', 1),
+  // Earth, ocean and volcano
+  'Earthquake Warning': EV('quake', 4),
+  'Tsunami Warning': EV('tsunami', 4), 'Tsunami Watch': EV('tsunami', 3), 'Tsunami Advisory': EV('tsunami', 2),
+  'Volcano Warning': EV('volcano', 4), 'Ashfall Warning': EV('volcano', 3), 'Ashfall Advisory': EV('volcano', 1),
+  // Marine, surf and beach
+  'Special Marine Warning': EV('marine', 3), 'Hurricane Force Wind Warning': EV('marine', 3), 'Hurricane Force Wind Watch': EV('marine', 2), 'Storm Warning': EV('marine', 3), 'Storm Watch': EV('marine', 2),
+  'Gale Warning': EV('marine', 2), 'Gale Watch': EV('marine', 1), 'Hazardous Seas Warning': EV('marine', 2), 'Hazardous Seas Watch': EV('marine', 1),
+  'Heavy Freezing Spray Warning': EV('marine', 2), 'Heavy Freezing Spray Watch': EV('marine', 1), 'Freezing Spray Advisory': EV('marine', 1), 'Small Craft Advisory': EV('marine', 1),
+  'Marine Weather Statement': EV('marine', 1), 'Low Water Advisory': EV('marine', 1),
+  'High Surf Warning': EV('marine', 3), 'High Surf Advisory': EV('marine', 1), 'Rip Current Statement': EV('marine', 1), 'Beach Hazards Statement': EV('marine', 1),
+  // Civil emergencies: non-weather EAS messages relayed for local, state and federal officials
+  'Evacuation Immediate': EV('civil', 4), 'Shelter In Place Warning': EV('civil', 4), 'Civil Danger Warning': EV('civil', 4),
+  'Nuclear Power Plant Warning': EV('civil', 4), 'Radiological Hazard Warning': EV('civil', 4), 'Hazardous Materials Warning': EV('civil', 3),
+  'Fire Warning': EV('civil', 3), 'Law Enforcement Warning': EV('civil', 3), 'Local Area Emergency': EV('civil', 3), 'Civil Emergency Message': EV('civil', 3),
+  '911 Telephone Outage': EV('civil', 3), 'Child Abduction Emergency': EV('civil', 2), 'Blue Alert': EV('civil', 2),
+  // Outlooks, forecasts and administrative messages: there to read, never above normal
+  'Hazardous Weather Outlook': EV('info', 0), 'Short Term Forecast': EV('info', 0), 'Administrative Message': EV('info', 0),
+  // Test messages never count as real.
+  'Test': EV('test', 0),
+};
+/** Which hazard on the board an NWS alert belongs to. Types NWS adds later fall back by their words, then to "Other NWS alerts". */
 export function alertHazard(event = '') {
+  if (NWS_EVENTS[event]) return NWS_EVENTS[event].hazard;
+  if (/\btest\b/i.test(event)) return 'test';
   if (/tornado/i.test(event)) return 'tornado';
-  if (/severe thunderstorm|special weather statement/i.test(event)) return 'severe';
-  if (/hurricane|tropical|storm surge|typhoon|extreme wind/i.test(event)) return 'tropical';
+  if (/severe thunderstorm|severe weather/i.test(event)) return 'severe';
+  if (/hurricane|tropical|storm surge|typhoon/i.test(event)) return 'tropical';
   if (/tsunami/i.test(event)) return 'tsunami';
   if (/flood|hydrologic/i.test(event)) return 'flood';
+  if (/marine|gale|seas|surf|rip current|beach|small craft|spray/i.test(event)) return 'marine';
   if (/winter|ice storm|blizzard|freez|frost|cold|wind chill|snow|avalanche|sleet/i.test(event)) return 'winter';
   if (/heat/i.test(event)) return 'heat';
-  if (/red flag|fire weather/i.test(event)) return 'fire';
+  if (/red flag|fire weather|fire danger/i.test(event)) return 'fire';
   if (/earthquake/i.test(event)) return 'quake';
+  if (/volcan|ash/i.test(event)) return 'volcano';
+  if (/air quality|smoke|fog|stagnation/i.test(event)) return 'air';
   if (/wind|dust/i.test(event)) return 'wind';
+  if (/evacuat|shelter|civil|law enforcement|hazardous materials|nuclear|radiolog|emergency|911|abduction|blue alert/i.test(event)) return 'civil';
+  if (/outlook|forecast|administrative/i.test(event)) return 'info';
   return 'other';
 }
 /**
@@ -85,6 +154,8 @@ export function alertHazards(a) {
   }
   if (/^Severe Thunderstorm Watch$/.test(e)) { h.add('tstmwind'); h.add('hail'); }
   if (/^Tornado Watch$/.test(e)) { h.add('severe'); h.add('tstmwind'); h.add('hail'); }
+  // A Severe Weather Statement updates a tornado or severe thunderstorm warning.
+  if (/^Severe Weather Statement$/.test(e) && /tornado warning/i.test(`${a.headline || ''} ${a.description || ''}`)) h.add('tornado');
   return [...h];
 }
 /** The alert as NWS names it, with the damage-threat wording NWS uses for the worst. */
@@ -103,7 +174,12 @@ export function alertTerm(a) {
 /** Level of one alert: warnings high, watches and advisories lower; damage tags raise it. */
 export function alertLevel(a) {
   const e = a.event || '', p = a.parameters || {}, tags = [...(p.tornadoDamageThreat || []), ...(p.thunderstormDamageThreat || []), ...(p.flashFloodDamageThreat || [])].join(' ');
-  if (/emergency/i.test(e) || /CATASTROPHIC|DESTRUCTIVE/i.test(tags) || /^(Tornado|Extreme Wind|Hurricane|Storm Surge|Tsunami) Warning$/.test(e)) return 4;
+  const pds = /particularly dangerous situation/i.test(`${a.headline || ''} ${a.description || ''}`);
+  if (/CATASTROPHIC|DESTRUCTIVE/i.test(tags)) return 4;
+  const t = NWS_EVENTS[e];
+  if (t) return Math.max(t.level, /CONSIDERABLE/i.test(tags) ? 3 : 0, pds && /Watch$/.test(e) ? 4 : 0);
+  if (/\btest\b/i.test(e)) return 0;
+  if (/emergency/i.test(e) || /^(Tornado|Extreme Wind|Hurricane|Storm Surge|Tsunami) Warning$/.test(e)) return 4;
   if (/CONSIDERABLE/i.test(tags) || /Warning/.test(e)) return 3;
   if (/^(Tornado|Hurricane|Storm Surge|Tsunami) Watch$/.test(e)) return /particularly dangerous situation/i.test(`${a.headline || ''} ${a.description || ''}`) ? 4 : 3;
   if (/Watch/.test(e)) return 2;
@@ -124,20 +200,22 @@ export function alertTags(a) {
 }
 const slim = (f) => {
   const p = f.properties;
-  return { id: p.id, event: p.event, headline: p.headline || p.parameters?.NWSheadline?.[0] || '', areaDesc: p.areaDesc, severity: p.severity, urgency: p.urgency, certainty: p.certainty,
+  return { id: p.id, status: p.status || 'Actual', event: p.event, headline: p.headline || p.parameters?.NWSheadline?.[0] || '', areaDesc: p.areaDesc, severity: p.severity, urgency: p.urgency, certainty: p.certainty,
     sent: p.sent, onset: p.onset || p.effective, expires: p.ends || p.expires, sender: p.senderName, description: p.description || '', instruction: p.instruction || '', parameters: p.parameters || {},
     zones: p.affectedZones || [], ugc: p.geocode?.UGC || [], same: p.geocode?.SAME || [], hazard: alertHazard(p.event), color: NWS_COLOR[p.event] || '#c0c8d4', geometry: f.geometry };
 };
+/** Real alerts only: CAP status Actual, and never a Test message. */
+export const real = (a) => a.status === 'Actual' && a.hazard !== 'test';
 /** Active alerts for a point (every one that covers it, zone-based too). */
 export async function alertsAt(lat, lon, opts) {
   const d = await j(`https://api.weather.gov/alerts/active?point=${lat.toFixed(4)},${lon.toFixed(4)}`, opts);
-  return (d.features || []).map(slim);
+  return (d.features || []).map(slim).filter(real);
 }
 /** Active alerts in these states, for the map (only polygon warnings draw on their own). */
 export async function alertsIn(states, opts) {
   if (!states.length) return [];
   const d = await j(`https://api.weather.gov/alerts/active?area=${states.join(',')}`, opts);
-  return (d.features || []).map(slim);
+  return (d.features || []).map(slim).filter(real);
 }
 const zoneCache = new Map();
 /** Outline of an NWS zone or county (cached). */
