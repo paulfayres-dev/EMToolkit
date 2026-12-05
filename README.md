@@ -112,6 +112,12 @@ Works from **protective action areas**, whatever made them, so the same steps se
 - **Routes and shelters** downloads the roads around the area (OpenStreetMap), routes every road inside it to the nearest road outside, groups the ends into exits (traffic control points) with each one's share of the area, and fills the nearest shelters with room, from the Facilities library. STEER registrants inside the area are counted and sent to accessible shelters first; their names are never shown. The plan is saved on the area.
 - **Warn the public** drafts WEA 90 and 360, Spanish, a full EAS / press message and a social post from the area, its plan and the incident type, checked against warning research as you edit, with a CAP 1.2 file for your IPAWS software (status Exercise by default). **Mark as sent** with the channels used puts it on the log.
 
+## Map layers and boundaries
+
+Every working map (Hazard Awareness, Road Closures, Evacuation & Shelter, Field Reports, the Policy Room) has a **Layers** control that turns groups of layers on and off, so a busy map stays readable. Choices are remembered per page on this device. On Field Reports the switches sit in the existing layer box.
+
+**Boundaries** for Texas come from the Census Bureau's TIGERweb service: the state line, all 254 county lines (labeled from zoom 6.5) and the limits of 1,230 incorporated cities (labeled from zoom 9; click one on Hazard Awareness for its name). Each is downloaded the first time it is turned on and kept for the session. On Hazard Awareness, picking a hazard switches to that hazard's layers and leaves your boundary choices alone. Census boundaries are for awareness, not legal descriptions: annexations can lag the Census update by a year or more.
+
 ## Operational Period times
 
 The OP chip in the Incident Log opens every Operational Period's start and end for editing. Periods stay back to back: moving an end moves the next start. **Shift change** ends the current Operational Period at a set time (Midnight, 07:00, 19:00 and others are one click) and runs every later period the same length. That length is kept on the incident for periods added later.
@@ -268,6 +274,7 @@ ALOHA's DEGADIS heavy-gas model is replaced by the Britter–McQuaid Workbook co
 | [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) | DEM | Open data; attribution per the dataset. |
 | Esri World Imagery | satellite basemap | Esri terms; attribution shown. |
 | [PubChem](https://pubchem.ncbi.nlm.nih.gov) | chemical lookup | Public; ≤ 5 requests/s. |
+| [Census TIGERweb](https://tigerweb.geo.census.gov) | Texas state, county and city boundaries | Public domain; no key. |
 | [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) | facilities and road network from OpenStreetMap | Public; light, on-demand use only. Data © OpenStreetMap contributors (ODbL). |
 
 ## Project layout
@@ -287,6 +294,7 @@ js/areawarn.js        Public warning drafts for an area, any hazard
 js/evacuation.js      Evacuation & Shelter page (evacuation.html)
 js/hazfeeds.js        Hazard feeds: NWS alerts and points, SPC outlooks, watches, MDs, storm reports, radar, NHC, USGS quakes and volcanoes, river gauges, and what each means for one point
 js/hazards.js         Hazard Awareness page (hazards.html)
+js/maplayers.js       Layers control for any map, and Texas state, county and city boundaries from Census TIGERweb
 js/closures.js        Road closures: records, logging, road status text, CSV, automatic evacuation-route flag, blocking closed roads in routing
 js/roadnet.js         Road network for closures: name suggestions, placing by intersection, the road under a click, automatic detour and sign locations
 js/roads.js           Road Closures page (roads.html)

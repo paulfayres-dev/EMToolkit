@@ -11,6 +11,7 @@ import { CL_STATUS, CL_REASONS, CL_SOURCES, CL_DIRS, closuresOf, activeClosures,
 import { fetchRoadGraph, covers } from './evac.js';
 import { roadNames, locate, roadAt, planDetour } from './roadnet.js';
 import { when, localInput } from './when.js';
+import { addBoundaries, BOUNDARY_GROUPS, layerPanel } from './maplayers.js';
 
 mountShell({ module: 'roads' });
 const $ = (s, r = document) => r.querySelector(s);
@@ -44,8 +45,15 @@ map.on('load', () => {
   map.addLayer({ id: 'cl-n', type: 'symbol', source: 'cl', layout: { 'text-field': ['get', 'n'], 'text-size': 11, 'text-font': ['Noto Sans Bold'], 'text-allow-overlap': true }, paint: { 'text-color': '#04070b' } });
   map.addLayer({ id: 'cl-lbl', type: 'symbol', source: 'cl', layout: { 'text-field': ['get', 'label'], 'text-size': 11, 'text-font': ['Noto Sans Regular'], 'text-offset': [0, 1.5], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 12 }, paint: { 'text-color': '#fff', 'text-halo-color': '#04070b', 'text-halo-width': 1.4 } });
   map.addLayer({ id: 'draft', type: 'circle', source: 'draft', paint: { 'circle-radius': 9, 'circle-color': '#fff', 'circle-stroke-color': '#ff3b5c', 'circle-stroke-width': 3 } });
+  addBoundaries(map, { before: 'area-fill' });
+  LP = layerPanel(map, { key: 'roads', groups: [
+    { id: 'cl', label: 'Closures', swatch: '#ff3b5c', layers: ['cl-ring', 'cl', 'cl-n', 'cl-lbl'], on: true },
+    { id: 'det', label: 'Detour and signs (selected closure)', swatch: '#4cc9f0', line: true, layers: ['det', 'sg', 'sg-lbl'], on: true },
+    { id: 'areas', label: 'Evacuation areas', swatch: '#ffd166', line: true, dash: true, layers: ['area-fill', 'area-line'], on: true },
+    ...BOUNDARY_GROUPS] });
   mapReady = true; drawMap(true);
 });
+let LP = null;
 map.on('click', (e) => {
   if (S.place) { placeAt(e.lngLat.lat, e.lngLat.lng); return; }
   const f = map.queryRenderedFeatures(e.point, { layers: ['cl'] })[0];

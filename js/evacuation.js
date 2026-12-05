@@ -18,6 +18,7 @@ import { workflowHTML } from './esf.js';
 import { activeClosures, blockClosures } from './closures.js';
 import { when, zoneAbbr } from './when.js';
 import { phoneInput, readPhone, fmtPhone } from './phone.js';
+import { addBoundaries, BOUNDARY_GROUPS, layerPanel } from './maplayers.js';
 
 mountShell({ module: 'evac' });
 const $ = (s, r = document) => r.querySelector(s);
@@ -56,8 +57,16 @@ map.on('load', () => {
   map.addLayer({ id: 'area-lbl', type: 'symbol', source: 'areas', layout: { 'text-field': ['get', 'label'], 'text-size': 12, 'text-font': ['Noto Sans Bold'] }, paint: { 'text-color': '#fff', 'text-halo-color': '#04070b', 'text-halo-width': 1.6 } });
   map.addLayer({ id: 'draw-line', type: 'line', source: 'draw', paint: { 'line-color': '#fff', 'line-width': 2, 'line-dasharray': [2, 2] } });
   map.addLayer({ id: 'draw-pt', type: 'circle', source: 'draw', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 4, 'circle-color': '#fff' } });
+  addBoundaries(map, { before: 'area-fill' });
+  LP = layerPanel(map, { key: 'evac', groups: [
+    { id: 'areas', label: 'Protective action areas', swatch: '#ff9f1c', layers: ['area-fill', 'area-line', 'area-line-ord', 'area-lbl'], on: true },
+    { id: 'corr', label: 'Evacuation corridors', swatch: '#2ee6a6', line: true, layers: ['corr'], on: true },
+    { id: 'routes', label: 'Routes to shelters', swatch: '#4cc9f0', line: true, dash: true, layers: ['routes'], on: true },
+    { id: 'pts', label: 'Exits and shelters', swatch: '#ffffff', layers: ['pts', 'pts-lbl'], on: true },
+    ...BOUNDARY_GROUPS] });
   mapReady = true; drawMap(true);
 });
+let LP = null;
 map.on('click', (e) => {
   if (S.draw) { S.draw.push([e.lngLat.lng, e.lngLat.lat]); drawSketch(); return; }
   const f = map.queryRenderedFeatures(e.point, { layers: ['area-fill'] })[0];

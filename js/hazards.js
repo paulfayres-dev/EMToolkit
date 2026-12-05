@@ -10,6 +10,7 @@ import { circle } from './geo.js';
 import { geocode } from './weather.js';
 import { agency } from './agency.js';
 import * as H from './hazfeeds.js';
+import { addBoundaries, BOUNDARY_GROUPS, layerPanel } from './maplayers.js';
 
 mountShell({ module: 'hazards' });
 const $ = (s, r = document) => r.querySelector(s);
@@ -167,7 +168,7 @@ function render() {
   renderDetail();
 }
 const FAR = { quake: 400, volcano: 900, tropical: 700, tsunami: 900 };
-$('#board').addEventListener('click', (e) => { const b = e.target.closest('[data-h]'); if (!b) return; const was = FAR[S.sel]; S.sel = b.dataset.h; store.saveSettings({ hzSel: S.sel }); render(); drawMap(was !== FAR[S.sel]); });
+$('#board').addEventListener('click', (e) => { const b = e.target.closest('[data-h]'); if (!b) return; const was = FAR[S.sel]; S.sel = b.dataset.h; store.saveSettings({ hzSel: S.sel }); render(); applyPreset(); drawMap(was !== FAR[S.sel]); });
 function renderDetail() {
   const h = hz(S.sel), a = S.A[h.id]; if (!a) { $('#detail').innerHTML = ''; return; }
   const steps = ACTIONS[h.id] ? Object.entries(ACTIONS[h.id]).filter(([k]) => +k <= a.level) : [];
@@ -283,9 +284,32 @@ map.on('load', () => {
   map.addLayer({ id: 'tcpt-l', type: 'symbol', source: 'tcpt', layout: { 'text-field': ['get', 'dvlbl'], 'text-size': 10, 'text-font': ['Noto Sans Bold'], 'text-offset': [0, -1.2] }, paint: { 'text-color': '#fff', 'text-halo-color': '#04070b', 'text-halo-width': 1.2 } });
   map.addLayer({ id: 'lsr', type: 'circle', source: 'lsr', paint: { 'circle-radius': 5, 'circle-color': ['get', 'color'], 'circle-stroke-color': '#04070b', 'circle-stroke-width': 1 } });
   map.addLayer({ id: 'area-pt', type: 'circle', source: 'area', filter: ['==', ['get', 'k'], 'pt'], paint: { 'circle-radius': 6, 'circle-color': '#4cc9f0', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
+  addBoundaries(map);
+  LP = layerPanel(map, { key: 'hazards', groups: GROUPS.map(g => ({ ...g, on: g.id in PRESET_ON ? PRESET_ON[g.id] : g.on })), onToggle: (id) => { renderLegend(); if (id === 'radar' || id === null) { S.radar = LP.isOn('radar'); if (!S.radar) stopLoop(); showRadar(); renderMapbar(); } } });
+  S.radar = LP.isOn('radar');
   ready = true; drawMap(true);
 });
-const popLayers = ['warn', 'watch', 'md', 'lsr', 'quake', 'volc', 'gauge', 'tcpt', 'cone', 'otlk', 'tcarea'];
+// Layer groups for the panel. Picking a hazard turns on its own layers and off the others'.
+const GROUPS = [
+  { id: 'radar', label: 'Radar', swatch: '#2ee6a6', layers: [], section: 'Weather', on: true },
+  { id: 'otlk', label: 'SPC outlook', swatch: '#FFE066', layers: ['otlk', 'otlk-l'], section: 'Weather' },
+  { id: 'warn', label: 'Warnings and advisories', swatch: '#FF0000', layers: ['warn', 'warn-l'], section: 'Weather' },
+  { id: 'watch', label: 'SPC watches', swatch: '#FFFF00', line: true, layers: ['watch'], section: 'Weather' },
+  { id: 'md', label: 'Mesoscale discussions', swatch: '#4cc9f0', line: true, dash: true, layers: ['md'], section: 'Weather' },
+  { id: 'lsr', label: 'Storm reports', swatch: '#ffd166', layers: ['lsr'], section: 'Weather' },
+  { id: 'tc', label: 'Hurricanes and tropical', swatch: '#ffffff', layers: ['cone', 'cone-l', 'track', 'tcpt', 'tcpt-l', 'tcww', 'tcarea'], section: 'Other hazards' },
+  { id: 'gauge', label: 'River gauges', swatch: '#2ee6a6', layers: ['gauge'], section: 'Other hazards' },
+  { id: 'quake', label: 'Earthquakes', swatch: '#ff3b5c', layers: ['quake'], section: 'Other hazards' },
+  { id: 'volc', label: 'Volcanoes', swatch: '#ff9f1c', layers: ['volc'], section: 'Other hazards' },
+  { id: 'area', label: 'Your area and radius', swatch: '#ffffff', line: true, layers: ['area', 'area-pt'], section: 'Boundaries', on: true },
+  ...BOUNDARY_GROUPS.map(g => ({ ...g, on: g.id === 'bd-county' })),
+];
+const HAZ_GROUPS = ['otlk', 'warn', 'watch', 'md', 'lsr', 'tc', 'gauge', 'quake', 'volc'];
+const preset = (h) => Object.fromEntries([...HAZ_GROUPS.map(id => [id, h.layers.includes(id)]), ['radar', !!h.radar]]);
+const PRESET_ON = preset(hz(S.sel));
+let LP = null;
+function applyPreset() { if (!LP) return; for (const [id, on] of Object.entries(preset(hz(S.sel)))) LP.set(id, on); S.radar = LP.isOn('radar'); if (!S.radar) stopLoop(); }
+const popLayers = ['warn', 'watch', 'md', 'lsr', 'quake', 'volc', 'gauge', 'tcpt', 'cone', 'otlk', 'tcarea', 'bd-city-fill'];
 map.on('click', (e) => {
   if (S.place) { S.place = false; map.getCanvas().style.cursor = ''; $('#placing').classList.add('hidden'); setArea({ lat: +e.lngLat.lat.toFixed(4), lon: +e.lngLat.lng.toFixed(4), label: 'Picked on the map' }); return; }
   const fs = map.queryRenderedFeatures(e.point, { layers: popLayers.filter(l => map.getLayer(l) && map.getLayoutProperty(l, 'visibility') !== 'none') });
@@ -305,13 +329,13 @@ function popupHTML(f) {
   if (L === 'gauge') return `<b>${esc(p.name)}</b><br>${p.obs != null && p.obs !== 'null' ? `${esc(p.obs)} ${esc(p.unit)}, ` : ''}${esc(H.FLOOD_CAT[p.obsCat]?.label || 'no current reading')}${p.fcCat && p.fcCat !== 'null' ? `<br>Forecast: ${esc(H.FLOOD_CAT[p.fcCat]?.label || '')}` : ''}<br><a href="${esc(p.url)}" target="_blank" rel="noopener">Hydrograph</a>`;
   if (L === 'tcpt' || L === 'cone') return `<b>${esc(H.tcName(p))}</b>${p.advisnum ? `<br>Advisory ${esc(p.advisnum)}` : ''}${p.maxwind ? `<br>${esc(p.fldatelbl || p.datelbl || '')}: ${Math.round(p.maxwind * 1.15078)} mph` : ''}`;
   if (L === 'tcarea') return `<b>NHC outlook area</b><br>2 days: ${esc(p.prob2day)}, 7 days: ${esc(p.prob7day)}`;
+  if (L === 'bd-city-fill') return `<b>${esc(p.NAME)}</b>`;
   if (L === 'otlk') return `<b>${esc(p.LABEL2 || p.LABEL)}</b>`;
   return '';
 }
-function vis(id, on) { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); }
 function drawMap(fit = false) {
   if (!ready) return;
-  const h = hz(S.sel), on = (k) => h.layers.includes(k), D = S.D;
+  const D = S.D;
   // Outlook for the severe view.
   const o = D[`otlk${S.otlk.day}`]?.[S.otlk.kind];
   map.getSource('otlk').setData(o ? { ...o, features: o.features.filter(f => f.geometry).sort((a, b) => (a.properties.DN || 0) - (b.properties.DN || 0)).map(f => /^CIG|SIGN/.test(f.properties.LABEL) ? { ...f, properties: { ...f.properties, fill: '#000000', stroke: '#000000' } } : f) } : EMPTY);
@@ -335,7 +359,7 @@ function drawMap(fit = false) {
     { type: 'Feature', properties: { k: 'r' }, geometry: { type: 'LineString', coordinates: circle(a.lat, a.lon, a.radius * 1609.344) } },
     ...(S.info?.countyGeom ? [{ type: 'Feature', properties: { k: 'county' }, geometry: S.info.countyGeom }] : []),
   ] } : EMPTY);
-  for (const [id, k] of [['otlk', 'otlk'], ['otlk-l', 'otlk'], ['warn', 'warn'], ['warn-l', 'warn'], ['watch', 'watch'], ['md', 'md'], ['lsr', 'lsr'], ['cone', 'tc'], ['cone-l', 'tc'], ['track', 'tc'], ['tcpt', 'tc'], ['tcpt-l', 'tc'], ['tcww', 'tc'], ['tcarea', 'tc'], ['quake', 'quake'], ['volc', 'volc'], ['gauge', 'gauge']]) vis(id, on(k));
+  LP?.apply();
   showRadar();
   renderMapbar(); renderLegend();
   if (fit && a) {
@@ -351,23 +375,25 @@ function showRadar() {
 function renderMapbar() {
   const rt = S.D.radarAt, m = S.loop ? RADAR_FRAMES[S.frame] : 0;
   const t = rt ? new Date(Date.parse(rt) - m * 60000).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', ...(S.info?.tz ? { timeZone: S.info.tz } : {}) }) : '';
-  $('#mapbar').innerHTML = `<label class="hzchk"><input type="checkbox" id="m_rad"${S.radar ? ' checked' : ''}> Radar${t ? ` <span class="faint">${t}</span>` : ''}</label>${S.radar ? `<button class="small${S.loop ? ' primary' : ''}" id="m_loop">${S.loop ? 'Stop loop' : 'Loop 50 min'}</button>` : ''}`;
+  $('#mapbar').classList.toggle('hidden', !S.radar);
+  $('#mapbar').innerHTML = `<span>Radar${t ? ` <span class="faint">${t}</span>` : ''}</span>${S.radar ? `<button class="small${S.loop ? ' primary' : ''}" id="m_loop">${S.loop ? 'Stop loop' : 'Loop 50 min'}</button>` : ''}`;
 }
-$('#mapbar').addEventListener('change', (e) => { if (e.target.id === 'm_rad') { S.radar = e.target.checked; if (!S.radar) stopLoop(); showRadar(); renderMapbar(); } });
 $('#mapbar').addEventListener('click', (e) => { if (e.target.id === 'm_loop') { if (S.loop) stopLoop(); else { S.loop = true; S.frame = 0; S.loopT = setInterval(() => { S.frame = (S.frame + 1) % RADAR_FRAMES.length; showRadar(); renderMapbar(); }, 600); } showRadar(); renderMapbar(); } });
 function stopLoop() { S.loop = false; clearInterval(S.loopT); }
 function renderLegend() {
   const h = hz(S.sel), it = [];
   if (h.id === 'severe') {
-    if (S.otlk.kind === 'cat') it.push(...Object.entries(H.SPC_CAT).map(([k, c]) => [c.fill, k === 'TSTM' ? 'Thunder' : c.label]));
-    else it.push(['#000', 'Intensity group (hatched)']);
-    it.push(['#FFFF00', 'Tornado watch', 'ln'], ['#DB7093', 'Severe watch', 'ln'], ['#4cc9f0', 'Mesoscale discussion', 'ln'], [H.LSR_COLOR.tornado, 'Tornado report'], [H.LSR_COLOR.wind, 'Wind report'], [H.LSR_COLOR.hail, 'Hail report']);
+    if (S.otlk.kind === 'cat') it.push(...Object.entries(H.SPC_CAT).map(([k, c]) => [c.fill, k === 'TSTM' ? 'Thunder' : c.label, '', 'otlk']));
+    else it.push(['#000', 'Intensity group', '', 'otlk']);
+    it.push(['#FFFF00', 'Tornado watch', 'ln', 'watch'], ['#DB7093', 'Severe watch', 'ln', 'watch'], ['#4cc9f0', 'Mesoscale discussion', 'ln', 'md'], [H.LSR_COLOR.tornado, 'Tornado report', '', 'lsr'], [H.LSR_COLOR.wind, 'Wind report', '', 'lsr'], [H.LSR_COLOR.hail, 'Hail report', '', 'lsr']);
   } else if (h.id === 'flood') it.push(...Object.values(H.FLOOD_CAT).map(c => [c.color, c.label]));
   else if (h.id === 'quake' || h.id === 'tsunami') it.push(['#ff3b5c', 'Past day'], ['#ff9f1c', 'Past 2 to 7 days'], ['#ffd166', 'Older']);
   else if (h.id === 'volcano') it.push(...Object.entries(H.AVIATION).map(([k, c]) => [c, `Aviation ${k.toLowerCase()}`]));
   else if (h.id === 'tropical') it.push(['#ffffff', 'Forecast cone'], ['#DC143C', 'Hurricane warning', 'ln'], ['#FF00FF', 'Hurricane watch', 'ln'], ['#B22222', 'Tropical storm warning', 'ln'], ['#ff9f1c', 'Outlook area']);
-  it.push(['#ffffff', 'Your area', 'ln']);
-  $('#legend').innerHTML = it.map(([c, t, k]) => `<span><i${k ? ' class="solid"' : ''} style="${k ? `border-top-color:${c}` : `background:${c}`}"></i>${esc(t)}</span>`).join('');
+  it.push(['#ffffff', 'Your area', 'ln', 'area']);
+  const shown = it.filter(([, , , g]) => !g || !LP || LP.isOn(g));
+  $('#legend').classList.toggle('hidden', !shown.length);
+  $('#legend').innerHTML = shown.map(([c, t, k]) => `<span><i${k ? ' class="solid"' : ''} style="${k ? `border-top-color:${c}` : `background:${c}`}"></i>${esc(t)}</span>`).join('');
 }
 
 // ── start ───────────────────────────────────────────────────────────────

@@ -15,6 +15,7 @@ import {
   TYPES, TYPE, typeOf, SOURCES, SOURCE, DAMAGE, DAMAGE_W, STATUS, INCIDENT_TYPES, weight, counts, tOf,
   duplicates, damageAreas, reportsCSV, reportsGeoJSON, reportsKML, lsrText, parseReportsCSV, guessType,
 } from './fieldlib.js';
+import { addBoundaries, BOUNDARY_GROUPS, layerPanel } from './maplayers.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -325,6 +326,7 @@ function typeImages(ratio = 2) {
   return out;
 }
 const EMPTY = { type: 'FeatureCollection', features: [] };
+let LP = null;
 function installLayers() {
   for (const [k, img] of Object.entries(typeImages())) if (!map.hasImage(`rt-${k}`)) map.addImage(`rt-${k}`, img, { pixelRatio: 2 });
   for (const [k, img] of Object.entries(facilityIconImages())) if (!map.hasImage(`fac-${k}`)) map.addImage(`fac-${k}`, img, { pixelRatio: 2 });
@@ -359,9 +361,11 @@ function installLayers() {
   map.addLayer({ id: 'rep-seq', type: 'symbol', source: 'reports', minzoom: 11,
     layout: { 'text-field': ['concat', '#', ['to-string', ['get', 'seq']]], 'text-font': ['Noto Sans Bold'], 'text-size': 10.5, 'text-offset': [1.4, -1.1], 'text-anchor': 'left', 'text-optional': true },
     paint: { 'text-color': '#e6edf5', 'text-halo-color': '#05080c', 'text-halo-width': 1.5, 'text-opacity': ['get', 'fade'] } });
+  addBoundaries(map, { before: 'rep-heat' });
   applyLayerToggles();
   refreshMap();
   refreshFacilities();
+  if (!LP) LP = layerPanel(map, { key: 'field', inline: $('#layerBox'), groups: BOUNDARY_GROUPS.map(g => ({ ...g, section: '' })) }); else LP.apply();
 }
 map.on('style.load', installLayers);
 

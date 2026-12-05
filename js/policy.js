@@ -9,6 +9,7 @@ import { periodsOf, currentPeriodOf } from './periods.js';
 import { RES_CATS, resourcesByPeriod, trendText, outsideHelp } from './analytics.js';
 import { rrNo, qtyOf, sourceLabel, ORDER_LABEL, RR_STATUS, PRIORITY } from './requests.js';
 import { when, hm, zoneAbbr } from './when.js';
+import { addBoundaries, BOUNDARY_GROUPS, layerPanel } from './maplayers.js';
 
 mountShell({ module: 'policy' });
 const $ = (s, r = document) => r.querySelector(s);
@@ -107,6 +108,8 @@ function renderMap(i) {
     S.map.on('load', () => {
       S.map.addSource('reps', { type: 'geojson', data: geo(store.get('incidents', S.inc) || {}) });
       S.map.addLayer({ id: 'reps', type: 'circle', source: 'reps', paint: { 'circle-radius': 7, 'circle-color': ['get', 'color'], 'circle-stroke-color': '#0d131c', 'circle-stroke-width': 2 } });
+      addBoundaries(S.map, { before: 'reps' });
+      layerPanel(S.map, { key: 'policy', title: 'Boundaries', groups: BOUNDARY_GROUPS.map(g => ({ ...g, section: '' })) }).apply();
       S.loaded = true; renderMap(store.get('incidents', S.inc));
     });
     if ('ResizeObserver' in window) new ResizeObserver(() => S.map.resize()).observe($('#map'));
