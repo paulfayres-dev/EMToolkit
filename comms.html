@@ -38,10 +38,13 @@
       <div id="chans"></div>
     </section>
     <section class="trcol" id="colG">
+      <div class="evh"><h2>Internet (live)</h2><button class="small ghost" id="bNet" title="Read IODA again now">Refresh</button></div>
+      <div id="net" class="cmnet"></div>
       <div class="evh"><h2>Equipment out</h2><button class="small primary" data-add="gear">+ Hand out</button></div>
       <div class="cform hidden" id="fGear"></div>
       <div class="cfilter"><label><input type="checkbox" id="showReturned"> Show returned</label></div>
       <div id="gear"></div>
+      <div class="cmpri" id="links"></div>
       <div class="cmpri" id="priority"></div>
       <details class="rhow"><summary>How this works</summary>
         <ol>
@@ -50,6 +53,8 @@
           <li><b>PACE:</b> agree the four ways for each link before you need them, and tell everyone on that link. When a system named in the Primary is down, the board shows the next way that still works.</li>
           <li><b>Radio channels</b> are kept on the Incident Log's Radio tab, which prints the ICS 205. Assign channels to arriving units at check-in.</li>
           <li><b>Equipment:</b> every radio, satellite phone or hotspot handed out is tracked until it comes back. The CSV is the accountability list for demobilization.</li>
+          <li><b>Internet (live)</b> reads the Internet Outage Detection and Analysis project (IODA, Georgia Tech) every 5 minutes: routes and probe answers for Texas, and for the providers you pick, against the day before. Under 90% is a drop, under 75% an outage. Providers other than Spectrum Texas are their whole network, so a drop may be somewhere else. IODA has no readings for single counties. There is no public live feed for cellular or 911 outages; ask the carriers and your 911 district.</li>
+          <li><b>Outage pages:</b> give any system the link to its provider's outage map (Edit), and it opens from the card.</li>
           <li><b>Comms status</b> writes the current picture in plain words for the briefing and the Situation Report, and can put it on the log.</li>
         </ol>
       </details>

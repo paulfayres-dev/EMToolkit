@@ -8,6 +8,7 @@ import { currentUser, setCurrentUser, directory, positionOf } from './messaging.
 import { when } from './when.js';
 import { KINDS, STATUS, STARTER, LINKS, PACE, GEAR_KINDS, STALE_MIN, sysName, ageMin, isStale, tally, paceNow, statusText } from './commslib.js';
 import { PRIORITY } from './jobaids.js';
+import { TX, PROVIDERS, SIGNALS, LEVEL, signals as netSignals, events as netEvents, dashboardUrl, OUTAGE_PAGES } from './netfeeds.js';
 
 mountShell({ module: 'comms' });
 const $ = (s, r = document) => r.querySelector(s);
@@ -44,7 +45,7 @@ function renderIncidents() {
   $('#lRadio').href = S.inc ? `ops.html?incident=${encodeURIComponent(S.inc)}#radio` : 'ops.html#radio';
 }
 function render() {
-  renderPriority();
+  renderPriority(); renderLinks(); renderNet();
   if (!S.inc) { $('#tally').innerHTML = '<p class="hint">Create an incident on the <a href="ops.html">Incident Log</a> first.</p>'; for (const id of ['systems', 'pace', 'chans', 'gear', 'checkAll']) $(`#${id}`).innerHTML = ''; return; }
   const sys = systems(), t = tally(sys, gear());
   $('#tally').innerHTML = `<span class="t${t.down ? ' hot' : ''}" style="--c:${STATUS.down.color}"><b>${t.down}</b> down</span>
@@ -71,7 +72,7 @@ function sysCard(s) {
       ${s.retired ? '' : `<div class="btns cmst">${['up', 'degraded', 'down'].map(x => `<button class="small${s.status === x ? ' on' : ''}" data-st="${x}" style="--c:${STATUS[x].color}">${STATUS[x].label}</button>`).join('')}${s.status !== 'unknown' ? '<button class="small ghost" data-s="checked" title="Checked; nothing changed">Checked, no change</button>' : ''}</div>
       <div class="row cmrow"><label>What is wrong or what you see<input data-sf="note" value="${esc(s.note || '')}" placeholder="North tower site on generator; no service east of FM 148"></label></div>
       <div class="row cmrow two"><label>Provider ticket<input data-sf="ticket" value="${esc(s.ticket || '')}" placeholder="Ticket or case number"></label><label>Restoration expected<input type="datetime-local" data-sf="etr" value="${esc(s.etr ? toLocal(s.etr) : '')}"></label></div>
-      ${s.contact ? `<p class="meta">Contact: ${esc(s.contact)}</p>` : ''}`}
+      ${s.contact || s.link ? `<p class="meta">${s.contact ? `Contact: ${esc(s.contact)}` : ''}${s.contact && s.link ? ' · ' : ''}${s.link ? `<a href="${esc(s.link)}" target="_blank" rel="noopener">Outage page ↗</a>` : ''}</p>` : ''}`}
       ${hist.length ? `<ul class="hist">${hist.slice(0, 8).map(h => `<li>${esc(when(h.at))}: ${esc(STATUS[h.status]?.label || h.status)}${h.note ? `, ${esc(h.note)}` : ''}${h.by ? ` (${esc(h.by)})` : ''}</li>`).join('')}</ul>` : ''}
       <div class="btns">${s.retired ? '<button class="small" data-s="restore">Put back</button>' : '<button class="small" data-s="edit">Edit</button><button class="small ghost" data-s="retire" title="Stop tracking this system">Remove</button>'}</div>
     </div>` : ''}</div>`;
@@ -102,9 +103,63 @@ function gearCard(g) {
     ${on ? `<div class="cd">${g.owner ? `<p class="meta">Belongs to ${esc(g.owner)}</p>` : ''}${g.note ? `<p class="meta">${esc(g.note)}</p>` : ''}
       <div class="btns">${back ? '<button class="small ghost" data-g="reissue">Hand out again</button>' : '<button class="small primary-soft" data-g="return">Returned</button><button class="small" data-g="edit">Edit</button>'}</div></div>` : ''}</div>`;
 }
+function renderLinks() {
+  const own = systems().filter(s => s.link);
+  $('#links').innerHTML = `<h3>Outage pages</h3><ul>${OUTAGE_PAGES.map(l => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a> <span class="faint">${esc(l.what)}</span></li>`).join('')}${own.map(s => `<li><a href="${esc(s.link)}" target="_blank" rel="noopener">${esc(sysName(s))}</a></li>`).join('')}</ul><p class="meta">Add a provider's outage map to any system with Edit.</p>`;
+}
 function renderPriority() {
   $('#priority').innerHTML = `<h3>Priority services</h3><ul>${PRIORITY.map(p => `<li><b>${esc(p.name)}:</b> ${esc(p.how)}${p.url ? ` <a href="${esc(p.url)}" target="_blank" rel="noopener">More</a>` : ''}</li>`).join('')}</ul><p class="meta">Enroll before you need them; ask your agency's point of contact.</p>`;
 }
+
+// ── internet (IODA) ─────────────────────────────────────────────────────
+const NET = { data: {}, ev: [], at: 0, err: '', busy: false };
+const watched = () => store.settings().commProviders || ['7018', '11427', '21928', '701'];
+const netEnts = () => [{ ...TX, scope: 'statewide' }, ...watched().map(c => PROVIDERS.find(p => p.code === c)).filter(Boolean).map(p => ({ type: 'asn', code: p.code, label: p.label, scope: p.scope }))];
+const key = (e) => `${e.type}:${e.code}`;
+function spark(r) {
+  const pts = (r?.points || []).filter(p => p.v != null); if (pts.length < 2) return '';
+  const lo = Math.min(...pts.map(p => p.v)), hi = Math.max(...pts.map(p => p.v)), t0 = pts[0].t, t1 = pts[pts.length - 1].t;
+  const x = (t) => ((t - t0) / (t1 - t0 || 1) * 118 + 1).toFixed(1), y = (v) => (hi === lo ? 11 : 21 - (v - lo) / (hi - lo) * 20).toFixed(1);
+  return `<svg class="cmspark" viewBox="0 0 120 22" aria-hidden="true"><polyline points="${pts.map(p => `${x(p.t)},${y(p.v)}`).join(' ')}"/></svg>`;
+}
+function renderNet() {
+  const el = $('#net'); if (!el) return;
+  const rows = netEnts().map(e => {
+    const d = NET.data[key(e)], lv = d?.err ? 'nodata' : d?.level || 'nodata', L = LEVEL[lv];
+    const probe = d?.readings?.find(r => r.source === 'ping-slash24'), bgp = d?.readings?.find(r => r.source === 'bgp');
+    const pct = (r) => r?.ratio ? `${Math.round(r.ratio * 100)}%` : '?';
+    return `<div class="cmnr" style="--c:${L.color}"><div class="am"><b>${esc(e.label)}</b><span>${esc(e.scope)}${d && !d.err ? ` · routes ${pct(bgp)}, probes ${pct(probe)} of normal` : d?.err ? ` · ${esc(d.err)}` : ' · reading…'}</span></div>${spark(probe || bgp)}<span class="ast" style="border-color:${L.color};color:${L.color}">${esc(L.label)}</span>${lv === 'drop' || lv === 'outage' ? `<button class="small" data-netlog="${esc(key(e))}" title="Put this on the incident log">Log</button>` : ''}</div>`;
+  }).join('');
+  const ev = NET.ev.slice(0, 4);
+  el.innerHTML = `${rows}
+    <p class="meta">${NET.at ? `Read ${esc(when(new Date(NET.at).toISOString()))}. ` : ''}<a href="${esc(dashboardUrl(TX))}" target="_blank" rel="noopener">IODA dashboard ↗</a>${NET.err ? ` · <span class="warnl">${esc(NET.err)}</span>` : ''}</p>
+    ${ev.length ? `<details class="cmev"><summary>${NET.ev.length} Texas outage event${NET.ev.length === 1 ? '' : 's'} in the last 7 days</summary><ul>${ev.map(x => `<li>${esc(when(new Date(x.from).toISOString()))} to ${esc(when(new Date(x.until).toISOString()))} · ${esc(SIGNALS[x.source]?.label || x.source)}</li>`).join('')}</ul></details>` : ''}
+    <details class="cmev"><summary>Providers to watch</summary><div class="cmprov">${PROVIDERS.map(p => `<label class="chk"><input type="checkbox" data-prov="${p.code}"${watched().includes(p.code) ? ' checked' : ''}> ${esc(p.label)} <span class="faint">${esc(p.scope)}</span></label>`).join('')}</div></details>`;
+}
+async function loadNet() {
+  if (NET.busy) return; NET.busy = true;
+  const before = Object.fromEntries(Object.entries(NET.data).map(([k, d]) => [k, d.level]));
+  await Promise.all(netEnts().map(async e => { try { NET.data[key(e)] = await netSignals(e); } catch (err) { NET.data[key(e)] = { err: err.message === 'Failed to fetch' ? 'IODA not reachable' : err.message }; } }));
+  try { NET.ev = await netEvents(TX, 7); NET.err = ''; } catch (err) { NET.err = ''; NET.ev = []; }
+  NET.at = Date.now(); NET.busy = false;
+  const worse = netEnts().filter(e => { const n = NET.data[key(e)]?.level, b = before[key(e)]; return b && (n === 'drop' || n === 'outage') && (b === 'normal' || (b === 'drop' && n === 'outage')); });
+  if (worse.length) { toast(`Internet: ${worse.map(e => `${esc(e.label)} ${LEVEL[NET.data[key(e)].level].label.toLowerCase()}`).join(', ')}. See Internet (live).`, true, 12000); if (!/^\(!\)/.test(document.title)) document.title = `(!) ${document.title}`; }
+  if (!S.form && !document.activeElement?.matches('input,textarea,select')) renderNet();
+}
+$('#bNet').addEventListener('click', loadNet);
+document.addEventListener('change', (e) => {
+  const c = e.target.dataset?.prov; if (!c) return;
+  const w = new Set(watched()); e.target.checked ? w.add(c) : w.delete(c);
+  store.saveSettings({ commProviders: PROVIDERS.map(p => p.code).filter(x => w.has(x)) }); renderNet(); loadNet();
+});
+document.addEventListener('click', (e) => {
+  const k = e.target.dataset?.netlog; if (!k || !S.inc || !needMe()) return;
+  const ent = netEnts().find(x => key(x) === k), d = NET.data[k]; if (!ent || !d) return;
+  const pr = d.readings.find(r => r.source === 'ping-slash24'), bg = d.readings.find(r => r.source === 'bgp');
+  log(`Communications: IODA shows an internet ${LEVEL[d.level].label.toLowerCase()} for ${ent.label} (${ent.scope}): routes ${bg?.ratio ? Math.round(bg.ratio * 100) : '?'}%, probes ${pr?.ratio ? Math.round(pr.ratio * 100) : '?'}% of the day before.`);
+  toast('Logged.');
+});
+window.addEventListener('focus', () => { document.title = document.title.replace(/^\(!\) /, ''); });
 
 // ── forms ───────────────────────────────────────────────────────────────
 const FORM_ID = { sys: '#fSys', gear: '#fGear' };
@@ -119,7 +174,7 @@ function openForm(kind, rec = null) {
       <div class="row"><label>Type<select id="s_kind">${Object.entries(KINDS).map(([k, x]) => `<option value="${k}"${k === (r.kind || 'radio') ? ' selected' : ''}>${x.icon} ${x.label}</option>`).join('')}</select></label><label>Name<input id="s_name" value="${v('name')}" placeholder="County P25 system" autocomplete="off"></label></div>
       <p class="meta" id="s_hint">${esc(KINDS[r.kind || 'radio'].hint)}</p>
       <div class="row"><label>Provider or owner<input id="s_prov" value="${v('provider')}" placeholder="Carrier, vendor or agency"></label><label>Area or site<input id="s_area" value="${v('area')}" placeholder="North county, Tower 3"></label></div>
-      <label>Who to call about it<input id="s_contact" value="${v('contact')}" placeholder="Carrier government line, radio shop on call, 800-..."></label>
+      <div class="row"><label>Who to call about it<input id="s_contact" value="${v('contact')}" placeholder="Carrier government line, radio shop on call"></label><label>Outage page<input id="s_link" type="url" value="${v('link')}" placeholder="https:// the provider's outage map"></label></div>
       ${rec ? '' : `<div class="flbl">Status now</div><div class="btns cmst">${['unknown', 'up', 'degraded', 'down'].map(x => `<button type="button" class="small${x === 'unknown' ? ' on' : ''}" data-nst="${x}" style="--c:${STATUS[x].color}">${STATUS[x].label}</button>`).join('')}</div>`}
       <div class="btns" style="margin-top:8px"><button class="primary" data-save>${rec ? 'Save' : 'Add system'}</button><button class="ghost" data-cancel>Cancel</button></div>`;
   } else {
@@ -136,7 +191,9 @@ function saveForm() {
   if (!needMe()) return;
   const val = (id) => $(`#${id}`).value.trim(), ex = !!inc()?.exercise;
   if (S.form === 'sys') {
-    const rec = { kind: val('s_kind'), name: val('s_name') || KINDS[val('s_kind')].label, provider: val('s_prov'), area: val('s_area'), contact: val('s_contact') };
+    const link = val('s_link');
+    if (link && !/^https?:\/\//i.test(link)) return toast('The outage page should start with https://', true);
+    const rec = { kind: val('s_kind'), name: val('s_name') || KINDS[val('s_kind')].label, provider: val('s_prov'), area: val('s_area'), contact: val('s_contact'), link };
     if (S.edit) { store.put('commsys', { id: S.edit, ...rec }); toast('System saved.'); }
     else {
       const st = $('[data-nst].on')?.dataset.nst || 'unknown';
@@ -263,4 +320,5 @@ setInterval(() => { if (!S.form && !document.activeElement?.matches('input,texta
 
 // ── start ───────────────────────────────────────────────────────────────
 S.inc = new URLSearchParams(location.search).get('incident') || store.settings().lastIncident || null;
-renderIncidents(); render();
+renderIncidents(); render(); loadNet();
+setInterval(loadNet, 5 * 60000);

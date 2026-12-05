@@ -1,6 +1,7 @@
 // Communications (ESF 2): tally, stale checks, PACE fallback and the status text.
 import { tally, paceNow, paceTrouble, statusText, isStale } from '../js/commslib.js';
 import { JOBAIDS, PRIORITY } from '../js/jobaids.js';
+import { readSeries, overall } from '../js/netfeeds.js';
 let fail = 0;
 const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); if (!c) fail++; };
 const now = Date.parse('2026-06-01T15:00:00Z');
@@ -36,4 +37,14 @@ ok(!/—/.test(txt), 'no em dashes');
 const j = JOBAIDS[2];
 ok(j.more && j.sources.length >= 10 && /TSICP|Interoperability Channel Plan/.test(j.sources.map(s => s[0]).join()), 'ESF 2 job aid has detail and Texas sources');
 ok(!/—/.test(JSON.stringify(j)) && PRIORITY.length === 4, 'job aid has no em dashes; priority services listed');
+// IODA readings: the latest point against the median of the day before, leaving out the last hour.
+const ser = (src, vals) => ({ datasource: src, from: 1000, step: 600, values: vals });
+const flat = Array(144).fill(1000);
+ok(readSeries(ser('bgp', [...flat, 990])).level === 'normal', 'IODA: 99% of normal is normal');
+ok(readSeries(ser('bgp', [...flat, 850])).level === 'drop', 'IODA: 85% is a drop');
+const r = readSeries(ser('ping-slash24', [...flat, 900, 700, 600, 500, 400, 300, null]));
+ok(r.level === 'outage' && r.value === 300 && r.base === 1000, 'IODA: an outage does not lower its own baseline; trailing gaps skipped');
+ok(readSeries(ser('bgp', [null, null])).level === 'nodata', 'IODA: no values, no data');
+ok(overall([{ source: 'merit-nt', level: 'outage' }, { source: 'bgp', level: 'normal' }, { source: 'ping-slash24', level: 'drop' }]) === 'drop', 'IODA: the telescope alone does not decide the level');
+ok(overall([{ source: 'merit-nt', level: 'outage' }]) === 'nodata', 'IODA: telescope only gives no level');
 if (fail) { console.log(`${fail} FAILED`); process.exit(1); } else console.log('ALL PASS');

@@ -11,6 +11,7 @@ export const KINDS = {
   internet: { label: 'Internet and data', icon: '🌐', hint: 'EOC internet, county network, broadband in the community' },
   alert: { label: 'Public alerting', icon: '📢', hint: 'IPAWS (WEA, EAS), outdoor sirens, mass notification, NOAA Weather Radio' },
   amateur: { label: 'Amateur radio', icon: '🎙️', hint: 'ARES / RACES nets, Winlink' },
+  power: { label: 'Power to sites', icon: '🔌', hint: 'Commercial power and generators at the EOC, 911 center, towers and radio sites' },
   satellite: { label: 'Satellite', icon: '🛰️', hint: 'Satellite phones, satellite internet terminals' },
   other: { label: 'Other', icon: '•', hint: '' },
 };
@@ -34,6 +35,7 @@ export const STARTER = [
   { kind: 'alert', name: 'Outdoor warning sirens' },
   { kind: 'amateur', name: 'Amateur radio (ARES / RACES)' },
   { kind: 'satellite', name: 'Satellite phones' },
+  { kind: 'power', name: 'Power at radio sites and the EOC', provider: 'Oncor', link: 'https://stormcenter.oncor.com/' },
 ];
 /** The links the EOC must keep open, each with a Primary, Alternate, Contingency and Emergency way. */
 export const LINKS = [
