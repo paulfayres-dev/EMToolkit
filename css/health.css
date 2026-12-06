@@ -1,0 +1,29 @@
+/* Public Health and Medical (ESF 8) */
+.hlpriv { margin: 0 0 8px; font-size: 11.5px; color: var(--muted); }
+.hlbeds { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin: 4px 0; }
+.hlbeds span { display: flex; flex-direction: column; align-items: center; padding: 6px 4px; border: 1px solid var(--line); border-radius: 8px; font-size: 11px; color: var(--muted); }
+.hlbeds b { font-size: 18px; color: var(--text, #e6edf5); }
+.hlrep { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 4px 0 2px; font-size: 12px; }
+.hlrep.stale .faint { color: #ff9f1c; }
+.hlbedin { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.hlbedin label { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; }
+.hlrole { gap: 14px; }
+.hltri { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 6px 0; }
+.hltri span { display: flex; flex-direction: column; align-items: center; padding: 6px 4px; border-top: 4px solid var(--c); border-radius: 6px; background: rgba(255, 255, 255, .03); font-size: 11px; color: var(--muted); }
+.hltri b { font-size: 20px; color: var(--text, #e6edf5); }
+.hltri i { font-style: normal; font-size: 10.5px; }
+.hltab { width: 100%; border-collapse: collapse; font-size: 12.5px; margin: 4px 0 10px; }
+.hltab th, .hltab td { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: right; }
+.hltab th:first-child, .hltab td:first-child { text-align: left; }
+.hlpd { margin: 4px 0 8px; font-size: 13px; }
+.hlfatal { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-left: 5px solid #8d99ae; border-radius: 10px; margin-bottom: 8px; }
+.hlfatal > div { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.hlfatal span { font-size: 12.5px; color: var(--muted); }
+.hlx .ccard .ch select { font-size: 12px; padding: 5px 8px; margin-left: auto; width: auto; max-width: 140px; flex: none; background-color: rgba(5, 9, 14, .6); border: 1px solid var(--line); border-radius: 8px; color: var(--text); }
+.hlx .ccard > .hlrep, .hlx .ccard > .btns, .hlx .ccard > .hltri, .hlx .ccard > .warnl { padding: 0 10px; }
+.hlx .ccard > .btns { padding-bottom: 8px; margin: 0; }
+@media (max-width: 600px) {
+  .hlbeds { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .hlbedin { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hltri { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

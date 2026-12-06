@@ -7,6 +7,7 @@ import { sysName } from './commslib.js';
 import { typeOf } from './fieldlib.js';
 import { unitsWithStatus, tally, maOpen, MA_SYSTEMS } from './firelib.js';
 import { overdue, rumorOpen, SPREAD } from './jiclib.js';
+import { hospitalsWithStatus, HOSP_STATUS, facsWithStatus, mfConcern, MF_STATUS, sceneSummary, phOpen, PH_KINDS } from './healthlib.js';
 
 /**
  * Attention rank 0-4 shared with Hazard Awareness: it sorts the list and
@@ -40,6 +41,10 @@ export const OPS = {
   tfr: { label: 'FAA flight restrictions (TFRs) over the area', icon: '✈' },
   firegap: { label: 'Fire departments with no units available', icon: '🚒' },
   mutualaid: { label: 'Fire mutual aid requested, not yet accepted', icon: '🤝' },
+  hospdiv: { label: 'Hospitals on diversion, closed or without power', icon: '🏥' },
+  mci: { label: 'Patients still at a casualty scene', icon: '🚑' },
+  medfac: { label: 'Nursing homes and medical facilities evacuating or without power', icon: '🛏' },
+  boil: { label: 'Boil water notices in effect', icon: '💧' },
   jicreview: { label: 'Public messages awaiting Policy Group approval', icon: '📣' },
   jicmedia: { label: 'Media inquiries past deadline', icon: '🎙' },
   jicrumor: { label: 'Rumors spreading', icon: '💬' },
@@ -61,7 +66,7 @@ export const ESF_VIEWS = {
   5: { hazards: HAZ_IDS, ops: ALL_OPS },
   6: { hazards: sv(['severe', 'tropical', 'flood', 'winter', 'heat', 'civil']), ops: ['incident', 'evac', 'rides'] },
   7: { hazards: sv(['tropical', 'winter', 'flood', 'severe']), ops: ['incident', 'urgent'] },
-  8: { hazards: sv(['heat', 'winter', 'tropical', 'flood', 'severe', 'air']), ops: ['incident', 'evac', 'needs'] },
+  8: { hazards: sv(['heat', 'winter', 'tropical', 'flood', 'severe', 'air']), ops: ['incident', 'hospdiv', 'mci', 'medfac', 'boil', 'evac', 'needs'] },
   9: { hazards: sv(['severe', 'flood', 'tropical', 'quake', 'marine', 'civil']), ops: ['incident', 'needs', 'unsafe', 'closure'] },
   10: { hazards: sv(['severe', 'flood', 'tropical', 'wind', 'quake', 'air', 'civil']), ops: ['incident', 'evac', 'needs'] },
   11: { hazards: ['heat', 'winter', 'fire', 'flood', 'tropical'], ops: ['incident'] },
@@ -124,6 +129,15 @@ export function opsItems(data, { ops = ALL_OPS, now = Date.now() } = {}) {
       out.push({ kind: 'firegap', level: 2, term: 'No units available', title: `No units available: ${d.name}`, detail: 'Every unit is committed, on mutual aid or out of service. Cover the area with mutual aid or move-ups.', href: 'firefighting.html', geom: d.lat != null ? pt(d) : null, exercise: false, incident: '' });
   }
   if (on.has('mutualaid')) for (const m of mine('firemutual').filter(m => maOpen(m) && m.direction === 'in' && m.status === 'requested')) add('mutualaid', 2, m, `Mutual aid requested: ${m.resource}`, `${m.agency ? `From ${m.agency}, ` : ''}${MA_SYSTEMS[m.system]?.label || ''}${m.reqNo ? ` ${m.reqNo}` : ''}`, `firefighting.html${q(m.incidentId)}`, null, 'Requested');
+  // Hospitals and medical facilities are the agency's lists, not an incident's: real status only.
+  if (on.has('hospdiv') && (data.hospitals || []).length)
+    for (const h of hospitalsWithStatus(data.hospitals, data.hospstatus || [], data.incidents || [], null, now).filter(h => ['diversion', 'closed'].includes(h.status) || h.rec?.power === 'none'))
+      out.push({ kind: 'hospdiv', level: h.status === 'closed' || h.rec?.power === 'none' ? 3 : 2, term: h.rec?.power === 'none' && !['diversion', 'closed'].includes(h.status) ? 'No power' : HOSP_STATUS[h.status].label, title: `${h.name}: ${HOSP_STATUS[h.status].label.toLowerCase()}${h.rec?.power === 'none' ? ', no power' : h.rec?.power === 'generator' ? ', on generator' : ''}`, detail: h.rec?.note || `Reported ${h.rec?.by ? `by ${h.rec.by}` : ''}`, href: 'health.html', geom: h.lat != null ? pt(h) : null, exercise: false, incident: '' });
+  if (on.has('medfac') && (data.medfacs || []).length)
+    for (const f of facsWithStatus(data.medfacs, data.medfacstatus || [], data.incidents || [], null).filter(mfConcern))
+      out.push({ kind: 'medfac', level: f.status === 'evacuating' ? 3 : 2, term: f.status === 'evacuating' ? 'Evacuating' : 'No power', title: `${f.name}: ${MF_STATUS[f.status].label.toLowerCase()}${f.rec?.power === 'none' ? ', no power' : ''}`, detail: f.rec?.residents ? `${f.rec.residents} residents or patients` : '', href: 'health.html', geom: f.lat != null ? pt(f) : null, exercise: false, incident: '' });
+  if (on.has('mci')) for (const s of mine('mciscenes').filter(s => !s.closed)) { const m = sceneSummary(s, mine('mcitransports')); if (m.leftN) add('mci', m.left.red ? 4 : 3, s, `Casualties at ${s.name}: ${m.leftN} still at the scene`, `${m.left.red} immediate, ${m.left.yellow} delayed, ${m.left.green} minor waiting; ${m.movedN} transported`, `health.html${q(s.incidentId)}`, s.lat != null ? pt(s) : null, `${m.leftN} waiting`); }
+  if (on.has('boil')) for (const a of mine('phactions').filter(a => phOpen(a) && a.kind === 'boil')) add('boil', 2, a, a.title || PH_KINDS.boil.label, a.where || '', `health.html${q(a.incidentId)}`, a.lat != null ? pt(a) : null, 'In effect');
   if (on.has('jicreview')) for (const m of mine('jicmsgs').filter(m => m.status === 'review')) add('jicreview', 2, m, `Awaiting Policy Group: ${m.title}`, m.submittedBy ? `Sent by ${m.submittedBy}` : 'Sent for approval', `jic.html${q(m.incidentId)}&msg=${encodeURIComponent(m.id)}`, null, 'Approve?');
   if (on.has('jicmedia')) for (const x of mine('jicmedia').filter(x => overdue(x, now))) add('jicmedia', 2, x, `Media past deadline: ${x.outlet}`, x.question.slice(0, 120), `jic.html${q(x.incidentId)}`, null, 'Past deadline');
   if (on.has('jicrumor')) for (const r of mine('jicrumors').filter(r => rumorOpen(r) && r.status !== 'responded' && (SPREAD[r.spread]?.rank || 0) >= 2)) add('jicrumor', r.spread === 'high' ? 3 : 2, r, `Rumor: ${r.heard}`, r.facts ? 'Facts verified; response not out yet' : 'Facts not verified yet', `jic.html${q(r.incidentId)}`, null, SPREAD[r.spread].label);
