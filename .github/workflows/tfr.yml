@@ -1,0 +1,45 @@
+# Copies the FAA's current TFRs (list and shapes) every 15 minutes to the
+# tfr-data branch, because tfr.faa.gov does not let web pages on other sites
+# read it (no CORS header). The app reads the copy from raw.githubusercontent.com.
+# One commit on that branch, replaced each run, so history does not grow.
+name: TFR copy
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: tfr-copy
+  cancel-in-progress: false
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fetch from tfr.faa.gov
+        run: |
+          set -euo pipefail
+          mkdir out
+          curl -fsS --retry 3 --retry-delay 10 --max-time 60 -o list.json 'https://tfr.faa.gov/tfrapi/exportTfrList'
+          curl -fsS --retry 3 --retry-delay 10 --max-time 60 -o shapes.json 'https://tfr.faa.gov/geoserver/TFR/ows?service=WFS&version=1.1.0&request=GetFeature&typeName=TFR:V_TFR_LOC&outputFormat=application/json&srsname=EPSG:4326' || echo '{"type":"FeatureCollection","features":[]}' > shapes.json
+          python3 - <<'PY'
+          import json, datetime
+          lst = json.load(open('list.json'))
+          shp = json.load(open('shapes.json'))
+          assert isinstance(lst, list), 'list is not a JSON array'
+          assert shp.get('type') == 'FeatureCollection', 'shapes are not GeoJSON'
+          at = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+          json.dump({'at': at, 'source': 'https://tfr.faa.gov/', 'list': lst, 'shapes': shp}, open('out/tfr.json', 'w'), separators=(',', ':'))
+          print(at, len(lst), 'TFRs,', len(shp.get('features', [])), 'shapes')
+          PY
+      - name: Publish to the tfr-data branch
+        run: |
+          set -euo pipefail
+          cd out
+          git init -q -b tfr-data
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add tfr.json
+          git commit -q -m "FAA TFR copy $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" tfr-data
