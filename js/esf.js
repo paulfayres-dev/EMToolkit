@@ -40,6 +40,7 @@ export const TOOLS = {
   resources: { label: 'Resource Requests', href: 'resources.html', icon: '📦', esf: [7], inc: true },
   assign: { label: 'Assignments', href: 'ops.html#assign', icon: '🚒', esf: [4, 9, 13], inc: true },
   publicworks: { label: 'Public Works', href: 'publicworks.html', icon: '🏗', esf: [3], inc: true },
+  fire: { label: 'Firefighting', href: 'firefighting.html', icon: '🚒', esf: [4], inc: true },
   comms: { label: 'Communications', href: 'comms.html', icon: '📡', esf: [2], inc: true },
   messages: { label: 'Messages', href: 'messages.html', icon: '✉', esf: [2] },
   reunify: { label: 'Family Reunification', href: 'reunification.html', icon: '🤝', esf: [6] },
@@ -56,6 +57,7 @@ const has = (col, incId, f = () => true) => store.list(col, x => x.incidentId ==
 const STEP = {
   sizeHaz: { title: 'Size up the release', esf: 10, tool: 'plume', why: 'Pick the chemical and the release. The model gives the threat area that drives every protective action.', done: (i) => has('areas', i, a => a.source === 'hazmat') },
   sizeFire: { title: 'Size up the fire', esf: 4, tool: 'wildland', why: 'Fire behavior, spread and the perimeter. Draw what is threatened as an area.', done: (i) => has('areas', i, a => a.source === 'wildfire') },
+  fireres: { title: 'Fire departments and mutual aid', esf: 4, tool: 'fire', why: 'Which units are committed and which are free, gaps in coverage, mutual aid and TIFMAS requests in and out, water supply and the burn ban.', done: (i) => has('firestatus', i) || has('firemutual', i) },
   sizeDamage: { title: 'Find out what is damaged', esf: 3, tool: 'field', why: 'Field reports of damage, trapped people and road closures, on the map.', done: (i) => has('reports', i) },
   sizeFlood: { title: 'Size up the flooding', esf: 3, tool: 'field', why: 'Field reports of high water and closed roads. Draw what is flooding or will flood as an area.', done: (i) => has('reports', i) || has('areas', i, a => a.source === 'flood') },
   sizeGen: { title: 'Size up the situation', esf: 5, tool: 'field', why: 'What happened, where, and who is affected.', done: (i) => has('reports', i) || has('log', i) },
@@ -74,7 +76,7 @@ const STEP = {
 /** Incident types (the Incident Log's list), each with its first steps and lead ESFs. */
 export const PLAYBOOKS = {
   Hazmat: { lead: [10, 13, 6, 15], steps: ['sizeHaz', 'protect', 'evac', 'warn', 'resources', 'plan'] },
-  'Wildland fire': { lead: [4, 13, 6, 15], steps: ['sizeFire', 'protect', 'evac', 'warn', 'resources', 'plan'] },
+  'Wildland fire': { lead: [4, 13, 6, 15], steps: ['sizeFire', 'fireres', 'protect', 'evac', 'warn', 'resources', 'plan'] },
   Tornado: { lead: [9, 3, 6, 5], steps: ['sizeDamage', 'sar', 'shelter', 'warn', 'debris', 'resources', 'plan'] },
   'Severe weather': { lead: [3, 9, 6, 5], steps: ['sizeDamage', 'sar', 'shelter', 'warn', 'debris', 'resources', 'plan'] },
   Flood: { lead: [3, 9, 13, 6], steps: ['sizeFlood', 'roads', 'protect', 'evac', 'transport', 'warn', 'sar', 'debris', 'resources', 'plan'] },

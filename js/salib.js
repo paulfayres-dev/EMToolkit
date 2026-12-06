@@ -5,6 +5,7 @@
 import { debrisTotals } from './pwlib.js';
 import { sysName } from './commslib.js';
 import { typeOf } from './fieldlib.js';
+import { unitsWithStatus, tally, maOpen, MA_SYSTEMS } from './firelib.js';
 
 /**
  * Attention rank 0-4 shared with Hazard Awareness: it sorts the list and
@@ -36,6 +37,8 @@ export const OPS = {
   needs: { label: 'Field reports needing a response', icon: '📻' },
   urgent: { label: 'Urgent resource requests open', icon: '📦' },
   tfr: { label: 'FAA flight restrictions (TFRs) over the area', icon: '✈' },
+  firegap: { label: 'Fire departments with no units available', icon: '🚒' },
+  mutualaid: { label: 'Fire mutual aid requested, not yet accepted', icon: '🤝' },
 };
 const ALL_OPS = Object.keys(OPS);
 // Severe weather is four hazards in SPC's terms; a view that watches one watches all four.
@@ -50,7 +53,7 @@ export const ESF_VIEWS = {
   1: { hazards: sv(['severe', 'tropical', 'flood', 'winter', 'wind', 'fire', 'quake', 'air', 'marine', 'civil']), ops: ['incident', 'evac', 'closure', 'rides', 'tfr'] },
   2: { hazards: ['tropical', 'winter', 'civil'], ops: ['incident', 'comms', 'internet'] },
   3: { hazards: sv(['severe', 'tropical', 'flood', 'winter', 'wind', 'quake', 'civil']), ops: ['incident', 'closure', 'pwsite', 'unsafe', 'debris'] },
-  4: { hazards: sv(['fire', 'severe', 'wind', 'heat', 'air']), ops: ['incident', 'evac', 'needs', 'tfr'] },
+  4: { hazards: sv(['fire', 'severe', 'wind', 'heat', 'air']), ops: ['incident', 'firegap', 'mutualaid', 'evac', 'needs', 'tfr'] },
   5: { hazards: HAZ_IDS, ops: ALL_OPS },
   6: { hazards: sv(['severe', 'tropical', 'flood', 'winter', 'heat', 'civil']), ops: ['incident', 'evac', 'rides'] },
   7: { hazards: sv(['tropical', 'winter', 'flood', 'severe']), ops: ['incident', 'urgent'] },
@@ -111,6 +114,12 @@ export function opsItems(data, { ops = ALL_OPS, now = Date.now() } = {}) {
   }
   if (on.has('needs')) for (const r of mine('reports').filter(r => r.needsResponse && !r.resolved && r.status !== 'false' && r.status !== 'duplicate')) add('needs', 2, r, `Needs a response: ${typeOf(r.type).label}`, (r.narrative || '').slice(0, 120), `field.html${q(r.incidentId)}`, pt(r), 'Needs response');
   if (on.has('urgent')) for (const r of mine('requests').filter(r => r.priority === 'urgent' && ['requested', 'approved', 'ordered', 'enroute'].includes(r.status))) add('urgent', 2, r, `Urgent request${r.n ? ` RR-${r.n}` : ''}: ${r.qty > 1 ? `${r.qty} × ` : ''}${r.kind || 'resource'}`, r.status, `resources.html${q(r.incidentId)}`, null, 'Urgent');
+  // Fire departments are the agency's roster, not an incident's: real status only, never an exercise's.
+  if (on.has('firegap') && (data.firedepts || []).length) {
+    for (const d of tally(unitsWithStatus(data.firedepts, data.firestatus || [], data.incidents || [], null)).gaps)
+      out.push({ kind: 'firegap', level: 2, term: 'No units available', title: `No units available: ${d.name}`, detail: 'Every unit is committed, on mutual aid or out of service. Cover the area with mutual aid or move-ups.', href: 'firefighting.html', geom: d.lat != null ? pt(d) : null, exercise: false, incident: '' });
+  }
+  if (on.has('mutualaid')) for (const m of mine('firemutual').filter(m => maOpen(m) && m.direction === 'in' && m.status === 'requested')) add('mutualaid', 2, m, `Mutual aid requested: ${m.resource}`, `${m.agency ? `From ${m.agency}, ` : ''}${MA_SYSTEMS[m.system]?.label || ''}${m.reqNo ? ` ${m.reqNo}` : ''}`, `firefighting.html${q(m.incidentId)}`, null, 'Requested');
   return out.sort((a, b) => b.level - a.level);
 }
 function groupBy(xs, f) { const m = new Map(); for (const x of xs) { const k = f(x); m.set(k, [...(m.get(k) || []), x]); } return m; }
