@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agriculture & Animals · EM Toolkit</title>
+<meta name="description" content="ESF 11 agriculture and natural resources board: pet shelters and livestock holding sites with animals in care, animal calls, agricultural damage for the USDA FSA and AgriLife reports, food assistance, animal and plant disease, and natural and cultural resources.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='%230d131c' stroke='%232ee6a6' stroke-width='2'/%3E%3Ctext x='16' y='22' font-size='15' text-anchor='middle'%3E%F0%9F%8C%BE%3C/text%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/evacuation.css">
+<link rel="stylesheet" href="css/esf1.css">
+<link rel="stylesheet" href="css/publicworks.css">
+<link rel="stylesheet" href="css/firefighting.css">
+<link rel="stylesheet" href="css/health.css">
+<link rel="stylesheet" href="css/sar.css">
+<link rel="stylesheet" href="css/hazmat.css">
+<link rel="stylesheet" href="css/ag.css">
+</head>
+<body class="evx pwx ffx hlx srx hzx agx">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="evgrid">
+  <aside class="evpanel" id="panel">
+    <div class="evbar">
+      <label>Incident<select id="inc"></select></label>
+      <label>You are<input id="me" list="dirNames" placeholder="Your name" autocomplete="off"></label>
+    </div>
+    <div class="pwtabs" role="tablist">
+      <button role="tab" data-tab="site" class="on">Shelters <span id="tnSite"></span></button>
+      <button role="tab" data-tab="call">Calls <span id="tnCall"></span></button>
+      <button role="tab" data-tab="dmg">Ag damage <span id="tnDmg"></span></button>
+      <button role="tab" data-tab="food">Food &amp; resources <span id="tnFood"></span></button>
+      <button class="small" id="bStatus" title="Agriculture and natural resources status in plain words for the briefing">Status</button>
+    </div>
+    <section id="statusBox" class="cform hidden"></section>
+    <div id="exNote"></div>
+    <div id="agAlert"></div>
+    <div class="tally" id="tTally"></div>
+
+    <section class="pwtab" id="tab-site">
+      <div class="evh"><h2>Animal shelters</h2><button class="small primary" data-add="pet">+ Pet shelter</button><button class="small" data-add="stock">+ Livestock site</button><button class="small" id="bFromLib">From shelters that take pets</button><button class="small" data-csv="site">CSV</button></div>
+      <p class="hzhint">Pets are kept by tag number only. Owner names and contacts stay on the shelter's intake forms.</p>
+      <section class="cform hidden" id="f-site"></section>
+      <section class="cform hidden" id="f-intake"></section>
+      <div id="sites"></div>
+    </section>
+
+    <section class="pwtab hidden" id="tab-call">
+      <div class="evh"><h2>Animal calls</h2><button class="small primary" data-add="call">+ Call</button><button class="small" data-csv="call">CSV</button></div>
+      <section class="cform hidden" id="f-call"></section>
+      <section class="cform hidden" id="f-cres"></section>
+      <div class="cfilter"><label>Show<select id="cFilter"><option value="">Open</option><option value="pet">Open, pets</option><option value="livestock">Open, livestock</option><option value="resolved">Resolved</option><option value="all">All</option></select></label></div>
+      <div id="calls"></div>
+    </section>
+
+    <section class="pwtab hidden" id="tab-dmg">
+      <div class="evh"><h2>Agricultural damage</h2><button class="small primary" data-add="dmg">+ Damage report</button><button class="small" data-csv="dmg">CSV</button></div>
+      <p class="hzhint">For the USDA Farm Service Agency loss report and the AgriLife Extension damage estimate. A production loss of 30% or more in at least one crop may support a USDA Secretarial disaster designation.</p>
+      <section class="cform hidden" id="f-dmg"></section>
+      <div id="dmgTot"></div>
+      <div id="dmgs"></div>
+    </section>
+
+    <section class="pwtab hidden" id="tab-food">
+      <div class="evh"><h2>Food and resources</h2><button class="small primary" data-add="act">+ Add</button><button class="small" data-csv="act">CSV</button></div>
+      <p class="hzhint">Report suspected foreign or emerging animal disease (avian influenza, screwworm, African swine fever) to the Texas Animal Health Commission and the USDA APHIS area veterinarian; plant pests to the Texas Department of Agriculture.</p>
+      <section class="cform hidden" id="f-act"></section>
+      <div id="acts"></div>
+    </section>
+
+    <details class="rhow"><summary>How this works</summary>
+      <ol>
+        <li><b>Shelters:</b> pet shelters, usually next to a people shelter as the PETS Act expects, and livestock holding sites at fairgrounds, arenas or sale barns. Each pet comes in with a tag number, species and a short description, and leaves reclaimed by its owner, transferred or deceased. Livestock sites keep head counts by species. A site at 90% of capacity or full shows at the top.</li>
+        <li><b>Calls:</b> pets trapped or left behind, strays, livestock stranded or loose on a road, hay and water needs, injured animals and carcass disposal, with who is on it and how it ended.</li>
+        <li><b>Ag damage:</b> crop, pasture, hay, grain, livestock, fence, barn and equipment losses with quantities and dollar estimates. Crop losses add up by crop, and any crop at 30% or more is called out.</li>
+        <li><b>Food and resources:</b> D-SNAP and commodity food sites, animal or plant disease from suspected to confirmed or ruled out with premises affected, quarantines, food or feed contamination, and natural, cultural and historic resources damaged.</li>
+        <li><b>Status</b> writes the picture in plain words for the briefing. Every change goes on the incident log. Exercise records stay in their exercise.</li>
+      </ol>
+    </details>
+  </aside>
+  <div class="evmap"><div id="map"></div><div class="evlegend" id="legend"></div><div class="placing hidden" id="placing">Click the map to place it. <button class="small" id="bPlaceCancel">Cancel</button></div></div>
+</main>
+<datalist id="dirNames"></datalist>
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="vendor/maplibre-gl.js"></script>
+<script type="module" src="js/ag.js"></script>
+</body>
+</html>

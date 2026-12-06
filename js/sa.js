@@ -155,7 +155,7 @@ async function refreshNet() {
   try { const r = await NET.signals(NET.TX); S.net = { level: r.level, label: 'Texas' }; S.src.ioda = { ok: true, at: new Date().toISOString() }; } catch (err) { S.net = null; S.src.ioda = { ok: false, at: new Date().toISOString(), err: err.message }; }
   compute(); renderSources();
 }
-const COLS = ['incidents', 'areas', 'closures', 'rides', 'commsys', 'pwsites', 'pwinsp', 'debrissites', 'debrisloads', 'reports', 'requests', 'firedepts', 'firestatus', 'firemutual', 'jicmsgs', 'jicmedia', 'jicrumors', 'hospitals', 'hospstatus', 'medfacs', 'medfacstatus', 'mciscenes', 'mcitransports', 'phactions', 'sarreqs', 'sarteams', 'hzreleases', 'hzreadings', 'hzentries'];
+const COLS = ['incidents', 'areas', 'closures', 'rides', 'commsys', 'pwsites', 'pwinsp', 'debrissites', 'debrisloads', 'reports', 'requests', 'firedepts', 'firestatus', 'firemutual', 'jicmsgs', 'jicmedia', 'jicrumors', 'hospitals', 'hospstatus', 'medfacs', 'medfacstatus', 'mciscenes', 'mcitransports', 'phactions', 'sarreqs', 'sarteams', 'hzreleases', 'hzreadings', 'hzentries', 'agsites', 'agintake', 'agcalls', 'agdamage', 'agactions'];
 /** Everything above normal for the period, in this view. */
 function compute() {
   const v = view(), p = saPeriod();

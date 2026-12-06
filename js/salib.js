@@ -9,6 +9,7 @@ import { unitsWithStatus, tally, maOpen, MA_SYSTEMS } from './firelib.js';
 import { overdue, rumorOpen, SPREAD } from './jiclib.js';
 import { reqOpen, PRIORITY, SITUATIONS, waited, parOverdue, parAge } from './sarlib.js';
 import { CONTAIN, NOTIFY, notifyMissing, assessReading, outsideArea, GASES, onAir, airState } from './hazmatlib.js';
+import { siteTight, fill, SITE_KINDS, CALL_KINDS, callOpen, damageTotals, DESIGNATION_PCT, diseaseLive, DISEASE_STATUS, ACTION_KINDS } from './aglib.js';
 import { CHEMICALS } from './chem/db.js';
 import { hospitalsWithStatus, HOSP_STATUS, facsWithStatus, mfConcern, MF_STATUS, sceneSummary, phOpen, PH_KINDS } from './healthlib.js';
 
@@ -54,6 +55,10 @@ export const OPS = {
   hzread: { label: 'Air readings above a limit outside the threat area', icon: '📟' },
   hzentry: { label: 'Hot zone entries at or past their air', icon: '🫁' },
   hznotify: { label: 'Release notifications not yet confirmed', icon: '☎' },
+  agcall: { label: 'Animal calls open', icon: '🐾' },
+  agsite: { label: 'Pet shelters or livestock sites full or nearly full', icon: '🐄' },
+  agdisease: { label: 'Animal or plant disease suspected or confirmed', icon: '🦠' },
+  agloss: { label: 'Crop losses at 30% or more', icon: '🌾' },
   jicreview: { label: 'Public messages awaiting Policy Group approval', icon: '📣' },
   jicmedia: { label: 'Media inquiries past deadline', icon: '🎙' },
   jicrumor: { label: 'Rumors spreading', icon: '💬' },
@@ -78,7 +83,7 @@ export const ESF_VIEWS = {
   8: { hazards: sv(['heat', 'winter', 'tropical', 'flood', 'severe', 'air']), ops: ['incident', 'hospdiv', 'mci', 'medfac', 'boil', 'evac', 'needs'] },
   9: { hazards: sv(['severe', 'flood', 'tropical', 'quake', 'marine', 'civil']), ops: ['incident', 'sarreq', 'sarpar', 'needs', 'unsafe', 'closure'] },
   10: { hazards: sv(['severe', 'flood', 'tropical', 'wind', 'quake', 'air', 'civil']), ops: ['incident', 'hzleak', 'hzread', 'hzentry', 'hznotify', 'evac', 'needs'] },
-  11: { hazards: ['heat', 'winter', 'fire', 'flood', 'tropical'], ops: ['incident'] },
+  11: { hazards: ['heat', 'winter', 'fire', 'flood', 'tropical'], ops: ['incident', 'agcall', 'agsite', 'agdisease', 'agloss', 'needs'] },
   12: { hazards: sv(['tropical', 'winter', 'heat', 'severe', 'wind', 'civil']), ops: ['incident', 'comms'] },
   13: { hazards: sv(['severe', 'tropical', 'flood', 'fire', 'winter', 'civil', 'marine']), ops: ['incident', 'evac', 'closure', 'needs'] },
   14: { hazards: sv(['tropical', 'winter', 'severe', 'flood', 'quake']), ops: ['incident', 'comms', 'pwsite'] },
@@ -156,6 +161,10 @@ export function opsItems(data, { ops = ALL_OPS, now = Date.now() } = {}) {
   }
   if (on.has('hzentry')) for (const e of mine('hzentries').filter(e => ['due', 'over'].includes(airState(e, now)))) add('hzentry', airState(e, now) === 'over' ? 4 : 3, e, `${e.team || 'Entry team'}: ${onAir(e, now)} of ${e.airMin || 30} min on air`, airState(e, now) === 'over' ? 'Past rated air. Get them out.' : 'Three quarters of rated air used. Start out.', `hazmat.html${q(e.incidentId)}`, null, airState(e, now) === 'over' ? 'Past air' : 'Start out');
   if (on.has('hznotify')) for (const r of mine('hzreleases').filter(r => r.status !== 'closed')) { const m = notifyMissing(r); if (m.length) add('hznotify', 2, r, `${r.product || 'Release'}: notifications not confirmed`, m.map(k => NOTIFY[k].label).join(', '), `hazmat.html${q(r.incidentId)}`, null, 'Not confirmed'); }
+  if (on.has('agcall')) for (const c of mine('agcalls').filter(callOpen)) { const k = CALL_KINDS[c.kind] || CALL_KINDS.stray; add('agcall', c.status === 'new' ? Math.max(2, k.level) : 2, c, `Animal call A${c.n}: ${k.label.toLowerCase()}`, `${c.location || 'Marked location'}${c.head ? `, ${c.head} ${c.species || 'animals'}` : ''}${c.assignedTo ? `; ${c.assignedTo} on it` : '; waiting'}`, `ag.html${q(c.incidentId)}`, c.lat != null ? pt(c) : null, c.status === 'new' ? 'Waiting' : 'Assigned'); }
+  if (on.has('agsite')) { const I = mine('agintake'); for (const s of mine('agsites').filter(s => siteTight(s, I.filter(x => x.incidentId === s.incidentId)))) { const f = fill(s, I); add('agsite', s.status === 'full' || (f.pct ?? 0) >= 100 ? 3 : 2, s, `${s.name}: ${s.status === 'full' ? 'full' : `${f.pct}% full`}`, `${SITE_KINDS[s.kind]}, ${f.n}${f.cap ? ` of ${f.cap}` : ''} ${s.kind === 'pet' ? 'animals' : 'head'}`, `ag.html${q(s.incidentId)}`, s.lat != null ? pt(s) : null, s.status === 'full' ? 'Full' : `${f.pct}%`); } }
+  if (on.has('agdisease')) for (const a of mine('agactions').filter(diseaseLive)) add('agdisease', DISEASE_STATUS[a.dstatus]?.level || 3, a, a.title || ACTION_KINDS[a.kind].label, `${a.where || ''}${a.premises ? `, ${a.premises} premises` : ''}`, `ag.html${q(a.incidentId)}`, a.lat != null ? pt(a) : null, DISEASE_STATUS[a.dstatus]?.label || 'Reported');
+  if (on.has('agloss')) for (const [incId, recs] of groupBy(mine('agdamage'), d => d.incidentId)) for (const c of damageTotals(recs).designation) add('agloss', 2, recs[0], `${c.name}: ${c.pct}% loss reported`, `On ${Math.round(c.acres).toLocaleString('en-US')} acres reported. May support a USDA Secretarial disaster designation; send the loss report to the county FSA office.`, `ag.html${q(incId)}`, null, `${DESIGNATION_PCT}%+`);
   if (on.has('jicreview')) for (const m of mine('jicmsgs').filter(m => m.status === 'review')) add('jicreview', 2, m, `Awaiting Policy Group: ${m.title}`, m.submittedBy ? `Sent by ${m.submittedBy}` : 'Sent for approval', `jic.html${q(m.incidentId)}&msg=${encodeURIComponent(m.id)}`, null, 'Approve?');
   if (on.has('jicmedia')) for (const x of mine('jicmedia').filter(x => overdue(x, now))) add('jicmedia', 2, x, `Media past deadline: ${x.outlet}`, x.question.slice(0, 120), `jic.html${q(x.incidentId)}`, null, 'Past deadline');
   if (on.has('jicrumor')) for (const r of mine('jicrumors').filter(r => rumorOpen(r) && r.status !== 'responded' && (SPREAD[r.spread]?.rank || 0) >= 2)) add('jicrumor', r.spread === 'high' ? 3 : 2, r, `Rumor: ${r.heard}`, r.facts ? 'Facts verified; response not out yet' : 'Facts not verified yet', `jic.html${q(r.incidentId)}`, null, SPREAD[r.spread].label);

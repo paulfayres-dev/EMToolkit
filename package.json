@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/model.test.mjs && node test/field.test.mjs && node test/ics.test.mjs && node test/phone.test.mjs && node test/planning.test.mjs && node test/analytics.test.mjs && node test/typing.test.mjs && node test/roads.test.mjs && node test/roadnet.test.mjs && node test/hazards.test.mjs && node test/comms.test.mjs && node test/publicworks.test.mjs && node test/sa.test.mjs && node test/fire.test.mjs && node test/jic.test.mjs && node test/watcharea.test.mjs && node test/health.test.mjs && node test/sar.test.mjs && node test/hazmat.test.mjs"
+    "test": "node test/model.test.mjs && node test/field.test.mjs && node test/ics.test.mjs && node test/phone.test.mjs && node test/planning.test.mjs && node test/analytics.test.mjs && node test/typing.test.mjs && node test/roads.test.mjs && node test/roadnet.test.mjs && node test/hazards.test.mjs && node test/comms.test.mjs && node test/publicworks.test.mjs && node test/sa.test.mjs && node test/fire.test.mjs && node test/jic.test.mjs && node test/watcharea.test.mjs && node test/health.test.mjs && node test/sar.test.mjs && node test/hazmat.test.mjs && node test/ag.test.mjs"
   },
   "keywords": [],
   "author": "",
