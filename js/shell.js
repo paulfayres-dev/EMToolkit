@@ -26,6 +26,7 @@ export const MODULES = [
   { id: 'transport', label: 'Transportation', href: 'transport.html', icon: '🚌', incident: true },
   { id: 'publicworks', label: 'Public Works', href: 'publicworks.html', icon: '🏗', incident: true },
   { id: 'fire', label: 'Firefighting', href: 'firefighting.html', icon: '🚒', incident: true },
+  { id: 'jic', label: 'Joint Information Center', href: 'jic.html', icon: '📣', incident: true },
   { id: 'comms', label: 'Communications', href: 'comms.html', icon: '📡', incident: true },
   { id: 'staging', label: 'Staging', href: 'staging.html', icon: '🅢', incident: true },
   { id: 'resources', label: 'Resource Requests', href: 'resources.html', icon: '📦', incident: true },

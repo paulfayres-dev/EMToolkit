@@ -6,6 +6,7 @@ import { debrisTotals } from './pwlib.js';
 import { sysName } from './commslib.js';
 import { typeOf } from './fieldlib.js';
 import { unitsWithStatus, tally, maOpen, MA_SYSTEMS } from './firelib.js';
+import { overdue, rumorOpen, SPREAD } from './jiclib.js';
 
 /**
  * Attention rank 0-4 shared with Hazard Awareness: it sorts the list and
@@ -39,6 +40,9 @@ export const OPS = {
   tfr: { label: 'FAA flight restrictions (TFRs) over the area', icon: '✈' },
   firegap: { label: 'Fire departments with no units available', icon: '🚒' },
   mutualaid: { label: 'Fire mutual aid requested, not yet accepted', icon: '🤝' },
+  jicreview: { label: 'Public messages awaiting Policy Group approval', icon: '📣' },
+  jicmedia: { label: 'Media inquiries past deadline', icon: '🎙' },
+  jicrumor: { label: 'Rumors spreading', icon: '💬' },
 };
 const ALL_OPS = Object.keys(OPS);
 // Severe weather is four hazards in SPC's terms; a view that watches one watches all four.
@@ -64,7 +68,7 @@ export const ESF_VIEWS = {
   12: { hazards: sv(['tropical', 'winter', 'heat', 'severe', 'wind', 'civil']), ops: ['incident', 'comms'] },
   13: { hazards: sv(['severe', 'tropical', 'flood', 'fire', 'winter', 'civil', 'marine']), ops: ['incident', 'evac', 'closure', 'needs'] },
   14: { hazards: sv(['tropical', 'winter', 'severe', 'flood', 'quake']), ops: ['incident', 'comms', 'pwsite'] },
-  15: { hazards: HAZ_IDS, ops: ALL_OPS },
+  15: { hazards: HAZ_IDS, ops: ['jicreview', 'jicmedia', 'jicrumor', ...ALL_OPS.filter(k => !k.startsWith('jic'))] },
 };
 export const GENERAL = { hazards: HAZ_IDS, ops: ALL_OPS };
 /** The view for an ESF (or the general one), with any change saved for it. */
@@ -120,6 +124,9 @@ export function opsItems(data, { ops = ALL_OPS, now = Date.now() } = {}) {
       out.push({ kind: 'firegap', level: 2, term: 'No units available', title: `No units available: ${d.name}`, detail: 'Every unit is committed, on mutual aid or out of service. Cover the area with mutual aid or move-ups.', href: 'firefighting.html', geom: d.lat != null ? pt(d) : null, exercise: false, incident: '' });
   }
   if (on.has('mutualaid')) for (const m of mine('firemutual').filter(m => maOpen(m) && m.direction === 'in' && m.status === 'requested')) add('mutualaid', 2, m, `Mutual aid requested: ${m.resource}`, `${m.agency ? `From ${m.agency}, ` : ''}${MA_SYSTEMS[m.system]?.label || ''}${m.reqNo ? ` ${m.reqNo}` : ''}`, `firefighting.html${q(m.incidentId)}`, null, 'Requested');
+  if (on.has('jicreview')) for (const m of mine('jicmsgs').filter(m => m.status === 'review')) add('jicreview', 2, m, `Awaiting Policy Group: ${m.title}`, m.submittedBy ? `Sent by ${m.submittedBy}` : 'Sent for approval', `jic.html${q(m.incidentId)}&msg=${encodeURIComponent(m.id)}`, null, 'Approve?');
+  if (on.has('jicmedia')) for (const x of mine('jicmedia').filter(x => overdue(x, now))) add('jicmedia', 2, x, `Media past deadline: ${x.outlet}`, x.question.slice(0, 120), `jic.html${q(x.incidentId)}`, null, 'Past deadline');
+  if (on.has('jicrumor')) for (const r of mine('jicrumors').filter(r => rumorOpen(r) && r.status !== 'responded' && (SPREAD[r.spread]?.rank || 0) >= 2)) add('jicrumor', r.spread === 'high' ? 3 : 2, r, `Rumor: ${r.heard}`, r.facts ? 'Facts verified; response not out yet' : 'Facts not verified yet', `jic.html${q(r.incidentId)}`, null, SPREAD[r.spread].label);
   return out.sort((a, b) => b.level - a.level);
 }
 function groupBy(xs, f) { const m = new Map(); for (const x of xs) { const k = f(x); m.set(k, [...(m.get(k) || []), x]); } return m; }

@@ -10,6 +10,7 @@ import { RES_CATS, resourcesByPeriod, trendText, outsideHelp } from './analytics
 import { rrNo, qtyOf, sourceLabel, ORDER_LABEL, RR_STATUS, PRIORITY } from './requests.js';
 import { when, hm, zoneAbbr } from './when.js';
 import { addBoundaries, BOUNDARY_GROUPS, layerPanel } from './maplayers.js';
+import { MSG_KINDS, MSG_STATUS, canDeliver, outText } from './jiclib.js';
 import { LEVELS, TX_SOC, current as eocNow, exerciseStatus, levelText, saPeriod } from './eocstatus.js';
 
 mountShell({ module: 'policy' });
@@ -141,11 +142,18 @@ function renderMap(i) {
   }
 }
 
+/** Public messages the Policy Group has to approve or deliver (the PIO drafts them in the JIC). */
+function renderPubMsg(i) {
+  const ms = mine('jicmsgs').filter(m => !m.deletedAt && (m.status === 'review' || canDeliver(m))).sort((a, b) => (a.status === 'review' ? 0 : 1) - (b.status === 'review' ? 0 : 1) || (a.submittedAt || '').localeCompare(b.submittedAt || ''));
+  const out = mine('jicmsgs').filter(m => m.status === 'released').length;
+  $('#pubmsg').innerHTML = ms.length ? `<ul class="keyl pubm">${ms.map(m => `<li><span class="kd${m.status === 'review' ? ' decision' : ''}">${esc(m.status === 'review' ? 'Approve?' : 'Deliver')}</span><span><b>M${m.n} ${esc(m.title)}</b> <span class="sub">${esc(MSG_KINDS[m.kind]?.label || '')}${m.submittedAt ? `, sent ${esc(when(m.submittedAt))}${m.submittedBy ? ` by ${esc(m.submittedBy)}` : ''}` : ''}</span><span class="pmtx">${esc(outText(m.body, m.exercise).slice(0, 220))}${outText(m.body, m.exercise).length > 220 ? '…' : ''}</span></span><a class="small" href="jic.html?incident=${encodeURIComponent(i.id)}&msg=${encodeURIComponent(m.id)}">Review →</a></li>`).join('')}</ul>`
+    : `<p class="muted">Nothing waiting. ${out ? `${out} message${out === 1 ? '' : 's'} delivered so far. ` : ''}Messages the PIO sends for approval in the <a href="jic.html?incident=${encodeURIComponent(i.id)}">Joint Information Center</a> show here.</p>`;
+}
 function render() {
   const i = renderHead();
-  for (const id of ['#kpis', '#bars', '#help', '#obj', '#key']) if (!i) $(id).innerHTML = '';
+  for (const id of ['#kpis', '#bars', '#help', '#obj', '#key', '#pubmsg']) if (!i) $(id).innerHTML = '';
   if (!i) return;
-  renderKpis(i); renderBars(i); renderHelp(i); renderPlan(i); renderMap(i);
+  renderKpis(i); renderBars(i); renderHelp(i); renderPlan(i); renderMap(i); renderPubMsg(i);
   $('#upd').textContent = `Updated ${hm(Date.now())} · refreshes by itself`;
 }
 
@@ -157,7 +165,7 @@ document.addEventListener('fullscreenchange', () => { if (!document.fullscreenEl
 const tip = $('#tip');
 document.addEventListener('pointerover', (e) => { const t = e.target.closest('[data-tip]'); if (!t) { tip.classList.add('hidden'); return; } tip.textContent = t.dataset.tip; tip.classList.remove('hidden'); });
 document.addEventListener('pointermove', (e) => { if (!tip.classList.contains('hidden')) { tip.style.left = `${Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8)}px`; tip.style.top = `${e.clientY + 14}px`; } });
-for (const c of ['incidents', 'periods', 'roster', 'reports', 'requests', 'assignments', 'log']) store.on(c, render);
+for (const c of ['incidents', 'periods', 'roster', 'reports', 'requests', 'assignments', 'log', 'jicmsgs']) store.on(c, render);
 setInterval(render, 30000);
 
 S.inc = new URLSearchParams(location.search).get('incident') || store.settings().lastIncident || null;

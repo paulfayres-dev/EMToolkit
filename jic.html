@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Joint Information Center · EM Toolkit</title>
+<meta name="description" content="ESF 15 Joint Information Center: public messages drafted by the PIO and approved and delivered by the Policy Group, media inquiries with deadlines, rumor control, and the briefing schedule.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='%230d131c' stroke='%234cc9f0' stroke-width='2'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='Arial' font-weight='700' font-size='11' fill='%234cc9f0'%3EJIC%3C/text%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/evacuation.css">
+<link rel="stylesheet" href="css/esf1.css">
+<link rel="stylesheet" href="css/publicworks.css">
+<link rel="stylesheet" href="css/jic.css">
+</head>
+<body class="jicx">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="jicwrap">
+  <div class="evbar">
+    <label>Incident<select id="inc"></select></label>
+    <label>You are<input id="me" list="dirNames" placeholder="Your name" autocomplete="off"></label>
+  </div>
+  <div id="exNote"></div>
+  <div id="next"></div>
+  <div class="pwtabs" role="tablist">
+    <button role="tab" data-tab="msg" class="on">Messages <span id="tnMsg"></span></button>
+    <button role="tab" data-tab="media">Media <span id="tnMedia"></span></button>
+    <button role="tab" data-tab="rumor">Rumors <span id="tnRumor"></span></button>
+    <button role="tab" data-tab="brief">Briefings <span id="tnBrief"></span></button>
+    <button class="small" id="bStatus" title="The JIC picture in plain words for the briefing">Status</button>
+  </div>
+  <section id="statusBox" class="cform hidden"></section>
+
+  <section class="pwtab" id="tab-msg">
+    <div class="tally" id="mTally"></div>
+    <div class="evh"><h2>Public messages</h2><button class="small primary" data-add="msg">+ Message</button><button class="small" data-csv="msg">CSV</button></div>
+    <section class="cform hidden" id="f-msg"></section>
+    <div class="cfilter"><label>Show<select id="mFilter"><option value="">All current</option><option value="review">Awaiting Policy Group</option><option value="approved">Approved, not delivered</option><option value="draft">Drafts and returned</option><option value="released">Delivered</option><option value="all">All, with withdrawn</option></select></label></div>
+    <div id="msgs"></div>
+  </section>
+
+  <section class="pwtab hidden" id="tab-media">
+    <div class="evh"><h2>Media inquiries</h2><button class="small primary" data-add="media">+ Inquiry</button><button class="small" data-csv="media">CSV</button></div>
+    <section class="cform hidden" id="f-media"></section>
+    <div id="medias"></div>
+  </section>
+
+  <section class="pwtab hidden" id="tab-rumor">
+    <div class="evh"><h2>Rumor control</h2><button class="small primary" data-add="rumor">+ Rumor</button><button class="small" data-csv="rumor">CSV</button></div>
+    <section class="cform hidden" id="f-rumor"></section>
+    <div id="rumors"></div>
+  </section>
+
+  <section class="pwtab hidden" id="tab-brief">
+    <div class="evh"><h2>Briefings and press conferences</h2><button class="small primary" data-add="brief">+ Briefing</button></div>
+    <section class="cform hidden" id="f-brief"></section>
+    <div id="briefs"></div>
+    <div class="evh"><h2>Release channels</h2></div>
+    <div id="channels"></div>
+  </section>
+
+  <details class="rhow"><summary>How this works</summary>
+    <ol>
+      <li><b>The PIO drafts; the Policy Group approves and delivers.</b> Write the message (and the Spanish version), then send it to the Policy Group. Messages waiting for them also show in the <a href="policy.html">Policy Room</a>.</li>
+      <li>A Policy Group member approves it or returns it with comments. When it goes out, record who delivered it, where (website, Facebook, press conference) and when. Each step is on the incident log.</li>
+      <li><b>An approval is for the words approved.</b> Changing an approved message makes a new version and sends it back to draft. Every version is kept.</li>
+      <li>The toolkit records the names people type. It cannot check who is at the keyboard, so keep your written approval process as the record of authority.</li>
+      <li><b>Exercise messages</b> start and end with "EXERCISE EXERCISE EXERCISE" whenever they are copied or delivered, so they can never pass for real.</li>
+      <li><b>Media:</b> log each call with the outlet, the question and the deadline; past-deadline inquiries turn red. <b>Rumors:</b> log what is being said and where, check the facts, and draft a response straight from the verified facts.</li>
+      <li><b>Briefings:</b> schedule press conferences and briefings with speakers and talking points; the next one shows at the top. Keep your release channels listed so delivery is one click. Warning messages with WEA and EAS text are drafted in <a href="evacuation.html">Evacuation &amp; Shelter</a>.</li>
+    </ol>
+  </details>
+</main>
+<datalist id="dirNames"></datalist>
+<div id="toast" class="toast hidden" role="status"></div>
+<script type="module" src="js/jic.js"></script>
+</body>
+</html>

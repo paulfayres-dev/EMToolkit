@@ -52,6 +52,8 @@ const MODULES = [
     text: 'Damaged public roads, bridges, buildings and utilities by FEMA Public Assistance category, with cost estimates against the county threshold; building safety placards; debris sites, load tickets and volumes, on a map.' },
   { id: 'fire', esf: [4], icon: '🚒', title: 'Firefighting', href: 'firefighting.html', phases: ['respond', 'prepare'],
     text: 'Every fire department and ESD with its units as available, committed, on mutual aid or out of service, and gaps in coverage; mutual aid and TIFMAS requests in and out with times for reimbursement; the burn ban, fire danger and the live fire weather outlook; hydrants out and fill sites on a map.' },
+  { id: 'jic', esf: [15], icon: '📣', title: 'Joint Information Center', href: 'jic.html', phases: ['prepare', 'respond', 'recover'],
+    text: 'Public messages drafted by the PIO and approved and delivered by the Policy Group, with every version and decision kept; media inquiries with deadlines; rumor control from verified facts; press conferences and briefings with speakers and talking points.' },
   { id: 'comms', esf: [2], icon: '📡', title: 'Communications', href: 'comms.html', phases: ['respond', 'recover'],
     text: 'Every system the EOC depends on (radio, 911, phones, cellular, internet, alerting, amateur radio, satellite) as up, degraded or down, with tickets and restoration times; a PACE plan for each link; radios and phones handed out; a status summary for the briefing.' },
   { id: 'evac', esf: [1, 6, 13], icon: '🚗', title: 'Evacuation & shelter', href: 'evacuation.html', phases: ['respond', 'prepare'],
@@ -127,10 +129,10 @@ function cardHTML(m) {
  *  works for the Public Information Officer. */
 const ORG = [
   { g: 'Policy Group', items: [
-    { k: 'pg', icon: '🏛', t: 'Policy Group', d: 'Elected and appointed officials: declarations, priorities, policy decisions, approving public messages and spending.', tools: ['policy'] }] },
+    { k: 'pg', icon: '🏛', t: 'Policy Group', d: 'Elected and appointed officials: declarations, priorities, policy decisions, approving public messages and spending.', tools: ['policy', 'jic'] }] },
   { g: 'Command Staff', items: [
     { k: 'dir', icon: '⭐', t: 'EOC Director', d: 'Runs the EOC: sets objectives, the schedule and staffing, approves the plan and briefs the Policy Group.', tools: ['planningp', 'policy', 'forms'] },
-    { k: 'pio', icon: '📢', t: 'Public Information', d: 'One voice to the public and the media: warnings, updates and rumor control. ESF 15 supports this position.', tools: ['warn', 'evac'] },
+    { k: 'pio', icon: '📢', t: 'Public Information', d: 'One voice to the public and the media: warnings, updates and rumor control. ESF 15 supports this position.', tools: ['jic', 'warn', 'evac'] },
     { k: 'safety', icon: '🦺', t: 'Safety', d: 'Watches for hazards to EOC and field staff and can stop unsafe work.', tools: ['field', 'plume'] },
     { k: 'liaison', icon: '🤝', t: 'Liaison', d: 'Point of contact for agency representatives, partners, volunteer groups and mutual aid.', tools: ['staging', 'requests'] }] },
   { g: 'Sections', items: [

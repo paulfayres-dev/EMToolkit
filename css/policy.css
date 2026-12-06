@@ -73,3 +73,9 @@ body.tv .bars .plot { height: 320px; } body.tv #map { min-height: 420px; }
 .peoc ul { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 14px; }
 .peoc li { border-left: 3px solid var(--c); padding-left: 8px; } .peoc li small { color: var(--muted); } .peoc li.more { border: 0; color: var(--muted); font-size: 12px; }
 body.tv .peoc .pe1 b { font-size: 34px; } body.tv .peoc .pem { font-size: 16px; } body.tv .peoc ul { font-size: 19px; } body.tv .peoc .pel { font-size: 14px; }
+
+.pubm li { align-items: flex-start; }
+.pubm li > span:nth-child(2) { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pubm .sub { font-size: 12px; color: var(--muted); }
+.pubm .pmtx { font-size: 13px; color: var(--muted); }
+.pubm a.small { white-space: nowrap; padding: 3px 9px; border: 1px solid var(--line); border-radius: 8px; text-decoration: none; }
