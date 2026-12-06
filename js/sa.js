@@ -13,7 +13,7 @@ import { HAZ, fetchInto, assessAll, windowed } from './hazwatch.js';
 import { currentSpec, resolve, myChoice, setMyChoice, areaLine } from './watcharea.js';
 import { mountAreaPicker } from './areapick.js';
 import { LEVELS, LEVEL_ORDER, TX_SOC, current, exerciseStatus, setStatus, saPeriod, levelText, meansOf, history } from './eocstatus.js';
-import { addTransport, transportGroups, transportPopup, TRANSPORT_POPUP_LAYERS, fetchTfrs } from './translayers.js';
+import { addTransport, transportGroups, transportPopup, TRANSPORT_POPUP_LAYERS, fetchTfrs, tfrAge } from './translayers.js';
 import { LV, SHOW_FROM, OPS, HAZ_IDS, viewFor, opsItems, hazardItems, internetItem, tfrItems, summaryText } from './salib.js';
 import { intersects } from './areas.js';
 import * as AW from './alertwatch.js';
@@ -135,7 +135,7 @@ async function refresh(full = false) {
   if (!S.info || full) { try { S.info = await H.pointInfo(S.area.lat, S.area.lon); } catch { S.info = null; } }
   // Each source on its own schedule (alertwatch.TIERS): NWS alerts every minute, outlooks and TFRs every 15.
   const tfr = full || AW.due(S.src, 'tfr');
-  await Promise.all([fetchInto(S.D, S.src, S.area, { force: full }), tfr && fetchTfrs().then(t => { S.tfrs = t; S.src.tfr = { ok: true, at: new Date().toISOString() }; }).catch(err => { S.src.tfr = { ok: false, at: new Date().toISOString(), err: err.message }; })]);
+  await Promise.all([fetchInto(S.D, S.src, S.area, { force: full }), tfr && fetchTfrs().then(t => { S.tfrs = t; S.src.tfr = { ok: !t.stale, at: new Date().toISOString(), err: t.stale ? tfrAge(t) : '' }; }).catch(err => { S.src.tfr = { ok: false, at: new Date().toISOString(), err: err.message }; })]);
   S.busy = false;
   if (!S.D.fetched.length && !tfr) { renderUpd(); return; }   // nothing was due
   S.updated = new Date().toISOString();

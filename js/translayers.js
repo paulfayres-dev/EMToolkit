@@ -23,6 +23,12 @@ const AVIATION = `${NTAD}/NTAD_Aviation_Facilities/FeatureServer/0`;
 const TFR = 'https://tfr.faa.gov';
 export const TFR_LIST_URL = `${TFR}/tfrapi/exportTfrList`;
 export const TFR_SHAPES_URL = `${TFR}/geoserver/TFR/ows?service=WFS&version=1.1.0&request=GetFeature&typeName=TFR:V_TFR_LOC&outputFormat=application/json&srsname=EPSG:4326`;
+// tfr.faa.gov does not let web pages on other sites read it (no CORS header),
+// so a GitHub Action in this repo (.github/workflows/tfr.yml) copies the list
+// and shapes every 15 minutes to the tfr-data branch, which browsers can read.
+export const TFR_COPY_URL = 'https://raw.githubusercontent.com/paulfayres-dev/EMToolkit/tfr-data/tfr.json';
+/** The copy reads as behind after this long (the job runs every 15 minutes; GitHub can delay it). */
+export const TFR_STALE_MS = 60 * 60000;
 
 /** TFR types as FAA lists them, with what they are in plain words and the regulation. */
 export const TFR_TYPES = {
@@ -67,13 +73,35 @@ export function joinTfrs(list = [], shapes = EMPTY) {
   });
 }
 let tfrCache = null;
-/** Current TFRs from tfr.faa.gov (cached for 5 minutes). */
+/**
+ * Current TFRs (cached for 5 minutes): the 15-minute copy first, then
+ * tfr.faa.gov itself in case the FAA ever allows it. The array carries
+ * `asOf` (when the FAA was read) and `stale` (the copy is over an hour old).
+ */
 export async function fetchTfrs() {
   if (tfrCache && Date.now() - tfrCache.at < 300000) return tfrCache.v;
-  const [list, shapes] = await Promise.all([j(TFR_LIST_URL), j(TFR_SHAPES_URL).catch(() => EMPTY)]);
-  const v = joinTfrs(Array.isArray(list) ? list : [], shapes);
+  let v;
+  try {
+    const c = await j(TFR_COPY_URL, { cache: 'no-cache' });
+    if (!Array.isArray(c.list)) throw new Error('the TFR copy is not in the expected form');
+    v = joinTfrs(c.list, c.shapes || EMPTY);
+    v.asOf = c.at || null; v.stale = !!(c.at && Date.now() - Date.parse(c.at) > TFR_STALE_MS);
+  } catch (copyErr) {
+    try {
+      const [list, shapes] = await Promise.all([j(TFR_LIST_URL), j(TFR_SHAPES_URL).catch(() => EMPTY)]);
+      v = joinTfrs(Array.isArray(list) ? list : [], shapes); v.asOf = new Date().toISOString(); v.stale = false;
+    } catch {
+      throw new Error(`no TFR data: the 15-minute copy failed (${copyErr.message}), and tfr.faa.gov does not let web pages read it directly. Check tfr.faa.gov`);
+    }
+  }
   tfrCache = { at: Date.now(), v };
   return v;
+}
+/** "as of 3:07 PM", plus a warning when the copy is behind. */
+export function tfrAge(ts) {
+  if (!ts?.asOf) return '';
+  const t = new Date(ts.asOf).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  return ts.stale ? `as of ${t}: behind, check tfr.faa.gov` : `as of ${t}`;
 }
 /** TFRs as map features. */
 export const tfrFeatures = (ts) => ({ type: 'FeatureCollection', features: ts.flatMap(t => t.geoms.map(g => ({ type: 'Feature', geometry: g, properties: { id: t.id, type: t.type, label: t.label, color: t.color, title: t.title, means: t.means } }))) });
@@ -133,7 +161,7 @@ function viewLoader(source, fetcher, { minZoom = 0, what, tooFar } = {}) {
 export function transportGroups({ on = [] } = {}) {
   const g = (id, label, swatch, layers, loader, extra = {}) => ({ id, label, swatch, layers, loader, section: 'Transportation', on: on.includes(id), ...extra });
   return [
-    g('tr-tfr', 'FAA flight restrictions (TFRs)', '#ff9f1c', ['tr-tfr', 'tr-tfr-l', 'tr-tfr-lbl'], async (map) => { const ts = await fetchTfrs(); map.getSource('tr-tfr')?.setData(tfrFeatures(ts)); return `${ts.length} in effect, ${ts.filter(t => t.geoms.length).length} mapped`; }, { dash: true }),
+    g('tr-tfr', 'FAA flight restrictions (TFRs)', '#ff9f1c', ['tr-tfr', 'tr-tfr-l', 'tr-tfr-lbl'], async (map) => { const ts = await fetchTfrs(); map.getSource('tr-tfr')?.setData(tfrFeatures(ts)); return `${ts.length} in effect, ${ts.filter(t => t.geoms.length).length} mapped${ts.asOf ? `, ${tfrAge(ts)}` : ''}`; }, { dash: true }),
     g('tr-air', 'Airports and heliports', TRANSPORT_COLORS.airport, ['tr-air', 'tr-air-lbl'], viewLoader('tr-air', (map) => bboxQuery(AVIATION, map, 'ARPT_ID,ARPT_NAME,SITE_TYPE_CODE,FACILITY_USE_CODE,OWNERSHIP_TYPE_CODE,CITY'), { minZoom: 6, what: 'facilities', tooFar: 'zoom in' })),
     g('tr-rail', 'Railroads', TRANSPORT_COLORS.rail, ['tr-rail', 'tr-rail-tie'], viewLoader('tr-rail', (map) => bboxQuery(RAIL, map, 'RROWNER1,RROWNER2,TRKRGHTS1,TRKRGHTS2,TRKRGHTS3'), { minZoom: 6, what: 'segments', tooFar: 'zoom in' }), { line: true }),
     g('tr-amtrak', 'Amtrak routes', TRANSPORT_COLORS.amtrak, ['tr-amtrak'], viewLoader('tr-amtrak', (map) => bboxQuery(AMTRAK, map, 'name,ROUTE_URL'), { what: 'routes' }), { line: true, dash: true }),
