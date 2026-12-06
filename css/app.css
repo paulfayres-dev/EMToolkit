@@ -411,3 +411,10 @@ a.badge:hover { border-color: var(--accent); }
 .sheoc i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
 .sheoc.ex { border-style: dashed; }
 @media (max-width: 760px) { .sheoc .t { display: none; } }
+.apk-sites { list-style: none; margin: 4px 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.apk-sites li { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; flex-wrap: wrap; }
+.apk-sn { flex: 1 1 140px; min-width: 0; font-size: 13px; }
+.apk-body label.apk-sb { flex-direction: row; align-items: center; gap: 4px; margin: 0; }
+.apk-sb input { width: 64px; }
+.apk-add { border-top: 1px dashed var(--line); margin-top: 8px; padding-top: 6px; }
+.apk-sub { flex-wrap: wrap; margin: 4px 0; }

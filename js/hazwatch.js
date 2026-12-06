@@ -2,7 +2,7 @@
 // the fetch that fills them for one watch area. Shared by Hazard Awareness and
 // the situational awareness dashboards. Data from js/hazfeeds.js.
 import * as H from './hazfeeds.js';
-import { inArea } from './watcharea.js';
+import { inArea, sitesHit } from './watcharea.js';
 import { due } from './alertwatch.js';
 
 // The hazards on the board. `alerts` hazards come from NWS alerts alone.
@@ -57,11 +57,18 @@ export const ACTIONS = {
 };
 
 
+/** River gauges near each of several places, merged (far-apart campuses do not share one circle). */
+async function gaugesNear(sites) {
+  const fcs = await Promise.all(sites.map(x => H.gauges(x.lat, x.lon, Math.min(Math.max(x.radius, 10), 150))));
+  const seen = new Set(), features = [];
+  for (const f of fcs.flatMap(fc => fc?.features || [])) { const k = f.properties?.id || f.properties?.lid || JSON.stringify(f.geometry?.coordinates); if (!seen.has(k)) { seen.add(k); features.push(f); } }
+  return { type: 'FeatureCollection', features };
+}
 /** Fetch everything for the area into D (and each source's state into src). */
 const AREA_OF = new WeakMap();
 export async function fetchInto(D, src, area, { lsrHours = 24, force = false } = {}) {
   // Each source on its own schedule (alertwatch.TIERS); everything when forced or when the area changes.
-  const ak = JSON.stringify([area.lat, area.lon, area.radius, area.st]);
+  const ak = JSON.stringify([area.lat, area.lon, area.radius, area.st, area.sts, area.counties?.length]);
   if (AREA_OF.get(src) !== ak) { force = true; AREA_OF.set(src, ak); }
   const got = [];
   const grab = async (key, fn) => {
@@ -69,7 +76,7 @@ export async function fetchInto(D, src, area, { lsrHours = 24, force = false } =
     try { D[key] = await fn(); src[key] = { ok: true, at: new Date().toISOString() }; got.push(key); }
     catch (err) { src[key] = { ok: false, at: new Date().toISOString(), err: err.message }; got.push(key); }
   };
-  const st = area.st ? [area.st] : [];
+  const st = area.sts?.length ? area.sts : area.st ? [area.st] : [];
   await Promise.all([
     grab('alertsState', () => H.alertsIn(st)),
     grab('otlk1', () => H.spcOutlook(1)), grab('otlk2', () => H.spcOutlook(2)), grab('otlk3', () => H.spcOutlook(3)),
@@ -79,13 +86,14 @@ export async function fetchInto(D, src, area, { lsrHours = 24, force = false } =
     grab('tropical', () => H.tropical()),
     grab('quakes', () => H.quakes('week')),
     grab('volcanoes', () => H.volcanoes()),
-    grab('gauges', () => H.gauges(area.lat, area.lon, Math.min(Math.max(area.radius, 10), 150))),
+    grab('gauges', () => area.sites ? gaugesNear(area.sites) : H.gauges(area.lat, area.lon, Math.min(Math.max(area.radius, 10), 150))),
     grab('radarAt', () => H.radarTime()),
   ]);
   D.fetched = got;
   if (!got.includes('alertsState') && D.alertsHere) return D;
   // Alerts that reach any part of the area: polygons that touch it, zone and county alerts for its counties.
   D.alertsHere = (D.alertsState || []).filter(a => H.real(a) && inArea(a, area));
+  if (area.sites) for (const a of D.alertsHere) a.sites = sitesHit(a, area);
   if (src.alertsState) src.alertsHere = src.alertsState;
   // Zone-based alerts have no outline of their own: fetch their zones for the map.
   const zs = [...new Set(D.alertsHere.filter(a => !a.geometry).flatMap(a => a.zones).slice(0, 60))];
@@ -94,7 +102,7 @@ export async function fetchInto(D, src, area, { lsrHours = 24, force = false } =
   return D;
 }
 /** The hazard area as the assess functions take it. */
-export const assessArea = (area, tz) => ({ lat: area.lat, lon: area.lon, radius: area.radius, geom: area.geom, label: area.label, tz });
+export const assessArea = (area, tz) => ({ lat: area.lat, lon: area.lon, radius: area.radius, geom: area.geom, label: area.label, sites: area.sites || null, tz });
 /** Every hazard's level and lines for the area. */
 export function assessAll(D, area, tz) {
   const A = assessArea(area, tz), out = {};

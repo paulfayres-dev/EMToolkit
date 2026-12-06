@@ -121,7 +121,7 @@ function renderArea(choose = false) {
   if (!a || choose) {
     $('#areaBox').innerHTML = `<div class="hzalbl">Area</div><p class="hint">${S.areaErr ? `<span class="warnl">${esc(S.areaErr)}</span> ` : ''}${S.spec ? 'Change the area on this device.' : 'Pick the jurisdiction to watch. The agency default is set in <a href="settings.html#agency">Settings</a>.'}</p><div id="apk"></div>`;
     mountAreaPicker($('#apk'), { value: myChoice(), onPick: (c) => { setMyChoice(c); loadArea(); }, onCancel: a ? () => renderArea() : null,
-      onMapClick: (r) => { S.place = r; map.getCanvas().style.cursor = 'crosshair'; $('#placing').classList.remove('hidden'); } });
+      onMapClick: (r, done) => { S.place = done || r; map.getCanvas().style.cursor = 'crosshair'; $('#placing').classList.remove('hidden'); } });
     return;
   }
   $('#areaBox').innerHTML = `<div class="hzarow"><div><div class="hzalbl">Area${myChoice() === 'agency' ? ' (agency default)' : ''}</div><b>${esc(a.label)}</b><div class="faint hzaline">${esc(areaLine(a))}</div></div><button class="small ghost" id="a_chg">Change</button></div>`;
@@ -132,7 +132,7 @@ $('#areaBox').addEventListener('click', (e) => { if (e.target.id === 'a_chg') re
 async function refresh(full = false) {
   if (!S.area || S.busy) return;
   S.busy = true; if (!S.updated) renderUpd();
-  if (!S.info || full) { try { S.info = await H.pointInfo(S.area.lat, S.area.lon); } catch { S.info = null; } }
+  if (!S.info || full) { try { const f = S.area.sites?.[0] || S.area; S.info = await H.pointInfo(f.lat, f.lon); } catch { S.info = null; } }
   // Each source on its own schedule (alertwatch.TIERS): NWS alerts every minute, outlooks and TFRs every 15.
   const tfr = full || AW.due(S.src, 'tfr');
   await Promise.all([fetchInto(S.D, S.src, S.area, { force: full }), tfr && fetchTfrs().then(t => { S.tfrs = t; S.src.tfr = { ok: !t.stale, at: new Date().toISOString(), err: t.stale ? tfrAge(t) : '' }; }).catch(err => { S.src.tfr = { ok: false, at: new Date().toISOString(), err: err.message }; })]);
@@ -338,7 +338,7 @@ function renderLegend() {
     + '<span><i class="dash" style="border-top:2px solid #fff"></i>Your area</span>';
 }
 map.on('click', (e) => {
-  if (S.place) { const r = S.place; S.place = false; map.getCanvas().style.cursor = ''; $('#placing').classList.add('hidden'); setMyChoice({ kind: 'point', lat: +e.lngLat.lat.toFixed(4), lon: +e.lngLat.lng.toFixed(4), label: 'Picked on the map', radius: typeof r === 'number' ? r : 25 }); loadArea(); return; }
+  if (S.place) { const r = S.place; S.place = false; map.getCanvas().style.cursor = ''; $('#placing').classList.add('hidden'); if (typeof r === 'function') { r(+e.lngLat.lat.toFixed(4), +e.lngLat.lng.toFixed(4)); return; } setMyChoice({ kind: 'point', lat: +e.lngLat.lat.toFixed(4), lon: +e.lngLat.lng.toFixed(4), label: 'Picked on the map', radius: typeof r === 'number' ? r : 25, buffer: typeof r === 'number' ? r : 25 }); loadArea(); return; }
   const layers = ['ops-pt', 'ops-area', 'warn', 'watch', 'gauge', 'quake', 'cone', 'otlk', 'fwo', ...TRANSPORT_POPUP_LAYERS].filter(l => map.getLayer(l) && map.getLayoutProperty(l, 'visibility') !== 'none');
   const fs = map.queryRenderedFeatures(e.point, { layers }); if (!fs.length) return;
   const html = [...new Set(fs.map(f => { const p = f.properties, L = f.layer.id;

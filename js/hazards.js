@@ -38,10 +38,10 @@ function renderArea() {
   if (!a || S.choose) {
     $('#area').innerHTML = `<h2 class="hzh">Your area</h2><p class="hint">${S.areaErr ? `<span class="warnl">${esc(S.areaErr)}</span> ` : ''}${S.spec ? 'Change the area this board watches on this device.' : 'Pick the area to watch. The agency default is set in <a href="settings.html#agency">Settings</a>.'}</p><div id="apk"></div>`;
     mountAreaPicker($('#apk'), { value: myChoice(), onPick: pick, onCancel: a ? () => { S.choose = false; renderArea(); } : null,
-      onMapClick: (r) => { S.place = r; map.getCanvas().style.cursor = 'crosshair'; $('#placing').classList.remove('hidden'); } });
+      onMapClick: (r, done) => { S.place = done || r; map.getCanvas().style.cursor = 'crosshair'; $('#placing').classList.remove('hidden'); } });
     return;
   }
-  $('#area').innerHTML = `<div class="hzarow"><div><div class="hzalbl">Your area${myChoice() === 'agency' ? ' (agency default)' : ''}</div><b>${esc(a.label)}</b>${S.info?.cwa ? `<span class="faint"> · NWS ${esc(S.info.cwa)}</span>` : ''}<div class="faint hzaline">${esc(areaLine(a))}</div></div>
+  $('#area').innerHTML = `<div class="hzarow"><div><div class="hzalbl">Your area${myChoice() === 'agency' ? ' (agency default)' : ''}</div><b>${esc(a.label)}</b>${S.info?.cwa && !a.sites ? `<span class="faint"> · NWS ${esc(S.info.cwa)}</span>` : ''}<div class="faint hzaline">${esc(areaLine(a))}</div></div>
     <button class="small ghost" id="a_chg">Change</button></div>`;
 }
 $('#area').addEventListener('click', (e) => { if (e.target.id === 'a_chg') { S.choose = true; renderArea(); } });
@@ -50,7 +50,7 @@ $('#area').addEventListener('click', (e) => { if (e.target.id === 'a_chg') { S.c
 async function refresh(full = false) {
   if (!S.area || S.busy) { renderAll(); return; }
   S.busy = true;
-  if (!S.info || full) { try { S.info = await H.pointInfo(S.area.lat, S.area.lon); S.src.info = { ok: true, at: new Date().toISOString() }; } catch (err) { S.src.info = { ok: false, at: new Date().toISOString(), err: err.message }; } }
+  if (!S.info || full) { try { const f = S.area.sites?.[0] || S.area; S.info = await H.pointInfo(f.lat, f.lon); S.src.info = { ok: true, at: new Date().toISOString() }; } catch (err) { S.src.info = { ok: false, at: new Date().toISOString(), err: err.message }; } }
   await fetchInto(S.D, S.src, S.area, { lsrHours: S.lsrHours, force: full });
   S.busy = false;
   if (!S.D.fetched.length) { renderUpd(); return; }   // nothing was due
@@ -258,7 +258,7 @@ let LP = null;
 function applyPreset() { if (!LP) return; for (const [id, on] of Object.entries(preset(hz(S.sel)))) LP.set(id, on); S.radar = LP.isOn('radar'); if (!S.radar) stopLoop(); }
 const popLayers = ['fwo', 'warn', 'watch', 'md', 'lsr', 'quake', 'volc', 'gauge', 'tcpt', 'cone', 'otlk', 'tcarea', 'bd-city-fill'];
 map.on('click', (e) => {
-  if (S.place) { const r = S.place; S.place = false; map.getCanvas().style.cursor = ''; $('#placing').classList.add('hidden'); pick({ kind: 'point', lat: +e.lngLat.lat.toFixed(4), lon: +e.lngLat.lng.toFixed(4), label: 'Picked on the map', radius: typeof r === 'number' ? r : 25 }); return; }
+  if (S.place) { const r = S.place; S.place = false; map.getCanvas().style.cursor = ''; $('#placing').classList.add('hidden'); if (typeof r === 'function') { r(+e.lngLat.lat.toFixed(4), +e.lngLat.lng.toFixed(4)); return; } pick({ kind: 'point', lat: +e.lngLat.lat.toFixed(4), lon: +e.lngLat.lng.toFixed(4), label: 'Picked on the map', radius: typeof r === 'number' ? r : 25, buffer: typeof r === 'number' ? r : 25 }); return; }
   const fs = map.queryRenderedFeatures(e.point, { layers: popLayers.filter(l => map.getLayer(l) && map.getLayoutProperty(l, 'visibility') !== 'none') });
   if (!fs.length) return;
   const html = [...new Map(fs.map(f => [popupHTML(f), 1])).keys()].slice(0, 4).join('<hr>');
@@ -304,10 +304,11 @@ function drawMap(fit = false) {
   map.getSource('volc').setData({ type: 'FeatureCollection', features: (D.volcanoes?.features || []).map(f => ({ ...f, properties: { ...f.properties, hex: H.AVIATION[f.properties.color] || '#ccc' } })) });
   map.getSource('gauge').setData({ type: 'FeatureCollection', features: (D.gauges?.features || []).map(f => ({ ...f, properties: { ...f.properties, color: (H.FLOOD_CAT[f.properties.obsCat] || { color: '#7d8a9c' }).color } })) });
   const a = S.area;
-  map.getSource('area').setData(a ? { type: 'FeatureCollection', features: [
-    { type: 'Feature', properties: { k: 'pt' }, geometry: { type: 'Point', coordinates: [a.lon, a.lat] } },
-    { type: 'Feature', properties: { k: 'county' }, geometry: a.geom },
-  ] } : EMPTY);
+  map.getSource('area').setData(a ? { type: 'FeatureCollection', features: (a.sites || [a]).flatMap(x => [
+    { type: 'Feature', properties: { k: 'pt', name: x.label }, geometry: { type: 'Point', coordinates: [x.lon, x.lat] } },
+    { type: 'Feature', properties: { k: 'county' }, geometry: x.geom },
+    ...(x.core ? [{ type: 'Feature', properties: { k: 'core' }, geometry: x.core }] : []),
+  ]) } : EMPTY);
   LP?.apply();
   showRadar();
   renderMapbar(); renderLegend();

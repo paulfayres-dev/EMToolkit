@@ -9,6 +9,7 @@
 // earthquakes and volcanoes; NWS National Water Prediction Service gauges.
 import { contains, intersects } from './areas.js';
 import { haversine } from './geo.js';
+import { distMiles } from './buffer.js';
 
 async function j(url, { signal } = {}) {
   const r = await fetch(url, { signal, headers: { Accept: 'application/geo+json, application/json' } });
@@ -390,7 +391,7 @@ const within = (f, lat, lon, r) => { const [x, y] = f.geometry.coordinates; retu
 const nearPoly = (f, lat, lon, r) => f.geometry && (contains(f.geometry, lon, lat) || ringPts(f.geometry).some(([x, y]) => mi(lat, lon, y, x) <= r));
 function ringPts(g) { return g.type === 'Polygon' ? g.coordinates.flat() : g.type === 'MultiPolygon' ? g.coordinates.flat(2) : g.type === 'LineString' ? g.coordinates : g.type === 'MultiLineString' ? g.coordinates.flat() : g.type === 'Point' ? [g.coordinates] : []; }
 const fmtT = (s, tz) => s ? new Date(s).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit', ...(tz ? { timeZone: tz } : {}) }) : '';
-const alertLines = (as, tz) => as.sort((a, b) => b.level - a.level).map(a => ({ level: a.level, text: `${a.event}${a.expires ? ` until ${fmtT(a.expires, tz)}` : ''}${alertTags(a).length ? `: ${alertTags(a).join(', ')}` : ''}`, alert: a }));
+const alertLines = (as, tz) => as.sort((a, b) => b.level - a.level).map(a => ({ level: a.level, text: `${a.event}${a.expires ? ` until ${fmtT(a.expires, tz)}` : ''}${alertTags(a).length ? `: ${alertTags(a).join(', ')}` : ''}${a.sites?.length ? ` (${a.sites.join('; ')})` : ''}`, alert: a }));
 
 // The convective picture for the area, shared by the four SPC hazards.
 function convective(D, A) {
@@ -529,7 +530,7 @@ export function assessFlood(D, A) {
   const gs = (D.gauges?.features || []).map(f => f.properties);
   const hi = gs.filter(g => (FLOOD_CAT[g.obsCat]?.n || 0) >= 1 || (FLOOD_CAT[g.fcCat]?.n || 0) >= 1).sort((a, b) => Math.max(FLOOD_CAT[b.obsCat]?.n || 0, FLOOD_CAT[b.fcCat]?.n || 0) - Math.max(FLOOD_CAT[a.obsCat]?.n || 0, FLOOD_CAT[a.fcCat]?.n || 0));
   for (const g of hi.slice(0, 8)) out.lines.push(`${g.name}: ${g.obs != null ? `${g.obs} ${g.unit}, ` : ''}${(FLOOD_CAT[g.obsCat] || FLOOD_CAT.no_flooding).label.toLowerCase()}${g.fcCat && g.fcCat !== g.obsCat ? `; forecast ${FLOOD_CAT[g.fcCat].label.toLowerCase()}${g.fc != null ? ` (${g.fc} ${g.unit})` : ''}` : ''}.`);
-  if (gs.length && !hi.length) out.lines.push(`${gs.length} river gauge${gs.length === 1 ? '' : 's'} within ${A.radius} miles, all below action stage.`);
+  if (gs.length && !hi.length) out.lines.push(`${gs.length} river gauge${gs.length === 1 ? '' : 's'} ${A.sites ? 'near your places' : `within ${A.radius} miles`}, all below action stage.`);
   // NWS flood categories as the badge: "Moderate flooding" now, or "Moderate flooding forecast".
   const gc = hi.slice(0, 1).flatMap(g => { const o = FLOOD_CAT[g.obsCat]?.n || 0, f = FLOOD_CAT[g.fcCat]?.n || 0, fc = f > o;
     const c = FLOOD_CAT[fc ? g.fcCat : g.obsCat]; return [{ level: Math.min(3, c.n), term: `${c.label}${fc ? ' forecast' : ''}`, color: c.color }]; });
@@ -557,11 +558,14 @@ export function assessTropical(D, A) {
 /** Earthquakes felt or near: magnitude, distance, USGS PAGER alert, tsunami flag. */
 export function assessQuake(D, A) {
   const out = { level: 0, term: 'None', alerts: [], lines: [], summary: 'No earthquakes nearby' };
-  const qs = (D.quakes?.features || []).map(f => ({ ...f.properties, lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], depth: f.geometry.coordinates[2], dist: mi(A.lat, A.lon, f.geometry.coordinates[1], f.geometry.coordinates[0]) }));
+  // Several places: distance to the nearest one's zone, and which one it is.
+  const nearest = (lat, lon) => A.sites.map(x => ({ x, d: distMiles(x.geom, lat, lon) })).sort((a, b) => a.d - b.d)[0];
+  const qs = (D.quakes?.features || []).map(f => { const [lon, lat, depth] = f.geometry.coordinates, n = A.sites ? nearest(lat, lon) : null;
+    return { ...f.properties, lon, lat, depth, dist: n ? n.d : mi(A.lat, A.lon, lat, lon), site: n?.x.label || '' }; });
   // Rough felt range: about 25 mi at M3, 60 at M4, 150 at M5, 400 at M6, 1000 at M7.
   const reach = (m) => 10 * Math.pow(2.5, m - 2);
-  const near = qs.filter(q => q.dist <= Math.max(A.radius, reach(q.mag))).sort((a, b) => b.mag - a.mag);
-  for (const q of near.slice(0, 6)) out.lines.push(`M${q.mag.toFixed(1)} ${q.place}, ${Math.round(q.dist)} miles away, ${fmtT(q.time, A.tz)}${q.mmi ? `, shaking intensity ${roman(q.mmi)}` : ''}${q.alert ? `, USGS PAGER ${q.alert}` : ''}${q.tsunami ? ', tsunami possible (check tsunami.gov)' : ''}.`);
+  const near = qs.filter(q => q.dist <= (A.sites ? reach(q.mag) : Math.max(A.radius, reach(q.mag)))).sort((a, b) => b.mag - a.mag);
+  for (const q of near.slice(0, 6)) out.lines.push(`M${q.mag.toFixed(1)} ${q.place}, ${q.site ? (q.dist ? `${Math.round(q.dist)} miles from ${q.site}` : `inside ${q.site}`) : `${Math.round(q.dist)} miles away`}, ${fmtT(q.time, A.tz)}${q.mmi ? `, shaking intensity ${roman(q.mmi)}` : ''}${q.alert ? `, USGS PAGER ${q.alert}` : ''}${q.tsunami ? ', tsunami possible (check tsunami.gov)' : ''}.`);
   const big = near[0];
   const pager = { green: 1, yellow: 2, orange: 3, red: 4 };
   out.level = big ? Math.max(pager[big.alert] || 0, big.mag >= 6 && big.dist < 150 ? 4 : big.mag >= 5 && big.dist < 100 ? 3 : big.mag >= 4 && big.dist < 60 ? 2 : 1) : 0;

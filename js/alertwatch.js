@@ -5,7 +5,7 @@
 import * as store from './store.js';
 import { esc } from './store.js';
 import * as H from './hazfeeds.js';
-import { currentSpec, resolve, inArea, specKey } from './watcharea.js';
+import { currentSpec, resolve, inArea, specKey, sitesHit } from './watcharea.js';
 
 const MIN = 60000;
 /** Check intervals in ms, by source key (hazwatch.fetchInto keys, plus tfr and ioda). */
@@ -140,7 +140,7 @@ const REPEAT_MS = 20000, MAX_REPEATS = 15;
 const until = (a, tz) => a.expires ? ` until ${new Date(a.expires).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit', ...(tz ? { timeZone: tz } : {}) })}` : '';
 /** One line for an alert in the banner and the browser notification. */
 export function alarmLine({ a, why }, area, tz) {
-  return `${why === 'upgraded' ? 'Upgraded: ' : 'New: '}${H.alertTerm(a)}${area ? ` for ${area}` : ''}${until(a, tz)}`;
+  return `${why === 'upgraded' ? 'Upgraded: ' : 'New: '}${H.alertTerm(a)}${a.sites?.length ? ` for ${a.sites.join('; ')}` : area ? ` for ${area}` : ''}${until(a, tz)}`;
 }
 function stop() { clearInterval(repeat); repeat = null; }
 function draw(onOpen) {
@@ -218,7 +218,8 @@ export async function watchEverywhere() {
     if (busy || !due(src, 'alertsState')) return;
     busy = true;
     try {
-      const here = (await H.alertsIn([area.st])).filter(a => H.real(a) && inArea(a, area));
+      const here = (await H.alertsIn(area.sts?.length ? area.sts : [area.st])).filter(a => H.real(a) && inArea(a, area));
+      if (area.sites) for (const a of here) a.sites = sitesHit(a, area);
       src.alertsState = { ok: true, at: new Date().toISOString() };
       const r = newAlerts(seen, here); seen = r.seen; saveSeen(key, seen);
       raise(r.fresh, { area: area.label, onOpen: () => { location.href = 'hazards.html'; } });

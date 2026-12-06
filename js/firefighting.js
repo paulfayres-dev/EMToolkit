@@ -154,7 +154,7 @@ async function loadFireWx() {
     const area = await resolve(spec);
     const [fire1, fire2, alerts] = await Promise.all([H.spcFire(1).catch(() => null), H.spcFire(2).catch(() => null), H.alertsIn([area.st])]);
     const D = { fire1, fire2, alertsHere: alerts.filter(a => H.real(a) && inArea(a, area)) };
-    const A = { lat: area.lat, lon: area.lon, radius: area.radius, geom: area.geom, label: area.label };
+    const A = { lat: area.lat, lon: area.lon, radius: area.radius, geom: area.geom, label: area.label, sites: area.sites || null };
     S.fireWx = { ...H.assessFire(D, A), area: area.label }; S.wxErr = ''; S.wxAt = now();
   } catch (err) { S.wxErr = `Fire weather did not load: ${err.message}`; }
   renderFireWx(); drawMap();
