@@ -43,6 +43,7 @@ export const TOOLS = {
   fire: { label: 'Firefighting', href: 'firefighting.html', icon: '🚒', esf: [4], inc: true },
   health: { label: 'Public Health & Medical', href: 'health.html', icon: '⚕️', esf: [8], inc: true },
   sar: { label: 'Search & Rescue', href: 'sar.html', icon: '🆘', esf: [9], inc: true },
+  hazmat: { label: 'Oil & Hazmat', href: 'hazmat.html', icon: '☣', esf: [10], inc: true },
   jic: { label: 'Joint Information Center', href: 'jic.html', icon: '📣', esf: [15], inc: true },
   comms: { label: 'Communications', href: 'comms.html', icon: '📡', esf: [2], inc: true },
   messages: { label: 'Messages', href: 'messages.html', icon: '✉', esf: [2] },
@@ -59,6 +60,7 @@ export const toolHref = (id, incId) => {
 const has = (col, incId, f = () => true) => store.list(col, x => x.incidentId === incId && f(x)).length;
 const STEP = {
   sizeHaz: { title: 'Size up the release', esf: 10, tool: 'plume', why: 'Pick the chemical and the release. The model gives the threat area that drives every protective action.', done: (i) => has('areas', i, a => a.source === 'hazmat') },
+  release: { title: 'Track the release and notifications', esf: 10, tool: 'hazmat', why: 'Containment, the regulatory calls with report numbers, air monitoring against the limits, hot zone entries on air, and decon.', done: (i) => has('hzreleases', i) },
   sizeFire: { title: 'Size up the fire', esf: 4, tool: 'wildland', why: 'Fire behavior, spread and the perimeter. Draw what is threatened as an area.', done: (i) => has('areas', i, a => a.source === 'wildfire') },
   inform: { title: 'Keep the public and media informed', esf: 15, tool: 'jic', why: 'The PIO drafts updates, the Policy Group approves and delivers them; media inquiries, rumor control and the briefing schedule.', done: (i) => has('jicmsgs', i, m => m.status === 'released') },
   fireres: { title: 'Fire departments and mutual aid', esf: 4, tool: 'fire', why: 'Which units are committed and which are free, gaps in coverage, mutual aid and TIFMAS requests in and out, water supply and the burn ban.', done: (i) => has('firestatus', i) || has('firemutual', i) },
@@ -80,7 +82,7 @@ const STEP = {
 };
 /** Incident types (the Incident Log's list), each with its first steps and lead ESFs. */
 export const PLAYBOOKS = {
-  Hazmat: { lead: [10, 13, 6, 15], steps: ['sizeHaz', 'protect', 'medical', 'evac', 'warn', 'inform', 'resources', 'plan'] },
+  Hazmat: { lead: [10, 13, 6, 15], steps: ['sizeHaz', 'release', 'protect', 'medical', 'evac', 'warn', 'inform', 'resources', 'plan'] },
   'Wildland fire': { lead: [4, 13, 6, 15], steps: ['sizeFire', 'fireres', 'protect', 'evac', 'warn', 'inform', 'resources', 'plan'] },
   Tornado: { lead: [9, 3, 6, 5], steps: ['sizeDamage', 'sar', 'medical', 'shelter', 'warn', 'inform', 'debris', 'resources', 'plan'] },
   'Severe weather': { lead: [3, 9, 6, 5], steps: ['sizeDamage', 'sar', 'medical', 'shelter', 'warn', 'inform', 'debris', 'resources', 'plan'] },

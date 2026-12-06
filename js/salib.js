@@ -8,6 +8,8 @@ import { typeOf } from './fieldlib.js';
 import { unitsWithStatus, tally, maOpen, MA_SYSTEMS } from './firelib.js';
 import { overdue, rumorOpen, SPREAD } from './jiclib.js';
 import { reqOpen, PRIORITY, SITUATIONS, waited, parOverdue, parAge } from './sarlib.js';
+import { CONTAIN, NOTIFY, notifyMissing, assessReading, outsideArea, GASES, onAir, airState } from './hazmatlib.js';
+import { CHEMICALS } from './chem/db.js';
 import { hospitalsWithStatus, HOSP_STATUS, facsWithStatus, mfConcern, MF_STATUS, sceneSummary, phOpen, PH_KINDS } from './healthlib.js';
 
 /**
@@ -48,6 +50,10 @@ export const OPS = {
   boil: { label: 'Boil water notices in effect', icon: '💧' },
   sarreq: { label: 'Rescue requests open', icon: '🆘' },
   sarpar: { label: 'SAR teams with a PAR overdue', icon: '⏱' },
+  hzleak: { label: 'Releases still releasing or in water', icon: '☣' },
+  hzread: { label: 'Air readings above a limit outside the threat area', icon: '📟' },
+  hzentry: { label: 'Hot zone entries at or past their air', icon: '🫁' },
+  hznotify: { label: 'Release notifications not yet confirmed', icon: '☎' },
   jicreview: { label: 'Public messages awaiting Policy Group approval', icon: '📣' },
   jicmedia: { label: 'Media inquiries past deadline', icon: '🎙' },
   jicrumor: { label: 'Rumors spreading', icon: '💬' },
@@ -71,7 +77,7 @@ export const ESF_VIEWS = {
   7: { hazards: sv(['tropical', 'winter', 'flood', 'severe']), ops: ['incident', 'urgent'] },
   8: { hazards: sv(['heat', 'winter', 'tropical', 'flood', 'severe', 'air']), ops: ['incident', 'hospdiv', 'mci', 'medfac', 'boil', 'evac', 'needs'] },
   9: { hazards: sv(['severe', 'flood', 'tropical', 'quake', 'marine', 'civil']), ops: ['incident', 'sarreq', 'sarpar', 'needs', 'unsafe', 'closure'] },
-  10: { hazards: sv(['severe', 'flood', 'tropical', 'wind', 'quake', 'air', 'civil']), ops: ['incident', 'evac', 'needs'] },
+  10: { hazards: sv(['severe', 'flood', 'tropical', 'wind', 'quake', 'air', 'civil']), ops: ['incident', 'hzleak', 'hzread', 'hzentry', 'hznotify', 'evac', 'needs'] },
   11: { hazards: ['heat', 'winter', 'fire', 'flood', 'tropical'], ops: ['incident'] },
   12: { hazards: sv(['tropical', 'winter', 'heat', 'severe', 'wind', 'civil']), ops: ['incident', 'comms'] },
   13: { hazards: sv(['severe', 'tropical', 'flood', 'fire', 'winter', 'civil', 'marine']), ops: ['incident', 'evac', 'closure', 'needs'] },
@@ -143,6 +149,13 @@ export function opsItems(data, { ops = ALL_OPS, now = Date.now() } = {}) {
   if (on.has('boil')) for (const a of mine('phactions').filter(a => phOpen(a) && a.kind === 'boil')) add('boil', 2, a, a.title || PH_KINDS.boil.label, a.where || '', `health.html${q(a.incidentId)}`, a.lat != null ? pt(a) : null, 'In effect');
   if (on.has('sarreq')) for (const r of mine('sarreqs').filter(reqOpen)) { const p = PRIORITY[r.priority] || PRIORITY[3]; add('sarreq', p.level, r, `Rescue R${r.n}: ${r.people} ${+r.people === 1 ? 'person' : 'people'} at ${r.location || 'a marked location'}`, `${SITUATIONS[r.situation] || ''}; ${r.status === 'new' ? 'waiting for a team' : 'team assigned'}, ${waited(r, now)} min since the call`, `sar.html${q(r.incidentId)}`, r.lat != null ? pt(r) : null, p.label.split(' ')[0]); }
   if (on.has('sarpar')) for (const t of mine('sarteams').filter(t => parOverdue(t, now))) add('sarpar', 3, t, `PAR overdue: ${t.name}`, `${parAge(t, now)} minutes since contact. Make contact now.`, `sar.html${q(t.incidentId)}`, null, 'PAR overdue');
+  if (on.has('hzleak')) for (const r of mine('hzreleases').filter(r => r.status === 'active' || (r.reachedWater && r.status !== 'closed'))) add('hzleak', r.status === 'active' ? 3 : 2, r, `${r.product || 'Release'} at ${r.location || 'a marked location'}: ${CONTAIN[r.status]?.label.toLowerCase() || 'still releasing'}`, [r.qty ? `${r.qty} ${r.unit || ''}` : '', r.reachedWater ? `reached ${r.waterbody || 'water'}` : ''].filter(Boolean).join(', '), `hazmat.html${q(r.incidentId)}`, r.lat != null ? pt(r) : null, CONTAIN[r.status]?.label || '');
+  if (on.has('hzread')) {
+    const chem = (id) => CHEMICALS.find(c => c.id === id) || null, gasChem = { h2s: chem('h2s'), co: chem('co') }, rels = Object.fromEntries(mine('hzreleases').map(r => [r.id, r]));
+    for (const x of mine('hzreadings')) { const r = rels[x.releaseId], a = assessReading(x, { chem: chem(r?.chemId), actionPpm: r?.actionPpm, gasChem }); if (a.over && outsideArea(x, mine('areas').filter(z => z.incidentId === x.incidentId))) add('hzread', 4, x, `${x.value} ${GASES[x.gas]?.unit || ''} ${x.gas === 'chem' ? r?.product || '' : GASES[x.gas]?.label.toLowerCase() || ''} outside the threat area`, `${x.location || 'Marked point'}. Decide whether to widen the protective action.`, `hazmat.html${q(x.incidentId)}`, pt(x), a.term); }
+  }
+  if (on.has('hzentry')) for (const e of mine('hzentries').filter(e => ['due', 'over'].includes(airState(e, now)))) add('hzentry', airState(e, now) === 'over' ? 4 : 3, e, `${e.team || 'Entry team'}: ${onAir(e, now)} of ${e.airMin || 30} min on air`, airState(e, now) === 'over' ? 'Past rated air. Get them out.' : 'Three quarters of rated air used. Start out.', `hazmat.html${q(e.incidentId)}`, null, airState(e, now) === 'over' ? 'Past air' : 'Start out');
+  if (on.has('hznotify')) for (const r of mine('hzreleases').filter(r => r.status !== 'closed')) { const m = notifyMissing(r); if (m.length) add('hznotify', 2, r, `${r.product || 'Release'}: notifications not confirmed`, m.map(k => NOTIFY[k].label).join(', '), `hazmat.html${q(r.incidentId)}`, null, 'Not confirmed'); }
   if (on.has('jicreview')) for (const m of mine('jicmsgs').filter(m => m.status === 'review')) add('jicreview', 2, m, `Awaiting Policy Group: ${m.title}`, m.submittedBy ? `Sent by ${m.submittedBy}` : 'Sent for approval', `jic.html${q(m.incidentId)}&msg=${encodeURIComponent(m.id)}`, null, 'Approve?');
   if (on.has('jicmedia')) for (const x of mine('jicmedia').filter(x => overdue(x, now))) add('jicmedia', 2, x, `Media past deadline: ${x.outlet}`, x.question.slice(0, 120), `jic.html${q(x.incidentId)}`, null, 'Past deadline');
   if (on.has('jicrumor')) for (const r of mine('jicrumors').filter(r => rumorOpen(r) && r.status !== 'responded' && (SPREAD[r.spread]?.rank || 0) >= 2)) add('jicrumor', r.spread === 'high' ? 3 : 2, r, `Rumor: ${r.heard}`, r.facts ? 'Facts verified; response not out yet' : 'Facts not verified yet', `jic.html${q(r.incidentId)}`, null, SPREAD[r.spread].label);

@@ -54,6 +54,8 @@ const MODULES = [
     text: 'Hospital status and beds from the ESF 8 desk or each hospital liaison, with stale reports flagged; casualty scenes with START triage counts and where every patient went; nursing homes, assisted living and dialysis centers checked in; people on power-dependent equipment as counts; boil water notices, cooling centers, PODs and the fatality count.' },
   { id: 'sar', esf: [9], icon: '🆘', title: 'Search & Rescue', href: 'sar.html', phases: ['respond'],
     text: 'Rescue requests by priority, from calls or field reports, with how many were rescued, assisted or found deceased; teams and task forces with personnel accountability (PAR) checks that turn red when overdue; search sectors drawn on the map with hasty, primary or secondary coverage; structures searched with the FEMA search marking.' },
+  { id: 'hazmat', esf: [10], icon: '☣', title: 'Oil & Hazmat', href: 'hazmat.html', phases: ['respond', 'recover', 'prepare'],
+    text: 'Each spill or release with containment and the notifications that apply (National Response Center, TCEQ, LEPC, Railroad Commission, PHMSA) with times and report numbers; air monitoring readings against 10% LEL, oxygen limits, AEGLs and your action level, flagged when above a limit outside the threat area; hazmat teams, hot zone entries on an air clock with backup, decon lines with counts; Tier II facilities near a release.' },
   { id: 'fire', esf: [4], icon: '🚒', title: 'Firefighting', href: 'firefighting.html', phases: ['respond', 'prepare'],
     text: 'Every fire department and ESD with its units as available, committed, on mutual aid or out of service, and gaps in coverage; mutual aid and TIFMAS requests in and out with times for reimbursement; the burn ban, fire danger and the live fire weather outlook; hydrants out and fill sites on a map.' },
   { id: 'jic', esf: [15], icon: '📣', title: 'Joint Information Center', href: 'jic.html', phases: ['prepare', 'respond', 'recover'],
@@ -140,7 +142,7 @@ const ORG = [
     { k: 'safety', icon: '🦺', t: 'Safety', d: 'Watches for hazards to EOC and field staff and can stop unsafe work.', tools: ['field', 'plume'] },
     { k: 'liaison', icon: '🤝', t: 'Liaison', d: 'Point of contact for agency representatives, partners, volunteer groups and mutual aid.', tools: ['staging', 'requests'] }] },
   { g: 'Sections', items: [
-    { k: 'ops', icon: '🚒', t: 'Operations', d: 'Directs the ESFs that do the work: field resources, assignments, protective actions.', tools: ['assign', 'field', 'staging', 'publicworks', 'fire', 'health', 'sar'], esfs: [1, 3, 4, 6, 8, 9, 10, 11, 12, 13, 15] },
+    { k: 'ops', icon: '🚒', t: 'Operations', d: 'Directs the ESFs that do the work: field resources, assignments, protective actions.', tools: ['assign', 'field', 'staging', 'publicworks', 'fire', 'health', 'sar', 'hazmat'], esfs: [1, 3, 4, 6, 8, 9, 10, 11, 12, 13, 15] },
     { k: 'plan', icon: '🅿', t: 'Planning', d: 'Situation and resource status, the planning cycle, the Incident Action Plan and documentation.', tools: ['planningp', 'forms', 'field', 'pda'], esfs: [5, 14] },
     { k: 'log', icon: '📦', t: 'Logistics', d: 'Orders, staff, supplies, facilities and communications for the response.', tools: ['requests', 'staging', 'comms'], esfs: [2, 7] },
     { k: 'fin', icon: '💲', t: 'Finance & Admin', d: 'Time, costs, procurement and claims: the records that drive reimbursement.', tools: ['costs'], esfs: [] }] },

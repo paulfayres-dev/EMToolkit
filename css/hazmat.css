@@ -1,0 +1,28 @@
+/* Oil and Hazardous Materials (ESF 10) */
+.hzx .evh .btnlink { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 4px 9px; font-size: 12px; color: var(--text); text-decoration: none; cursor: pointer; }
+.hzhint { margin: 0 0 8px; font-size: 11.5px; color: var(--muted); }
+.hzsub { margin: 12px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.hzalert { flex-direction: column; align-items: stretch; }
+.hzalert .hza { color: #ff9f1c; }
+.hzalert .hzr { color: #ff8095; font-weight: 600; }
+.hznot { list-style: none; margin: 0 0 8px; padding: 0 10px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.hznot li { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; padding: 4px 8px; border-radius: 6px; border-left: 3px solid var(--line); background: rgba(255, 255, 255, .03); }
+.hznot li.due { border-left-color: #ff9f1c; }
+.hznot li.opt { border-left-color: #4cc9f0; color: var(--muted); }
+.hznot li.ok { border-left-color: #2ee6a6; color: var(--muted); }
+.hznot li.ok b { color: var(--text); }
+.hznot a { color: var(--text); font-family: 'JetBrains Mono', monospace; }
+.hznot button { margin-left: auto; }
+.hzchk { display: grid; gap: 4px; margin: 4px 0 8px; font-size: 12.5px; }
+.hzx .chk { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; }
+.hzx .chk input { width: auto; margin-top: 2px; }
+.hzval { flex: none; min-width: 64px; display: flex; flex-direction: column; align-items: center; font: 600 18px/1.1 'JetBrains Mono', monospace; }
+.hzval i { font: 500 10px/1.2 Inter, sans-serif; font-style: normal; color: var(--muted); }
+.hzbar { margin: 0 10px 6px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .08); overflow: hidden; }
+.hzbar i { display: block; height: 100%; }
+.hzdc { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0 10px 8px; }
+.hzdc span { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px; border: 1px solid var(--line); border-radius: 8px; font-size: 11px; color: var(--muted); }
+.hzdc b { font-size: 18px; color: var(--text); }
+.hzehs { color: #c77dff; font-size: 10.5px; }
+.hzx .cfilter { display: flex; gap: 10px; flex-wrap: wrap; }
+.hzx .cfilter input { width: 80px; }

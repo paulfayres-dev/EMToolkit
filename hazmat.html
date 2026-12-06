@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oil & Hazmat · EM Toolkit</title>
+<meta name="description" content="ESF 10 oil and hazardous materials board: releases with containment and regulatory notifications, air monitoring readings against action levels and AEGLs, hazmat teams, hot zone entries with an air clock, decon lines, and Tier II facilities near a release.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='%230d131c' stroke='%23ffd166' stroke-width='2'/%3E%3Ctext x='16' y='22' font-size='16' text-anchor='middle' fill='%23ffd166'%3E%E2%98%A3%3C/text%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/evacuation.css">
+<link rel="stylesheet" href="css/esf1.css">
+<link rel="stylesheet" href="css/publicworks.css">
+<link rel="stylesheet" href="css/firefighting.css">
+<link rel="stylesheet" href="css/health.css">
+<link rel="stylesheet" href="css/sar.css">
+<link rel="stylesheet" href="css/hazmat.css">
+</head>
+<body class="evx pwx ffx hlx srx hzx">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="evgrid">
+  <aside class="evpanel" id="panel">
+    <div class="evbar">
+      <label>Incident<select id="inc"></select></label>
+      <label>You are<input id="me" list="dirNames" placeholder="Your name" autocomplete="off"></label>
+    </div>
+    <div class="pwtabs" role="tablist">
+      <button role="tab" data-tab="rel" class="on">Releases <span id="tnRel"></span></button>
+      <button role="tab" data-tab="air">Air <span id="tnAir"></span></button>
+      <button role="tab" data-tab="ops">Teams &amp; decon <span id="tnOps"></span></button>
+      <button role="tab" data-tab="t2">Tier II <span id="tnT2"></span></button>
+      <button class="small" id="bStatus" title="Oil and hazmat status in plain words for the briefing">Status</button>
+    </div>
+    <section id="statusBox" class="cform hidden"></section>
+    <div id="exNote"></div>
+    <div id="hzAlert"></div>
+    <div class="tally" id="tTally"></div>
+
+    <section class="pwtab" id="tab-rel">
+      <div class="evh"><h2>Releases</h2><button class="small primary" data-add="rel">+ Release</button><a class="small btnlink" id="lPlume" href="plume.html">Model on the plume page</a><button class="small" data-csv="rel">CSV</button></div>
+      <section class="cform hidden" id="f-rel"></section>
+      <section class="cform hidden" id="f-notify"></section>
+      <div id="rels"></div>
+    </section>
+
+    <section class="pwtab hidden" id="tab-air">
+      <div class="evh"><h2>Air monitoring</h2><button class="small primary" data-add="read">+ Reading</button><button class="small" data-csv="read">CSV</button></div>
+      <p class="hzhint">A reading above a limit outside the threat area is flagged for the incident commander. It never changes the area: rerun the model or draw a new area to do that.</p>
+      <section class="cform hidden" id="f-read"></section>
+      <div class="cfilter"><label>Show<select id="aFilter"><option value="">All, newest first</option><option value="over">Above a limit</option><option value="out">Above a limit, outside the threat area</option></select></label></div>
+      <div id="reads"></div>
+    </section>
+
+    <section class="pwtab hidden" id="tab-ops">
+      <div class="evh"><h2>Teams and decon</h2><button class="small primary" data-add="unit">+ Team or decon line</button><button class="small" data-add="entry">+ Entry</button><button class="small" data-csv="ops">CSV</button></div>
+      <section class="cform hidden" id="f-unit"></section>
+      <section class="cform hidden" id="f-entry"></section>
+      <h3 class="hzsub">Hot zone entries</h3>
+      <div id="entries"></div>
+      <h3 class="hzsub">Teams, decon lines and contractors</h3>
+      <div id="units"></div>
+    </section>
+
+    <section class="pwtab hidden" id="tab-t2">
+      <div class="evh"><h2>Tier II facilities</h2><button class="small primary" data-add="t2">+ Facility</button><label class="small btnlink filebtn">Import Tier II CSV<input type="file" id="t2File" accept=".csv,.txt" hidden></label><button class="small" data-csv="t2">CSV</button></div>
+      <p class="hzhint">EPCRA Tier II reports from the LEPC or TCEQ: one row per chemical, with the facility name, address, latitude and longitude, chemical, CAS number, maximum amount in pounds and whether it is an extremely hazardous substance (EHS). Kept in this browser only.</p>
+      <section class="cform hidden" id="f-t2"></section>
+      <div class="cfilter"><label>Show<select id="tFilter"><option value="near">Within the radius of a release</option><option value="ehs">With an EHS</option><option value="all">All</option></select></label><label>Radius (miles)<input id="tRad" type="number" min="0.1" step="0.5" value="1"></label></div>
+      <div id="t2s"></div>
+    </section>
+
+    <details class="rhow"><summary>How this works</summary>
+      <ol>
+        <li><b>Releases:</b> each spill or release with the product (pick from the chemical library to bring in the UN number, ERG guide and AEGLs), quantity, source, responsible party and where it stands: still releasing, stopped, contained, cleanup, complete. Tick what is known (reached water, above a reportable quantity, transport with a death, hospitalization, evacuation or road closure) and the page lists the notifications that apply. The responsible party carries the legal duty to report; record who called, when and the report number.</li>
+        <li><b>Air:</b> each reading with where, when, the instrument and the value. Combustible gas is checked against 10% LEL, oxygen against 19.5% and 23.5%, hydrogen sulfide, carbon monoxide and the released chemical against their 60-minute AEGLs, and VOCs against the action level you set on the release. Readings above a limit outside the threat area on the incident are flagged in red.</li>
+        <li><b>Teams and decon:</b> hazmat teams, decon lines and contractors with their status. Each hot zone entry runs an air clock from the time in: it turns amber at three quarters of the rated air and red past it. An entry without a backup team ready is flagged. Decon lines count people through: ambulatory, non-ambulatory and responders.</li>
+        <li><b>Tier II:</b> facilities that store hazardous chemicals, with what and how much, on the map and listed by distance from each release.</li>
+        <li><b>Status</b> writes the picture in plain words for the briefing. Every change goes on the incident log. Exercise records stay in their exercise.</li>
+      </ol>
+    </details>
+  </aside>
+  <div class="evmap"><div id="map"></div><div class="evlegend" id="legend"></div><div class="placing hidden" id="placing">Click the map to place it. <button class="small" id="bPlaceCancel">Cancel</button></div></div>
+</main>
+<datalist id="dirNames"></datalist>
+<datalist id="chemNames"></datalist>
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="vendor/maplibre-gl.js"></script>
+<script type="module" src="js/hazmat.js"></script>
+</body>
+</html>

@@ -28,6 +28,7 @@ export const MODULES = [
   { id: 'fire', label: 'Firefighting', href: 'firefighting.html', icon: '🚒', incident: true },
   { id: 'health', label: 'Public Health & Medical', href: 'health.html', icon: '⚕️', incident: true },
   { id: 'sar', label: 'Search & Rescue', href: 'sar.html', icon: '🆘', incident: true },
+  { id: 'hazmat', label: 'Oil & Hazmat', href: 'hazmat.html', icon: '☣', incident: true },
   { id: 'jic', label: 'Joint Information Center', href: 'jic.html', icon: '📣', incident: true },
   { id: 'comms', label: 'Communications', href: 'comms.html', icon: '📡', incident: true },
   { id: 'staging', label: 'Staging', href: 'staging.html', icon: '🅢', incident: true },
