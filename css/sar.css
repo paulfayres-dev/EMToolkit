@@ -1,0 +1,23 @@
+/* Search and Rescue (ESF 9) */
+.srx .ccard .ch select, .srx .ccard > .btns select { font-size: 12px; padding: 5px 8px; width: auto; max-width: 180px; flex: none; background-color: rgba(5, 9, 14, .6); border: 1px solid var(--line); border-radius: 8px; color: var(--text); }
+.srx .ccard .ch select { margin-left: auto; }
+.srx .ccard > .btns, .srx .ccard > .srsub { padding: 0 10px; }
+.srx .ccard > .btns { padding-bottom: 8px; margin: 0; flex-wrap: wrap; }
+.srsub { margin: 0 0 6px; font-size: 12px; color: var(--muted); }
+.srsub.warnl { color: #ff3b5c; font-weight: 600; }
+.srpar { margin: 0 0 8px; padding: 8px 10px; border: 1px solid #ff3b5c; border-left: 5px solid #ff3b5c; border-radius: 8px; background: rgba(255, 59, 92, .1); font-size: 13px; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; animation: srpulse 2s ease-in-out infinite; }
+.srpar span { display: inline-flex; gap: 6px; align-items: center; }
+@keyframes srpulse { 50% { background: rgba(255, 59, 92, .2); } }
+@media (prefers-reduced-motion: reduce) { .srpar { animation: none; } }
+.srdraw { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 8px; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 8px; font-size: 12.5px; }
+.srdraw span { flex: 1 1 100%; }
+.srrow { gap: 6px; }
+/* FEMA search assessment marking: an X with four quadrants */
+.xcode { position: relative; width: 92px; height: 56px; flex: none; font: 600 9.5px/1.1 'JetBrains Mono', monospace; color: #ff9f1c;
+  background: linear-gradient(to top right, transparent calc(50% - 1px), #ff9f1c calc(50% - 1px), #ff9f1c calc(50% + 1px), transparent calc(50% + 1px)),
+              linear-gradient(to bottom right, transparent calc(50% - 1px), #ff9f1c calc(50% - 1px), #ff9f1c calc(50% + 1px), transparent calc(50% + 1px)); }
+.xcode span { position: absolute; max-width: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.xcode .xt { top: 0; left: 50%; transform: translateX(-50%); max-width: 80px; }
+.xcode .xb { bottom: 0; left: 50%; transform: translateX(-50%); max-width: 80px; }
+.xcode .xl { left: 0; top: 50%; transform: translateY(-50%); max-width: 32px; }
+.xcode .xr { right: 0; top: 50%; transform: translateY(-50%); max-width: 32px; text-align: right; }

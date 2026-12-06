@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Search & Rescue · EM Toolkit</title>
+<meta name="description" content="ESF 9 search and rescue board: rescue requests by priority with outcomes, teams with personnel accountability checks, search sectors drawn on the map with the coverage reached, and structures searched with the FEMA search marking.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='%230d131c' stroke='%23ff9f1c' stroke-width='2'/%3E%3Cpath d='M10 10l12 12M22 10L10 22' stroke='%23ff9f1c' stroke-width='3'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/evacuation.css">
+<link rel="stylesheet" href="css/esf1.css">
+<link rel="stylesheet" href="css/publicworks.css">
+<link rel="stylesheet" href="css/firefighting.css">
+<link rel="stylesheet" href="css/health.css">
+<link rel="stylesheet" href="css/sar.css">
+</head>
+<body class="evx pwx ffx hlx srx">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="evgrid">
+  <aside class="evpanel" id="panel">
+    <div class="evbar">
+      <label>Incident<select id="inc"></select></label>
+      <label>You are<input id="me" list="dirNames" placeholder="Your name" autocomplete="off"></label>
+    </div>
+    <div class="pwtabs" role="tablist">
+      <button role="tab" data-tab="req" class="on">Requests <span id="tnReq"></span></button>
+      <button role="tab" data-tab="team">Teams <span id="tnTeam"></span></button>
+      <button role="tab" data-tab="sector">Sectors <span id="tnSector"></span></button>
+      <button role="tab" data-tab="struct">Structures <span id="tnStruct"></span></button>
+      <button class="small" id="bStatus" title="Search and rescue status in plain words for the briefing">Status</button>
+    </div>
+    <section id="statusBox" class="cform hidden"></section>
+    <div id="exNote"></div>
+    <div id="parAlert"></div>
+    <div class="tally" id="tTally"></div>
+
+    <section class="pwtab" id="tab-req">
+      <div class="evh"><h2>Rescue requests</h2><button class="small primary" data-add="req">+ Request</button><button class="small" id="bFromField">From field reports</button><button class="small" data-csv="req">CSV</button></div>
+      <section class="cform hidden" id="f-req"></section>
+      <section class="cform hidden" id="f-res"></section>
+      <div class="cfilter"><label>Show<select id="rFilter"><option value="">Open, highest priority first</option><option value="new">Waiting for a team</option><option value="resolved">Resolved</option><option value="all">All</option></select></label></div>
+      <div id="reqs"></div>
+    </section>
+
+    <section class="pwtab hidden" id="tab-team">
+      <div class="evh"><h2>Teams</h2><button class="small primary" data-add="team">+ Team</button><button class="small" data-csv="team">CSV</button></div>
+      <section class="cform hidden" id="f-team"></section>
+      <div id="teams"></div>
+    </section>
+
+    <section class="pwtab hidden" id="tab-sector">
+      <div class="evh"><h2>Search sectors</h2><button class="small primary" id="bDraw">+ Draw a sector</button></div>
+      <div id="drawBar" class="hidden srdraw"><span id="drawTxt">Click the map to add corners.</span><button class="small primary" id="bDrawDone">Finish sector</button><button class="small ghost" id="bDrawUndo">Undo</button><button class="small ghost" id="bDrawCancel">Cancel</button></div>
+      <section class="cform hidden" id="f-sector"></section>
+      <div id="sectors"></div>
+      <details class="rhow"><summary>Search coverage</summary><div id="covHelp"></div></details>
+    </section>
+
+    <section class="pwtab hidden" id="tab-struct">
+      <div class="evh"><h2>Structures searched</h2><button class="small primary" data-add="struct">+ Structure</button><button class="small" data-csv="struct">CSV</button></div>
+      <section class="cform hidden" id="f-struct"></section>
+      <div id="structs"></div>
+    </section>
+
+    <details class="rhow"><summary>How this works</summary>
+      <ol>
+        <li><b>Requests:</b> every call for rescue, from dispatch, the field or the public, with where, how many people and their situation. Priority 1 is a threat to life now (in water, on a roof with water rising, trapped in a collapse). Field reports of people trapped or needing rescue come in with one click. Assign a team, then resolve it with how many were rescued, assisted or found deceased.</li>
+        <li><b>Teams:</b> each team or task force with its kind, leader, size and status. While a team is assigned, it needs a personnel accountability report (PAR) every 60 minutes; an overdue PAR shows in red at the top of the page until someone records contact.</li>
+        <li><b>Sectors:</b> draw each search sector on the map, assign a team, and record the coverage reached: hasty, primary, secondary.</li>
+        <li><b>Structures:</b> each structure searched, with the FEMA search assessment marking (team, date and time, hazards, live and dead victims) as the crew painted it.</li>
+        <li><b>Status</b> writes the search and rescue picture in plain words for the briefing. Every change goes on the incident log. Exercise records stay in their exercise.</li>
+      </ol>
+    </details>
+  </aside>
+  <div class="evmap"><div id="map"></div><div class="evlegend" id="legend"></div><div class="placing hidden" id="placing">Click the map to place it. <button class="small" id="bPlaceCancel">Cancel</button></div></div>
+</main>
+<datalist id="dirNames"></datalist>
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="vendor/maplibre-gl.js"></script>
+<script type="module" src="js/sar.js"></script>
+</body>
+</html>

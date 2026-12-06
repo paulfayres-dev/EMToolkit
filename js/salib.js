@@ -7,6 +7,7 @@ import { sysName } from './commslib.js';
 import { typeOf } from './fieldlib.js';
 import { unitsWithStatus, tally, maOpen, MA_SYSTEMS } from './firelib.js';
 import { overdue, rumorOpen, SPREAD } from './jiclib.js';
+import { reqOpen, PRIORITY, SITUATIONS, waited, parOverdue, parAge } from './sarlib.js';
 import { hospitalsWithStatus, HOSP_STATUS, facsWithStatus, mfConcern, MF_STATUS, sceneSummary, phOpen, PH_KINDS } from './healthlib.js';
 
 /**
@@ -45,6 +46,8 @@ export const OPS = {
   mci: { label: 'Patients still at a casualty scene', icon: '🚑' },
   medfac: { label: 'Nursing homes and medical facilities evacuating or without power', icon: '🛏' },
   boil: { label: 'Boil water notices in effect', icon: '💧' },
+  sarreq: { label: 'Rescue requests open', icon: '🆘' },
+  sarpar: { label: 'SAR teams with a PAR overdue', icon: '⏱' },
   jicreview: { label: 'Public messages awaiting Policy Group approval', icon: '📣' },
   jicmedia: { label: 'Media inquiries past deadline', icon: '🎙' },
   jicrumor: { label: 'Rumors spreading', icon: '💬' },
@@ -67,7 +70,7 @@ export const ESF_VIEWS = {
   6: { hazards: sv(['severe', 'tropical', 'flood', 'winter', 'heat', 'civil']), ops: ['incident', 'evac', 'rides'] },
   7: { hazards: sv(['tropical', 'winter', 'flood', 'severe']), ops: ['incident', 'urgent'] },
   8: { hazards: sv(['heat', 'winter', 'tropical', 'flood', 'severe', 'air']), ops: ['incident', 'hospdiv', 'mci', 'medfac', 'boil', 'evac', 'needs'] },
-  9: { hazards: sv(['severe', 'flood', 'tropical', 'quake', 'marine', 'civil']), ops: ['incident', 'needs', 'unsafe', 'closure'] },
+  9: { hazards: sv(['severe', 'flood', 'tropical', 'quake', 'marine', 'civil']), ops: ['incident', 'sarreq', 'sarpar', 'needs', 'unsafe', 'closure'] },
   10: { hazards: sv(['severe', 'flood', 'tropical', 'wind', 'quake', 'air', 'civil']), ops: ['incident', 'evac', 'needs'] },
   11: { hazards: ['heat', 'winter', 'fire', 'flood', 'tropical'], ops: ['incident'] },
   12: { hazards: sv(['tropical', 'winter', 'heat', 'severe', 'wind', 'civil']), ops: ['incident', 'comms'] },
@@ -138,6 +141,8 @@ export function opsItems(data, { ops = ALL_OPS, now = Date.now() } = {}) {
       out.push({ kind: 'medfac', level: f.status === 'evacuating' ? 3 : 2, term: f.status === 'evacuating' ? 'Evacuating' : 'No power', title: `${f.name}: ${MF_STATUS[f.status].label.toLowerCase()}${f.rec?.power === 'none' ? ', no power' : ''}`, detail: f.rec?.residents ? `${f.rec.residents} residents or patients` : '', href: 'health.html', geom: f.lat != null ? pt(f) : null, exercise: false, incident: '' });
   if (on.has('mci')) for (const s of mine('mciscenes').filter(s => !s.closed)) { const m = sceneSummary(s, mine('mcitransports')); if (m.leftN) add('mci', m.left.red ? 4 : 3, s, `Casualties at ${s.name}: ${m.leftN} still at the scene`, `${m.left.red} immediate, ${m.left.yellow} delayed, ${m.left.green} minor waiting; ${m.movedN} transported`, `health.html${q(s.incidentId)}`, s.lat != null ? pt(s) : null, `${m.leftN} waiting`); }
   if (on.has('boil')) for (const a of mine('phactions').filter(a => phOpen(a) && a.kind === 'boil')) add('boil', 2, a, a.title || PH_KINDS.boil.label, a.where || '', `health.html${q(a.incidentId)}`, a.lat != null ? pt(a) : null, 'In effect');
+  if (on.has('sarreq')) for (const r of mine('sarreqs').filter(reqOpen)) { const p = PRIORITY[r.priority] || PRIORITY[3]; add('sarreq', p.level, r, `Rescue R${r.n}: ${r.people} ${+r.people === 1 ? 'person' : 'people'} at ${r.location || 'a marked location'}`, `${SITUATIONS[r.situation] || ''}; ${r.status === 'new' ? 'waiting for a team' : 'team assigned'}, ${waited(r, now)} min since the call`, `sar.html${q(r.incidentId)}`, r.lat != null ? pt(r) : null, p.label.split(' ')[0]); }
+  if (on.has('sarpar')) for (const t of mine('sarteams').filter(t => parOverdue(t, now))) add('sarpar', 3, t, `PAR overdue: ${t.name}`, `${parAge(t, now)} minutes since contact. Make contact now.`, `sar.html${q(t.incidentId)}`, null, 'PAR overdue');
   if (on.has('jicreview')) for (const m of mine('jicmsgs').filter(m => m.status === 'review')) add('jicreview', 2, m, `Awaiting Policy Group: ${m.title}`, m.submittedBy ? `Sent by ${m.submittedBy}` : 'Sent for approval', `jic.html${q(m.incidentId)}&msg=${encodeURIComponent(m.id)}`, null, 'Approve?');
   if (on.has('jicmedia')) for (const x of mine('jicmedia').filter(x => overdue(x, now))) add('jicmedia', 2, x, `Media past deadline: ${x.outlet}`, x.question.slice(0, 120), `jic.html${q(x.incidentId)}`, null, 'Past deadline');
   if (on.has('jicrumor')) for (const r of mine('jicrumors').filter(r => rumorOpen(r) && r.status !== 'responded' && (SPREAD[r.spread]?.rank || 0) >= 2)) add('jicrumor', r.spread === 'high' ? 3 : 2, r, `Rumor: ${r.heard}`, r.facts ? 'Facts verified; response not out yet' : 'Facts not verified yet', `jic.html${q(r.incidentId)}`, null, SPREAD[r.spread].label);
