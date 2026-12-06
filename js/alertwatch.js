@@ -5,6 +5,7 @@
 import * as store from './store.js';
 import { esc } from './store.js';
 import * as H from './hazfeeds.js';
+import { currentSpec, resolve, inArea, specKey } from './watcharea.js';
 
 const MIN = 60000;
 /** Check intervals in ms, by source key (hazwatch.fetchInto keys, plus tfr and ioda). */
@@ -115,7 +116,26 @@ function tone(level) {
 }
 
 // ── banner ─────────────────────────────────────────────────────────────
-let open = [], repeat = null, baseTitle = null;
+let open = [], repeat = null, baseTitle = null, lastOnOpen = null;
+// Across tabs: every open page shows the banner, one plays the sound, and
+// acknowledging in any tab clears it in all of them.
+const TAB = Math.random().toString(36).slice(2);
+const ACK_KEY = 'emt:alarmAck', TONE_KEY = 'emt:alarmTone';
+function claimTone(id) {
+  // Only a tab that can play sound (someone has clicked in it) claims the alert.
+  if (!soundOn() || !soundReady()) return false;
+  try {
+    const c = JSON.parse(localStorage.getItem(TONE_KEY) || '{}');
+    if (c.id === id && c.tab !== TAB && Date.now() - c.at < 10 * MIN) return false;
+    localStorage.setItem(TONE_KEY, JSON.stringify({ id, tab: TAB, at: Date.now() }));
+  } catch { /* storage unavailable: just play */ }
+  return true;
+}
+function broadcastAck(ids) { try { localStorage.setItem(ACK_KEY, JSON.stringify({ ids, at: Date.now(), tab: TAB })); } catch { /* storage unavailable */ } }
+if (typeof window !== 'undefined') window.addEventListener('storage', (e) => {
+  if (e.key !== ACK_KEY || !e.newValue || !open.length) return;
+  try { const { ids } = JSON.parse(e.newValue); open = open.filter(o => !ids.includes(o.a.id)); draw(lastOnOpen); } catch { /* ignore */ }
+});
 const REPEAT_MS = 20000, MAX_REPEATS = 15;
 const until = (a, tz) => a.expires ? ` until ${new Date(a.expires).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit', ...(tz ? { timeZone: tz } : {}) })}` : '';
 /** One line for an alert in the banner and the browser notification. */
@@ -124,6 +144,7 @@ export function alarmLine({ a, why }, area, tz) {
 }
 function stop() { clearInterval(repeat); repeat = null; }
 function draw(onOpen) {
+  lastOnOpen = onOpen;
   let el = document.getElementById('alarm');
   if (!open.length) { el?.remove(); stop(); if (baseTitle != null) { document.title = baseTitle; baseTitle = null; } return; }
   if (!el) { el = document.createElement('div'); el.id = 'alarm'; el.setAttribute('role', 'alert'); document.body.prepend(el); }
@@ -136,6 +157,7 @@ function draw(onOpen) {
   el.onclick = (e) => {
     const k = e.target.dataset.al; if (!k) return;
     if (k === 'open') onOpen?.(top.a);
+    broadcastAck(open.map(o => o.a.id));
     open = []; draw(onOpen);
   };
 }
@@ -150,8 +172,13 @@ export function raise(fresh, { area, tz, onOpen } = {}) {
   if (baseTitle == null) baseTitle = document.title;
   document.title = `⚠ ${H.alertTerm(open[0].a)} · ${baseTitle}`;
   draw(onOpen);
+  if (!claimTone(open[0].a.id)) return notify(add);
   tone(open[0].level);
   if (open[0].level >= 3 && !repeat) { let n = 0; repeat = setInterval(() => { if (!open.length || ++n > MAX_REPEATS) return stop(); tone(open[0].level); }, REPEAT_MS); }
+  notify(add);
+}
+// The tag is the alert id, so several tabs showing the same alert make one notification.
+function notify(add) {
   try {
     if (window.Notification?.permission === 'granted') for (const f of add.slice(0, 3)) new Notification(f.line, { body: f.a.headline || '', tag: f.a.id, requireInteraction: f.level >= 3 });
   } catch { /* not allowed here */ }
@@ -170,4 +197,34 @@ export function alarmControlClick(e, rerender) {
   if (k === 'sound') { store.saveSettings({ alarmSound: !soundOn() }); unlock(); if (soundOn()) tone(2); rerender(); }
   else if (k === 'notif') Notification.requestPermission().then(rerender);
   return true;
+}
+
+// ── every other page ───────────────────────────────────────────────────
+/**
+ * The alarm on pages other than Hazard Awareness and Situational Awareness
+ * (which run their own): checks NWS alerts for the watch area every minute
+ * while the page is open, in the background too. Started from the page header.
+ * A watch area of "my location" is left to the hazard pages, so other pages
+ * never ask for the device's location.
+ */
+export async function watchEverywhere() {
+  const spec = currentSpec();
+  if (!spec || spec.kind === 'device') return;
+  let area; try { area = await resolve(spec); } catch { return; }
+  if (!area?.st) return;
+  const key = area.label, src = {};
+  let seen = loadSeen(key), busy = false;
+  const check = async () => {
+    if (busy || !due(src, 'alertsState')) return;
+    busy = true;
+    try {
+      const here = (await H.alertsIn([area.st])).filter(a => H.real(a) && inArea(a, area));
+      src.alertsState = { ok: true, at: new Date().toISOString() };
+      const r = newAlerts(seen, here); seen = r.seen; saveSeen(key, seen);
+      raise(r.fresh, { area: area.label, onOpen: () => { location.href = 'hazards.html'; } });
+    } catch (err) { src.alertsState = { ok: false, at: new Date().toISOString(), err: err.message }; }
+    busy = false;
+  };
+  check(); setInterval(check, TICK_MS);
+  return { area: key, specKey: specKey(spec) };
 }

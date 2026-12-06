@@ -119,6 +119,8 @@ export function mountShell({ module, header = document.querySelector('header'), 
   });
   document.addEventListener('click', (e) => { if (!e.target.closest('.shmod, .shav')) closeAll(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAll(); });
+  // The new-warning alarm on every page; Hazard Awareness and Situational Awareness run their own.
+  if (!['hazards', 'sa'].includes(module)) import('./alertwatch.js').then(m => m.watchEverywhere()).catch(() => { /* the alarm is extra: never break the page */ });
 }
 
 function renderAvatar(av) {
