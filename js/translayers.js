@@ -111,7 +111,24 @@ function bboxQuery(url, map, fields, extra = {}) {
   const b = map.getBounds(), z = map.getZoom();
   const p = new URLSearchParams({ where: '1=1', outFields: fields, geometry: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map(x => x.toFixed(4)).join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outSR: '4326', f: 'geojson', resultRecordCount: '2000', ...extra });
   if (z < 11) p.set('maxAllowableOffset', String(z < 8 ? 0.01 : 0.002));
-  return j(`${url}/query?${p}`);
+  return arcgis(`${url}/query?${p}`);
+}
+/**
+ * An ArcGIS query, tried up to three times: these federal services sometimes
+ * answer 200 with an error in the body ("Unable to perform query") and then
+ * answer the same query fine a second later.
+ */
+export async function arcgis(u, tries = 3) {
+  let last;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const d = await j(u);
+      if (d?.error) throw new Error(`${new URL(u).host} could not answer (${d.error.code || 'error'})`);
+      if (!Array.isArray(d?.features)) throw new Error(`${new URL(u).host} sent no features`);
+      return d;
+    } catch (err) { last = err; if (i < tries - 1) await new Promise(r => setTimeout(r, 600 * (i + 1))); }
+  }
+  throw last;
 }
 async function osmPaths(map) {
   const b = map.getBounds(), bb = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map(x => x.toFixed(5)).join(',');
