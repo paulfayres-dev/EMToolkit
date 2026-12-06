@@ -11,11 +11,11 @@ import { HAZ, hz, ACTIONS, fetchInto, assessAll } from './hazwatch.js';
 import { currentSpec, resolve, myChoice, setMyChoice, areaLine } from './watcharea.js';
 import { mountAreaPicker } from './areapick.js';
 import { addBoundaries, BOUNDARY_GROUPS, layerPanel } from './maplayers.js';
+import * as AW from './alertwatch.js';
 
 mountShell({ module: 'hazards' });
 const $ = (s, r = document) => r.querySelector(s);
 const EMPTY = { type: 'FeatureCollection', features: [] };
-const REFRESH_MS = 3 * 60000;
 const S = { area: null, info: null, D: {}, A: {}, src: {}, sel: store.settings().hzSel || 'severe', otlk: { day: 1, kind: 'cat' }, radar: true, loop: false, frame: 0, busy: false, seen: null, choose: false, place: false, lsrHours: 24 };
 function toast(msg, err, ms = 5000) { const t = $('#toast'); t.innerHTML = msg; t.classList.toggle('err', !!err); t.classList.remove('hidden'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), ms); }
 const fmt = (s) => s ? new Date(s).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', ...(S.info?.tz ? { timeZone: S.info.tz } : {}) }) : '';
@@ -49,11 +49,13 @@ $('#area').addEventListener('click', (e) => { if (e.target.id === 'a_chg') { S.c
 // ── data ────────────────────────────────────────────────────────────────
 async function refresh(full = false) {
   if (!S.area || S.busy) { renderAll(); return; }
-  S.busy = true; renderUpd();
+  S.busy = true;
   if (!S.info || full) { try { S.info = await H.pointInfo(S.area.lat, S.area.lon); S.src.info = { ok: true, at: new Date().toISOString() }; } catch (err) { S.src.info = { ok: false, at: new Date().toISOString(), err: err.message }; } }
-  await fetchInto(S.D, S.src, S.area, { lsrHours: S.lsrHours });
-  S.busy = false; S.updated = new Date().toISOString();
-  notifyNew();
+  await fetchInto(S.D, S.src, S.area, { lsrHours: S.lsrHours, force: full });
+  S.busy = false;
+  if (!S.D.fetched.length) { renderUpd(); return; }   // nothing was due
+  S.updated = new Date().toISOString();
+  if (S.D.fetched.includes('alertsState')) notifyNew();
   assess(); renderAll(); drawMap(full);
 }
 function assess() {
@@ -62,29 +64,24 @@ function assess() {
   // The hub's card shows these levels between visits.
   if (S.updated) store.saveSettings({ hzLast: { at: S.updated, area: S.area.label, items: HAZ.map(h => ({ id: h.id, label: h.label, level: S.A[h.id].level, term: S.A[h.id].term || '', color: S.A[h.id].color || '', summary: S.A[h.id].summary || '' })) } });
 }
-/** Tell the room about a new alert for the area since the last look. */
+/** Sound and show a new or upgraded watch or warning for the area since the last look. */
 function notifyNew() {
-  const ids = new Set((S.D.alertsHere || []).map(a => a.id));
-  if (S.seen) {
-    const fresh = (S.D.alertsHere || []).filter(a => !S.seen.has(a.id) && H.alertLevel(a) >= 2);
-    if (fresh.length) {
-      const t = fresh.map(a => a.event).join(', ');
-      toast(`<b>New for your area:</b> ${esc(t)}`, H.alertLevel(fresh[0]) >= 3, 15000);
-      document.title = `⚠ ${t} · Hazard Awareness`;
-      try { if (window.Notification?.permission === 'granted') new Notification(`New for your area: ${t}`, { body: fresh[0].headline || '', tag: fresh[0].id }); } catch { /* not allowed here */ }
-    }
-  }
-  S.seen = ids;
+  const key = S.area.label;
+  if (S.seenFor !== key) { S.seen = AW.loadSeen(key); S.seenFor = key; }
+  const { fresh, seen } = AW.newAlerts(S.seen, S.D.alertsHere || []);
+  S.seen = seen; AW.saveSeen(key, seen);
+  AW.raise(fresh, { area: S.area.label, tz: S.info?.tz, onOpen: (a) => { const ids = H.alertHazards(a); (document.querySelector(`.hzrow[data-h="${ids[0]}"]`) || document.querySelector(`.hzrow[data-h="severe"]`))?.click(); } });
 }
 
 // ── panel ───────────────────────────────────────────────────────────────
 function renderAll() { renderArea(); renderUpd(); render(); renderSources(); }
+const freshTag = () => { const f = AW.freshness(S.src); return `<div class="nwsfresh${f.stale ? ' stale' : ''}" role="status">${esc(f.text)}</div>`; };
 function renderUpd() {
-  $('#upd').innerHTML = S.area ? `<span>${S.busy ? 'Updating…' : S.updated ? `Updated ${esc(ago(S.updated))}` : ''}</span><button class="small ghost" id="u_ref"${S.busy ? ' disabled' : ''}>Refresh</button><button class="small" id="u_brief">Briefing</button>${window.Notification && Notification.permission === 'default' ? '<button class="small ghost" id="u_notif" title="A desktop notice when a new watch or warning covers your area, while this page is open">Desktop alerts</button>' : ''}` : '';
+  $('#upd').innerHTML = S.area ? `<span>${S.busy && !S.updated ? 'Updating…' : S.updated ? `Updated ${esc(ago(S.updated))}` : ''}</span><button class="small ghost" id="u_ref"${S.busy ? ' disabled' : ''}>Refresh</button><button class="small" id="u_brief">Briefing</button>${AW.alarmControls()}${freshTag()}` : '';
 }
 $('#upd').addEventListener('click', (e) => {
   if (e.target.id === 'u_ref') refresh(); else if (e.target.id === 'u_brief') openBrief();
-  else if (e.target.id === 'u_notif') Notification.requestPermission().then(() => renderUpd());
+  else AW.alarmControlClick(e, renderUpd);
 });
 /** The badge: the source's own words (SPC category, NWS product, flood category, USGS level). */
 function lv(a) { return `<span class="hzlv" style="--c:${a.color || (H.LEVELS[a.level] || H.LEVELS[0]).color}">${esc(a.term || 'None')}</span>`; }
@@ -358,5 +355,7 @@ function renderLegend() {
 
 // ── start ───────────────────────────────────────────────────────────────
 loadArea(true);
-setInterval(() => { if (!document.hidden) refresh(); }, REFRESH_MS);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && S.updated && Date.now() - Date.parse(S.updated) > REFRESH_MS) refresh(); });
+// Each source on its own schedule (alertwatch.TIERS): NWS alerts every minute, outlooks every 15.
+// It keeps going in a background tab (browsers slow it to about once a minute) so the alarm still sounds.
+setInterval(() => refresh(), AW.TICK_MS);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });

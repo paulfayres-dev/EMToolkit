@@ -3,6 +3,7 @@
 // the situational awareness dashboards. Data from js/hazfeeds.js.
 import * as H from './hazfeeds.js';
 import { inArea } from './watcharea.js';
+import { due } from './alertwatch.js';
 
 // The hazards on the board. `alerts` hazards come from NWS alerts alone.
 export const HAZ = [
@@ -57,8 +58,17 @@ export const ACTIONS = {
 
 
 /** Fetch everything for the area into D (and each source's state into src). */
-export async function fetchInto(D, src, area, { lsrHours = 24 } = {}) {
-  const grab = async (key, fn) => { try { D[key] = await fn(); src[key] = { ok: true, at: new Date().toISOString() }; } catch (err) { src[key] = { ok: false, at: new Date().toISOString(), err: err.message }; } };
+const AREA_OF = new WeakMap();
+export async function fetchInto(D, src, area, { lsrHours = 24, force = false } = {}) {
+  // Each source on its own schedule (alertwatch.TIERS); everything when forced or when the area changes.
+  const ak = JSON.stringify([area.lat, area.lon, area.radius, area.st]);
+  if (AREA_OF.get(src) !== ak) { force = true; AREA_OF.set(src, ak); }
+  const got = [];
+  const grab = async (key, fn) => {
+    if (!force && !due(src, key)) return;
+    try { D[key] = await fn(); src[key] = { ok: true, at: new Date().toISOString() }; got.push(key); }
+    catch (err) { src[key] = { ok: false, at: new Date().toISOString(), err: err.message }; got.push(key); }
+  };
   const st = area.st ? [area.st] : [];
   await Promise.all([
     grab('alertsState', () => H.alertsIn(st)),
@@ -72,6 +82,8 @@ export async function fetchInto(D, src, area, { lsrHours = 24 } = {}) {
     grab('gauges', () => H.gauges(area.lat, area.lon, Math.min(Math.max(area.radius, 10), 150))),
     grab('radarAt', () => H.radarTime()),
   ]);
+  D.fetched = got;
+  if (!got.includes('alertsState') && D.alertsHere) return D;
   // Alerts that reach any part of the area: polygons that touch it, zone and county alerts for its counties.
   D.alertsHere = (D.alertsState || []).filter(a => H.real(a) && inArea(a, area));
   if (src.alertsState) src.alertsHere = src.alertsState;

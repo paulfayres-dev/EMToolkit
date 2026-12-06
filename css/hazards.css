@@ -60,3 +60,18 @@ details.hzal .faint { font-size: 12px; }
 .hzquiet[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: 4px; }
 .hzquiet .hzrow { opacity: .8; margin-bottom: 4px; }
 .hzallq { margin: 2px 0 6px; padding: 10px 12px; border-left: 4px solid #2ee6a6; border-radius: 8px; background: var(--card, #111a24); font-size: 13px; }
+/* New or upgraded NWS alert: stays until acknowledged */
+.alarm { position: fixed; top: 0; left: 0; right: 0; z-index: 9999; display: flex; gap: 12px; align-items: center; padding: 10px 16px; background: color-mix(in srgb, var(--c) 30%, #0b1118); border-bottom: 4px solid var(--c); color: var(--text, #e8edf3); box-shadow: 0 4px 18px rgba(0, 0, 0, .5); }
+.alarm.warn { animation: alarmpulse 1.2s ease-in-out infinite alternate; }
+@keyframes alarmpulse { from { background: color-mix(in srgb, var(--c) 22%, #0b1118); } to { background: color-mix(in srgb, var(--c) 45%, #0b1118); } }
+@media (prefers-reduced-motion: reduce) { .alarm.warn { animation: none; } }
+.alarmtx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.alarmtx b { font-size: 15px; }
+.alarmtx span { display: block; font-size: 12.5px; opacity: .9; }
+.alarmtx em { font-size: 12px; color: #ffd166; }
+.alarmbtn { display: flex; gap: 6px; flex: none; }
+.nwsfresh { font-size: 12px; color: var(--muted); }
+.nwsfresh.stale { color: #ff3b5c; font-weight: 700; }
+#nws { margin: 0 0 6px; }
+div.nwsfresh { width: 100%; }
+@media (max-width: 600px) { .alarm { flex-direction: column; align-items: stretch; } }

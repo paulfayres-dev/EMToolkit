@@ -16,6 +16,7 @@ import { LEVELS, LEVEL_ORDER, TX_SOC, current, exerciseStatus, setStatus, saPeri
 import { addTransport, transportGroups, transportPopup, TRANSPORT_POPUP_LAYERS, fetchTfrs } from './translayers.js';
 import { LV, SHOW_FROM, OPS, HAZ_IDS, viewFor, opsItems, hazardItems, internetItem, tfrItems, summaryText } from './salib.js';
 import { intersects } from './areas.js';
+import * as AW from './alertwatch.js';
 import { ESFS, esfLabel } from './esf.js';
 import * as NET from './netfeeds.js';
 import { addBoundaries, BOUNDARY_GROUPS, layerPanel } from './maplayers.js';
@@ -23,7 +24,6 @@ import { addBoundaries, BOUNDARY_GROUPS, layerPanel } from './maplayers.js';
 mountShell({ module: 'sa' });
 const $ = (s, r = document) => r.querySelector(s);
 const EMPTY = { type: 'FeatureCollection', features: [] };
-const REFRESH_MS = 3 * 60000;
 const params = new URLSearchParams(location.search);
 const S = { esf: +params.get('esf') || null, spec: null, area: null, areaErr: '', info: null, D: {}, src: {}, A: {}, items: [], watching: [], net: null, busy: false, updated: null, place: false };
 function toast(msg, err, ms = 5000) { const t = $('#toast'); t.innerHTML = msg; t.classList.toggle('err', !!err); t.classList.remove('hidden'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), ms); }
@@ -131,11 +131,24 @@ $('#areaBox').addEventListener('click', (e) => { if (e.target.id === 'a_chg') re
 // ── data ────────────────────────────────────────────────────────────────
 async function refresh(full = false) {
   if (!S.area || S.busy) return;
-  S.busy = true; renderUpd();
+  S.busy = true; if (!S.updated) renderUpd();
   if (!S.info || full) { try { S.info = await H.pointInfo(S.area.lat, S.area.lon); } catch { S.info = null; } }
-  await Promise.all([fetchInto(S.D, S.src, S.area), fetchTfrs().then(t => { S.tfrs = t; S.src.tfr = { ok: true, at: new Date().toISOString() }; }).catch(err => { S.src.tfr = { ok: false, at: new Date().toISOString(), err: err.message }; })]);
-  S.busy = false; S.updated = new Date().toISOString();
+  // Each source on its own schedule (alertwatch.TIERS): NWS alerts every minute, outlooks and TFRs every 15.
+  const tfr = full || AW.due(S.src, 'tfr');
+  await Promise.all([fetchInto(S.D, S.src, S.area, { force: full }), tfr && fetchTfrs().then(t => { S.tfrs = t; S.src.tfr = { ok: true, at: new Date().toISOString() }; }).catch(err => { S.src.tfr = { ok: false, at: new Date().toISOString(), err: err.message }; })]);
+  S.busy = false;
+  if (!S.D.fetched.length && !tfr) { renderUpd(); return; }   // nothing was due
+  S.updated = new Date().toISOString();
+  if (S.D.fetched.includes('alertsState')) notifyNew();
   compute(); renderSources(); presetLayers(); drawMap(full);
+}
+/** Sound and show a new or upgraded watch or warning for the area since the last look. */
+function notifyNew() {
+  const key = S.area.label;
+  if (S.seenFor !== key) { S.seen = AW.loadSeen(key); S.seenFor = key; }
+  const { fresh, seen } = AW.newAlerts(S.seen, S.D.alertsHere || []);
+  S.seen = seen; AW.saveSeen(key, seen);
+  AW.raise(fresh, { area: S.area.label, tz: S.info?.tz, onOpen: () => window.open('hazards.html', '_blank') });
 }
 async function refreshNet() {
   if (!view().ops.includes('internet') || S.area?.st !== 'TX') { S.net = null; compute(); return; }
@@ -172,7 +185,12 @@ function snapshot(data, p) {
   store.saveSettings({ saLast: { ...snap, at: S.updated } });
 }
 
-function renderUpd() { $('#upd').textContent = S.busy ? 'Updating…' : S.updated ? `Updated ${hm(S.updated)}` : S.area ? '' : 'Set an area for hazards'; }
+function renderUpd() {
+  $('#upd').textContent = S.busy && !S.updated ? 'Updating…' : S.updated ? `Updated ${hm(S.updated)}` : S.area ? '' : 'Set an area for hazards';
+  const f = AW.freshness(S.src);
+  $('#nws').innerHTML = S.area ? `<span class="nwsfresh${f.stale ? ' stale' : ''}" role="status">${esc(f.text)}</span>${AW.alarmControls()}` : '';
+}
+$('#nws').addEventListener('click', (e) => AW.alarmControlClick(e, renderUpd));
 function itemHTML(it, i) {
   const ex = it.exercise ? '<span class="ex">EX</span>' : '';
   return `<div class="saitem" style="--c:${LV[it.level].color}" data-i="${i}"><span class="sai" aria-hidden="true">${it.icon || '•'}</span>
@@ -342,5 +360,7 @@ $('#bPlaceCancel').addEventListener('click', () => { S.place = false; map.getCan
 renderViewSel(); renderCfg(); renderBar();
 loadArea();
 refreshNet();
-setInterval(() => { if (!document.hidden) { refresh(); refreshNet(); } }, REFRESH_MS);
+// Each source on its own schedule; it keeps going in a background tab (browsers slow it to about once a minute) so the alarm still sounds.
+setInterval(() => { refresh(); if (AW.due(S.src, 'ioda')) refreshNet(); }, AW.TICK_MS);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 setInterval(() => compute(), 60000); // the period rolls over on its own

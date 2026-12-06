@@ -202,7 +202,7 @@ const slim = (f) => {
   const p = f.properties;
   return { id: p.id, status: p.status || 'Actual', event: p.event, headline: p.headline || p.parameters?.NWSheadline?.[0] || '', areaDesc: p.areaDesc, severity: p.severity, urgency: p.urgency, certainty: p.certainty,
     sent: p.sent, onset: p.onset || p.effective, expires: p.ends || p.expires, sender: p.senderName, description: p.description || '', instruction: p.instruction || '', parameters: p.parameters || {},
-    zones: p.affectedZones || [], ugc: p.geocode?.UGC || [], same: p.geocode?.SAME || [], hazard: alertHazard(p.event), color: NWS_COLOR[p.event] || '#c0c8d4', geometry: f.geometry };
+    references: (p.references || []).map(r => r.identifier).filter(Boolean), messageType: p.messageType || 'Alert', zones: p.affectedZones || [], ugc: p.geocode?.UGC || [], same: p.geocode?.SAME || [], hazard: alertHazard(p.event), color: NWS_COLOR[p.event] || '#c0c8d4', geometry: f.geometry };
 };
 /** Real alerts only: CAP status Actual, and never a Test message. */
 export const real = (a) => a.status === 'Actual' && a.hazard !== 'test';

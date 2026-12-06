@@ -150,5 +150,33 @@ ok(hazardItems({ ...AS, severe: { ...AS.severe, level: 0 }, tornado: { ...AS.tor
   ok(viewFor(1).ops.includes('tfr') && viewFor(4).ops.includes('tfr') && !viewFor(6).ops.includes('tfr'), 'TFRs in the ESF 1 and ESF 4 views');
 }
 
+// Update schedule and the new-warning alarm.
+{
+  const AW = await import('../js/alertwatch.js');
+  const now = Date.parse('2026-12-05T20:00:00Z'), at = (s) => new Date(now - s * 1000).toISOString();
+  const src = { alertsState: { ok: true, at: at(58) }, otlk1: { ok: true, at: at(300) }, gauges: { ok: false, at: at(70), err: 'x' }, volcanoes: { ok: true, at: at(1700) } };
+  ok(AW.due(src, 'alertsState', now) && !AW.due(src, 'otlk1', now) && AW.due(src, 'gauges', now) && !AW.due(src, 'volcanoes', now) && AW.due(src, 'watches', now), 'tiers: alerts every minute, outlooks every 15, a failed source retried in a minute, never-fetched is due');
+  ok(AW.TIERS.alertsState === 60000 && AW.TIERS.watches === 60000 && AW.TIERS.otlk1 === 900000 && AW.TIERS.tfr === 900000, 'NWS alerts and SPC watches every minute; outlooks and TFRs every 15 minutes');
+  ok(!AW.freshness({ alertsState: { ok: true, at: at(40) } }, now).stale && /40 s ago/.test(AW.freshness({ alertsState: { ok: true, at: at(40) } }, now).text), 'fresh stamp');
+  ok(AW.freshness({ alertsState: { ok: true, at: at(240) } }, now).stale && AW.freshness({ alertsState: { ok: false, at: at(10), err: 'answered 503' } }, now).stale && /Do not read this as no warnings/.test(AW.freshness({ alertsState: { ok: false, at: at(10), err: 'x' } }, now).text), 'stale or failed NWS check is flagged, not read as all clear');
+  const al = (id, event, extra = {}) => ({ id, event, parameters: {}, references: [], ...extra });
+  let r = AW.newAlerts(null, [al('a', 'Tornado Watch')]);
+  ok(!r.fresh.length && r.seen.has('a'), 'first look only records what is there');
+  r = AW.newAlerts(r.seen, [al('a', 'Tornado Watch'), al('b', 'Tornado Warning'), al('c', 'Wind Advisory')]);
+  ok(r.fresh.length === 1 && r.fresh[0].a.id === 'b' && r.fresh[0].why === 'new', 'a new warning alarms; an advisory does not');
+  r = AW.newAlerts(r.seen, [al('a', 'Tornado Watch'), al('b2', 'Tornado Warning', { references: ['b'] })]);
+  ok(!r.fresh.length, 'a follow-up statement at the same level does not alarm again');
+  r = AW.newAlerts(r.seen, [al('a', 'Tornado Watch'), al('b3', 'Tornado Warning', { references: ['b2'], parameters: { tornadoDamageThreat: ['CATASTROPHIC'] } })]);
+  ok(r.fresh.length === 1 && r.fresh[0].why === 'upgraded' && /Upgraded: Tornado Emergency for Kaufman County/.test(AW.alarmLine(r.fresh[0], 'Kaufman County, TX')), 'an upgrade alarms: ' + AW.alarmLine(r.fresh[0], 'Kaufman County, TX'));
+  const sv = AW.newAlerts(r.seen, [al('s1', 'Severe Thunderstorm Warning')]);
+  const sv2 = AW.newAlerts(sv.seen, [al('s2', 'Severe Thunderstorm Warning', { references: ['s1'], parameters: { thunderstormDamageThreat: ['DESTRUCTIVE'] } })]);
+  ok(sv.fresh.length === 1 && sv2.fresh.length === 1 && sv2.fresh[0].why === 'upgraded' && sv2.fresh[0].level === 4, 'severe thunderstorm warning upgraded to a destructive damage threat alarms');
+  r = AW.newAlerts(r.seen, [al('a', 'Tornado Watch')]);
+  r = AW.newAlerts(r.seen, [al('a', 'Tornado Watch'), al('b3', 'Tornado Warning', { references: ['b2'], parameters: { tornadoDamageThreat: ['CATASTROPHIC'] } })]);
+  ok(!r.fresh.length, 'an alert that drops out of one check and comes back is not new');
+  AW.saveSeen('Kaufman County, TX', r.seen);
+  ok(AW.loadSeen('Kaufman County, TX')?.has('b3') && AW.loadSeen('Dallas County, TX') === null, 'what was seen survives a reload for the same area only');
+}
+
 console.log(fail ? `${fail} FAILED` : 'ALL PASS');
 process.exit(fail ? 1 : 0);
