@@ -72,6 +72,8 @@ const MODULES = [
     text: 'Every fire department and ESD with its units as available, committed, on mutual aid or out of service, and gaps in coverage; mutual aid and TIFMAS requests in and out with times for reimbursement; the burn ban, fire danger and the live fire weather outlook; hydrants out and fill sites on a map.' },
   { id: 'jic', esf: [15], icon: '📣', title: 'Joint Information Center', href: 'jic.html', phases: ['prepare', 'respond', 'recover'],
     text: 'Public messages drafted by the PIO and approved and delivered by the Policy Group, with every version and decision kept; media inquiries with deadlines; rumor control from verified facts; press conferences and briefings with speakers and talking points.' },
+  { id: 'affairs', esf: [15], icon: '📢', title: 'External Affairs', href: 'affairs.html', phases: ['prepare', 'respond', 'recover'],
+    text: 'Elected officials on a roster with staff contacts, who has been briefed and what they were told, inquiries and requests from their offices with a due time, and visits; canvassing, town halls and booths with doors, people reached, languages, concerns heard and follow-ups owed, on a map; the public inquiry line tallied by topic with one tap a call, topics rising, and questions that need an approved answer; and social media posts by platform, topic, tone and reach, with misinformation sent to rumor control.' },
   { id: 'comms', esf: [2], icon: '📡', title: 'Communications', href: 'comms.html', phases: ['respond', 'recover'],
     text: 'Every system the EOC depends on (radio, 911, phones, cellular, internet, alerting, amateur radio, satellite) as up, degraded or down, with tickets and restoration times; a PACE plan for each link; radios and phones handed out; a status summary for the briefing.' },
   { id: 'evac', esf: [1, 6, 13], icon: '🚗', title: 'Evacuation & shelter', href: 'evacuation.html', phases: ['respond', 'prepare'],
@@ -150,7 +152,7 @@ const ORG = [
     { k: 'pg', icon: '🏛', t: 'Policy Group', d: 'Elected and appointed officials: declarations, priorities, policy decisions, approving public messages and spending.', tools: ['policy', 'jic'] }] },
   { g: 'Command Staff', items: [
     { k: 'dir', icon: '⭐', t: 'EOC Director', d: 'Runs the EOC: sets objectives, the schedule and staffing, approves the plan and briefs the Policy Group.', tools: ['planningp', 'policy', 'forms'] },
-    { k: 'pio', icon: '📢', t: 'Public Information', d: 'One voice to the public and the media: warnings, updates and rumor control. ESF 15 supports this position.', tools: ['jic', 'warn', 'evac'] },
+    { k: 'pio', icon: '📢', t: 'Public Information', d: 'One voice to the public and the media: warnings, updates and rumor control. ESF 15 supports this position.', tools: ['jic', 'affairs', 'warn', 'evac'] },
     { k: 'safety', icon: '🦺', t: 'Safety', d: 'Watches for hazards to EOC and field staff and can stop unsafe work.', tools: ['field', 'plume'] },
     { k: 'liaison', icon: '🤝', t: 'Liaison', d: 'Point of contact for agency representatives, partners, volunteer groups and mutual aid.', tools: ['staging', 'requests'] }] },
   { g: 'Sections', items: [

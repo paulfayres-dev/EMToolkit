@@ -13,6 +13,7 @@ import { siteTight, fill, SITE_KINDS, CALL_KINDS, callOpen, damageTotals, DESIGN
 import { pointOpen, pointLevel, reliefState, staffing, curfewActive, secTotals, SEC_KINDS, POINT_KINDS, officers } from './pslib.js';
 import { outageNow, facLevel, fuelLeft, POWER as EPOWER, genLevel, genHours, GEN_STATUS, gasOpen, GAS_KINDS, gridNow, GRID } from './energylib.js';
 import { isEssential, BIZ_KINDS, lifelinesNow, lifeLevel, SECTORS, supplyOpen, COMMODITIES, SUPPLY_LEVEL, econ, SBA } from './bizlib.js';
+import { contactOverdue, CONTACT_KINDS, rising, TOPICS, misUnsent, PLATFORMS, followOpen } from './eaflib.js';
 import { CHEMICALS } from './chem/db.js';
 import { hospitalsWithStatus, HOSP_STATUS, facsWithStatus, mfConcern, MF_STATUS, sceneSummary, phOpen, PH_KINDS } from './healthlib.js';
 
@@ -78,6 +79,10 @@ export const OPS = {
   jicreview: { label: 'Public messages awaiting Policy Group approval', icon: '📣' },
   jicmedia: { label: 'Media inquiries past deadline', icon: '🎙' },
   jicrumor: { label: 'Rumors spreading', icon: '💬' },
+  eainq: { label: "Elected officials' inquiries past due", icon: '🏛' },
+  eamis: { label: 'Misinformation not yet sent to rumor control', icon: '⚠' },
+  eacalls: { label: 'Inquiry line topics rising', icon: '☎' },
+  eafollow: { label: 'Community follow-ups owed', icon: '🚪' },
 };
 const ALL_OPS = Object.keys(OPS);
 // Severe weather is four hazards in SPC's terms; a view that watches one watches all four.
@@ -103,7 +108,7 @@ export const ESF_VIEWS = {
   12: { hazards: sv(['tropical', 'winter', 'heat', 'severe', 'wind', 'civil']), ops: ['incident', 'engrid', 'enout', 'enfac', 'engen', 'engas', 'comms'] },
   13: { hazards: sv(['severe', 'tropical', 'flood', 'fire', 'winter', 'civil', 'marine']), ops: ['incident', 'pscurfew', 'pspoint', 'psshort', 'pssec', 'evac', 'closure', 'needs'] },
   14: { hazards: sv(['tropical', 'winter', 'severe', 'flood', 'quake']), ops: ['incident', 'bizess', 'bizlife', 'bizsupply', 'bizsba', 'enout', 'comms', 'pwsite'] },
-  15: { hazards: HAZ_IDS, ops: ['jicreview', 'jicmedia', 'jicrumor', ...ALL_OPS.filter(k => !k.startsWith('jic'))] },
+  15: { hazards: HAZ_IDS, ops: ['jicreview', 'jicmedia', 'jicrumor', 'eainq', 'eamis', 'eacalls', 'eafollow', ...ALL_OPS.filter(k => !k.startsWith('jic') && !k.startsWith('ea'))] },
 };
 export const GENERAL = { hazards: HAZ_IDS, ops: ALL_OPS };
 /** The view for an ESF (or the general one), with any change saved for it. */
@@ -197,6 +202,10 @@ export function opsItems(data, { ops = ALL_OPS, now = Date.now() } = {}) {
   if (on.has('jicreview')) for (const m of mine('jicmsgs').filter(m => m.status === 'review')) add('jicreview', 2, m, `Awaiting Policy Group: ${m.title}`, m.submittedBy ? `Sent by ${m.submittedBy}` : 'Sent for approval', `jic.html${q(m.incidentId)}&msg=${encodeURIComponent(m.id)}`, null, 'Approve?');
   if (on.has('jicmedia')) for (const x of mine('jicmedia').filter(x => overdue(x, now))) add('jicmedia', 2, x, `Media past deadline: ${x.outlet}`, x.question.slice(0, 120), `jic.html${q(x.incidentId)}`, null, 'Past deadline');
   if (on.has('jicrumor')) for (const r of mine('jicrumors').filter(r => rumorOpen(r) && r.status !== 'responded' && (SPREAD[r.spread]?.rank || 0) >= 2)) add('jicrumor', r.spread === 'high' ? 3 : 2, r, `Rumor: ${r.heard}`, r.facts ? 'Facts verified; response not out yet' : 'Facts not verified yet', `jic.html${q(r.incidentId)}`, null, SPREAD[r.spread].label);
+  if (on.has('eainq')) for (const c of mine('eacontacts').filter(c => contactOverdue(c, now))) add('eainq', 3, c, `Past due: ${(CONTACT_KINDS[c.kind]?.label || 'inquiry').toLowerCase()}${c.subject ? `, ${c.subject}` : ''}`, `Due ${new Date(c.due).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`, `affairs.html${q(c.incidentId)}`, null, 'Past due');
+  if (on.has('eamis')) for (const p of mine('easocial').filter(misUnsent)) add('eamis', p.reach2 === 'wide' ? 3 : 2, p, `Misinformation on ${PLATFORMS[p.platform] || 'social media'}: ${p.text.slice(0, 100)}`, 'Not yet sent to rumor control', `affairs.html${q(p.incidentId)}`, null, 'Misinformation');
+  if (on.has('eacalls')) for (const [incId, recs] of groupBy(mine('eacalls'), x => x.incidentId)) for (const r of rising(recs, { now })) add('eacalls', r.n >= 15 ? 3 : 2, recs[0], `Calls rising: ${TOPICS[r.topic] || r.topic}`, `${r.n} in the last hour, ${r.before} the hour before`, `affairs.html${q(incId)}`, null, 'Rising');
+  if (on.has('eafollow')) for (const [incId, recs] of groupBy(mine('eaoutreach'), x => x.incidentId)) { const fo = recs.reduce((t, o) => t + followOpen(o), 0); if (fo) add('eafollow', 1, recs[0], `${fo} community follow-ups owed`, recs.filter(o => followOpen(o)).map(o => o.name).join(', '), `affairs.html${q(incId)}`, null, 'Follow-up'); }
   return out.sort((a, b) => b.level - a.level);
 }
 function groupBy(xs, f) { const m = new Map(); for (const x of xs) { const k = f(x); m.set(k, [...(m.get(k) || []), x]); } return m; }

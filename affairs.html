@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>External Affairs · EM Toolkit</title>
+<meta name="description" content="ESF 15 external affairs board: elected officials briefed and their inquiries, community canvassing and town halls, the public inquiry line by topic with questions still needing answers, and social media monitoring that feeds rumor control.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M5 13v6h4l9 6V7l-9 6z' fill='%230d131c' stroke='%23ffd166' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M22 11c2 2 2 8 0 10M25 8c4 4 4 12 0 16' fill='none' stroke='%23ffd166' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/evacuation.css">
+<link rel="stylesheet" href="css/esf1.css">
+<link rel="stylesheet" href="css/publicworks.css">
+<link rel="stylesheet" href="css/firefighting.css">
+<link rel="stylesheet" href="css/health.css">
+<link rel="stylesheet" href="css/sar.css">
+<link rel="stylesheet" href="css/hazmat.css">
+<link rel="stylesheet" href="css/ag.css">
+<link rel="stylesheet" href="css/energy.css">
+<link rel="stylesheet" href="css/safety.css">
+<link rel="stylesheet" href="css/business.css">
+<link rel="stylesheet" href="css/affairs.css">
+</head>
+<body class="evx pwx ffx hlx srx hzx agx enx psx bzx eax">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="evgrid">
+  <aside class="evpanel" id="panel">
+    <div class="evbar">
+      <label>Incident<select id="inc"></select></label>
+      <label>You are<input id="me" list="dirNames" placeholder="Your name" autocomplete="off"></label>
+    </div>
+    <div class="pwtabs" role="tablist">
+      <button role="tab" data-tab="off" class="on">Officials <span id="tnOff"></span></button>
+      <button role="tab" data-tab="com">Community <span id="tnCom"></span></button>
+      <button role="tab" data-tab="line">Inquiry line <span id="tnLine"></span></button>
+      <button role="tab" data-tab="soc">Social <span id="tnSoc"></span></button>
+      <button class="small" id="bStatus" title="External affairs status in plain words for the briefing">Status</button>
+    </div>
+    <section id="statusBox" class="cform hidden"></section>
+    <div id="exNote"></div>
+    <div id="eaAlert"></div>
+    <div class="tally" id="tTally"></div>
+
+    <section class="pwtab" id="tab-off">
+      <div class="evh"><h2>Elected officials</h2><button class="small primary" data-add="contact">+ Briefing, inquiry or visit</button><button class="small" data-csv="contact">CSV</button></div>
+      <p class="hzhint">Brief officials before they hear it from the news, answer their offices on time, and keep what each was told. Public messages, media and rumors are on the <a id="lnJic" href="jic.html">Joint Information Center</a>.</p>
+      <section class="cform hidden" id="f-contact"></section>
+      <div id="contacts"></div>
+      <div class="evh"><h2>Roster</h2><button class="small" data-add="official">+ Official</button><button class="small" id="bStarter">Start with the usual offices</button><button class="small" data-csv="official">CSV</button></div>
+      <p class="hzhint">Kept between incidents. Put the office's staff contact here too: during a disaster you usually work with the chief of staff or district director.</p>
+      <section class="cform hidden" id="f-official"></section>
+      <div id="briefTab"></div>
+    </section>
+
+    <section class="pwtab hidden" id="tab-com">
+      <div class="evh"><h2>Community relations</h2><button class="small primary" data-add="outreach">+ Outreach</button><button class="small" data-csv="outreach">CSV</button></div>
+      <p class="hzhint">Canvassing teams, town halls and booths at shelters, PODs and recovery centers. Write down the concerns heard, not who said them, and the follow-ups owed.</p>
+      <section class="cform hidden" id="f-outreach"></section>
+      <div id="comTot"></div>
+      <div id="outreach"></div>
+    </section>
+
+    <section class="pwtab hidden" id="tab-line">
+      <div class="evh"><h2>Public inquiry line</h2><button class="small" data-csv="calls">CSV</button></div>
+      <p class="hzhint">Tap a topic for each call. No caller names. A question the call takers cannot answer goes to the list below for an approved answer.</p>
+      <div id="tapper"></div>
+      <div id="callTrend"></div>
+      <div class="evh"><h2>Questions needing answers</h2><button class="small primary" data-add="faq">+ Question</button><button class="small" data-csv="faq">CSV</button></div>
+      <section class="cform hidden" id="f-faq"></section>
+      <div id="faqs"></div>
+    </section>
+
+    <section class="pwtab hidden" id="tab-soc">
+      <div class="evh"><h2>Social media monitoring</h2><button class="small primary" data-add="post">+ Post seen</button><button class="small" data-add="own">+ County post</button><button class="small" data-csv="post">CSV</button></div>
+      <p class="hzhint">Note what people are saying, not who: the gist, the platform, the topic and how far it is going. Misinformation goes to rumor control on the Joint Information Center.</p>
+      <section class="cform hidden" id="f-post"></section>
+      <section class="cform hidden" id="f-own"></section>
+      <div id="socTot"></div>
+      <div class="cfilter"><label>Show<select id="sFilter"><option value="">Last 24 hours</option><option value="mis">Misinformation</option><option value="neg">Negative</option><option value="own">County posts</option><option value="all">All</option></select></label></div>
+      <div id="posts"></div>
+    </section>
+
+    <details class="rhow"><summary>How this works</summary>
+      <ol>
+        <li><b>Officials:</b> the roster of elected officials and their staff contacts (kept between incidents). Record each briefing with who was briefed and what they were told, inquiries and requests from their offices with a due time, and visits or tours. Officials not yet briefed are listed; a past-due inquiry goes to the dashboard.</li>
+        <li><b>Community:</b> canvassing, town halls, booths and group meetings with the team, area, doors knocked, people reached, flyers, languages used, the concerns heard and follow-ups owed and done. Place each on the map.</li>
+        <li><b>Inquiry line:</b> one tap per call by topic. The page shows calls by topic and the topics rising in the last hour against the hour before, which tells the PIO what to put out next. Questions the call takers cannot answer get an answer drafted and approved, then are read from the approved list.</li>
+        <li><b>Social:</b> posts seen, by platform, topic, tone and reach, and the county's own posts with reach. Mark misinformation and send it to rumor control in one click.</li>
+        <li><b>Status</b> writes the picture in plain words for the briefing. Every change goes on the incident log. Exercise records stay in their exercise.</li>
+      </ol>
+    </details>
+  </aside>
+  <div class="evmap"><div id="map"></div><div class="evlegend" id="legend"></div><div class="placing hidden" id="placing">Click the map to place it. <button class="small" id="bPlaceCancel">Cancel</button></div></div>
+</main>
+<datalist id="dirNames"></datalist>
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="vendor/maplibre-gl.js"></script>
+<script type="module" src="js/affairs.js"></script>
+</body>
+</html>

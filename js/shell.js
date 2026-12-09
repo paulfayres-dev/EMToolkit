@@ -34,6 +34,7 @@ export const MODULES = [
   { id: 'safety', label: 'Public Safety', href: 'safety.html', icon: '🛡', incident: true },
   { id: 'business', label: 'Business & Infrastructure', href: 'business.html', icon: '🏪', incident: true },
   { id: 'jic', label: 'Joint Information Center', href: 'jic.html', icon: '📣', incident: true },
+  { id: 'affairs', label: 'External Affairs', href: 'affairs.html', icon: '📢', incident: true },
   { id: 'comms', label: 'Communications', href: 'comms.html', icon: '📡', incident: true },
   { id: 'staging', label: 'Staging', href: 'staging.html', icon: '🅢', incident: true },
   { id: 'resources', label: 'Resource Requests', href: 'resources.html', icon: '📦', incident: true },

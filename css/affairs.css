@@ -1,0 +1,14 @@
+/* External Affairs (ESF 15) */
+.eax .ccard .ch select { max-width: 150px; }
+.eatap { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin: 0 0 10px; }
+.eatap button { display: flex; justify-content: space-between; align-items: center; gap: 6px; text-align: left; padding: 8px 10px; font-size: 13px; min-height: 44px; }
+.eatap button b { font-family: 'JetBrains Mono', monospace; color: var(--accent, #4cc9f0); }
+.eatap button.up { border-color: #ff9f1c; }
+.eabar { display: grid; grid-template-columns: minmax(110px, 38%) 1fr 36px; align-items: center; gap: 8px; font-size: 13px; margin: 3px 0; }
+.eabar .b { height: 10px; border-radius: 0 4px 4px 0; background: #4cc9f0; min-width: 2px; }
+.eabar .b.up { background: #ff9f1c; }
+.eabar span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.eachips { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 13px; margin: 4px 0 8px; }
+.eachips label { display: inline-flex; gap: 4px; align-items: center; }
+.eamis { color: #ff3b5c; font-weight: 600; font-size: 12px; }
+.eah { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted, #8a9bb0); margin: 12px 0 6px; }

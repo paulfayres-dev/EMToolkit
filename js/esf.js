@@ -51,6 +51,7 @@ export const TOOLS = {
   safety: { label: 'Public Safety', href: 'safety.html', icon: '🛡', esf: [13], inc: true },
   business: { label: 'Business & Infrastructure', href: 'business.html', icon: '🏪', esf: [14], inc: true },
   jic: { label: 'Joint Information Center', href: 'jic.html', icon: '📣', esf: [15], inc: true },
+  affairs: { label: 'External Affairs', href: 'affairs.html', icon: '📢', esf: [15], inc: true },
   comms: { label: 'Communications', href: 'comms.html', icon: '📡', esf: [2], inc: true },
   messages: { label: 'Messages', href: 'messages.html', icon: '✉', esf: [2] },
   reunify: { label: 'Family Reunification', href: 'reunification.html', icon: '🤝', esf: [6] },
@@ -73,6 +74,7 @@ const STEP = {
   business: { title: 'Businesses, lifelines and economic impact', esf: 14, tool: 'business', why: 'Which grocery stores, pharmacies, fuel stations and banks are open, water, phone and internet providers out, what businesses offer, supply shortages, and losses toward the SBA declaration.', done: (i) => has('bizsites', i) || has('bizlife', i) },
   sizeFire: { title: 'Size up the fire', esf: 4, tool: 'wildland', why: 'Fire behavior, spread and the perimeter. Draw what is threatened as an area.', done: (i) => has('areas', i, a => a.source === 'wildfire') },
   inform: { title: 'Keep the public and media informed', esf: 15, tool: 'jic', why: 'The PIO drafts updates, the Policy Group approves and delivers them; media inquiries, rumor control and the briefing schedule.', done: (i) => has('jicmsgs', i, m => m.status === 'released') },
+  affairs: { title: 'Officials, community and public inquiries', esf: 15, tool: 'affairs', why: 'Brief elected officials and answer their offices on time, send canvass teams and hold town halls, tally the inquiry line by topic, and watch social media for misinformation to send to rumor control.', done: (i) => has('eacontacts', i) || has('eacalls', i) || has('easocial', i) },
   fireres: { title: 'Fire departments and mutual aid', esf: 4, tool: 'fire', why: 'Which units are committed and which are free, gaps in coverage, mutual aid and TIFMAS requests in and out, water supply and the burn ban.', done: (i) => has('firestatus', i) || has('firemutual', i) },
   medical: { title: 'Hospitals, patients and medical facilities', esf: 8, tool: 'health', why: 'Hospital status and beds, casualty counts and where patients went, nursing homes and dialysis centers, people on power-dependent equipment, and public health actions.', done: (i) => has('hospstatus', i) || has('mciscenes', i) || has('medfacstatus', i) || has('phactions', i) },
   sizeDamage: { title: 'Find out what is damaged', esf: 3, tool: 'field', why: 'Field reports of damage, trapped people and road closures, on the map.', done: (i) => has('reports', i) },
@@ -92,15 +94,15 @@ const STEP = {
 };
 /** Incident types (the Incident Log's list), each with its first steps and lead ESFs. */
 export const PLAYBOOKS = {
-  Hazmat: { lead: [10, 13, 6, 15], steps: ['sizeHaz', 'release', 'protect', 'medical', 'evac', 'security', 'warn', 'inform', 'resources', 'plan'] },
-  'Wildland fire': { lead: [4, 13, 6, 15], steps: ['sizeFire', 'fireres', 'protect', 'evac', 'security', 'warn', 'inform', 'resources', 'plan'] },
-  Tornado: { lead: [9, 3, 6, 5], steps: ['sizeDamage', 'sar', 'medical', 'power', 'shelter', 'animals', 'security', 'warn', 'inform', 'business', 'debris', 'resources', 'plan'] },
-  'Severe weather': { lead: [3, 9, 6, 5], steps: ['sizeDamage', 'sar', 'medical', 'power', 'shelter', 'animals', 'security', 'warn', 'inform', 'business', 'debris', 'resources', 'plan'] },
-  Flood: { lead: [3, 9, 13, 6], steps: ['sizeFlood', 'roads', 'protect', 'evac', 'security', 'transport', 'warn', 'inform', 'sar', 'medical', 'animals', 'business', 'debris', 'resources', 'plan'] },
-  'Winter storm': { lead: [12, 3, 6, 8], steps: ['sizeGen', 'roads', 'shelter', 'power', 'animals', 'medical', 'warn', 'inform', 'business', 'resources', 'plan'] },
-  'Hurricane / tropical': { lead: [5, 13, 6, 1], steps: ['sizeGen', 'protect', 'evac', 'security', 'transport', 'medical', 'power', 'animals', 'warn', 'inform', 'roads', 'comms', 'business', 'debris', 'resources', 'plan'] },
-  Earthquake: { lead: [9, 3, 6, 8], steps: ['sizeDamage', 'sar', 'medical', 'power', 'shelter', 'animals', 'security', 'comms', 'warn', 'inform', 'business', 'debris', 'resources', 'plan'] },
-  Other: { lead: [5], steps: ['sizeGen', 'protect', 'warn', 'inform', 'resources', 'plan'] },
+  Hazmat: { lead: [10, 13, 6, 15], steps: ['sizeHaz', 'release', 'protect', 'medical', 'evac', 'security', 'warn', 'inform', 'affairs', 'resources', 'plan'] },
+  'Wildland fire': { lead: [4, 13, 6, 15], steps: ['sizeFire', 'fireres', 'protect', 'evac', 'security', 'warn', 'inform', 'affairs', 'resources', 'plan'] },
+  Tornado: { lead: [9, 3, 6, 5], steps: ['sizeDamage', 'sar', 'medical', 'power', 'shelter', 'animals', 'security', 'warn', 'inform', 'affairs', 'business', 'debris', 'resources', 'plan'] },
+  'Severe weather': { lead: [3, 9, 6, 5], steps: ['sizeDamage', 'sar', 'medical', 'power', 'shelter', 'animals', 'security', 'warn', 'inform', 'affairs', 'business', 'debris', 'resources', 'plan'] },
+  Flood: { lead: [3, 9, 13, 6], steps: ['sizeFlood', 'roads', 'protect', 'evac', 'security', 'transport', 'warn', 'inform', 'affairs', 'sar', 'medical', 'animals', 'business', 'debris', 'resources', 'plan'] },
+  'Winter storm': { lead: [12, 3, 6, 8], steps: ['sizeGen', 'roads', 'shelter', 'power', 'animals', 'medical', 'warn', 'inform', 'affairs', 'business', 'resources', 'plan'] },
+  'Hurricane / tropical': { lead: [5, 13, 6, 1], steps: ['sizeGen', 'protect', 'evac', 'security', 'transport', 'medical', 'power', 'animals', 'warn', 'inform', 'affairs', 'roads', 'comms', 'business', 'debris', 'resources', 'plan'] },
+  Earthquake: { lead: [9, 3, 6, 8], steps: ['sizeDamage', 'sar', 'medical', 'power', 'shelter', 'animals', 'security', 'comms', 'warn', 'inform', 'affairs', 'business', 'debris', 'resources', 'plan'] },
+  Other: { lead: [5], steps: ['sizeGen', 'protect', 'warn', 'inform', 'affairs', 'resources', 'plan'] },
 };
 export const playbookOf = (type) => PLAYBOOKS[type] || PLAYBOOKS.Other;
 /** The workflow for an incident: steps with done flags, and the first one not done. */
