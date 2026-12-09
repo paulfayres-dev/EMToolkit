@@ -30,6 +30,7 @@ export const MODULES = [
   { id: 'sar', label: 'Search & Rescue', href: 'sar.html', icon: '🆘', incident: true },
   { id: 'hazmat', label: 'Oil & Hazmat', href: 'hazmat.html', icon: '☣', incident: true },
   { id: 'ag', label: 'Agriculture & Animals', href: 'ag.html', icon: '🌾', incident: true },
+  { id: 'energy', label: 'Energy', href: 'energy.html', icon: '⚡', incident: true },
   { id: 'jic', label: 'Joint Information Center', href: 'jic.html', icon: '📣', incident: true },
   { id: 'comms', label: 'Communications', href: 'comms.html', icon: '📡', incident: true },
   { id: 'staging', label: 'Staging', href: 'staging.html', icon: '🅢', incident: true },

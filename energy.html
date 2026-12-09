@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Energy · EM Toolkit</title>
+<meta name="description" content="ESF 12 energy board: customers without power by utility over time with restoration estimates, critical facility power and restoration priority, generators with a fuel clock, fuel stocks, stations and orders, and natural gas, pipeline and ERCOT grid conditions.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='%230d131c' stroke='%23ffd166' stroke-width='2'/%3E%3Cpath d='M18 6l-8 12h6l-2 8 8-12h-6z' fill='%23ffd166'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/evacuation.css">
+<link rel="stylesheet" href="css/esf1.css">
+<link rel="stylesheet" href="css/publicworks.css">
+<link rel="stylesheet" href="css/firefighting.css">
+<link rel="stylesheet" href="css/health.css">
+<link rel="stylesheet" href="css/sar.css">
+<link rel="stylesheet" href="css/hazmat.css">
+<link rel="stylesheet" href="css/ag.css">
+<link rel="stylesheet" href="css/energy.css">
+</head>
+<body class="evx pwx ffx hlx srx hzx agx enx">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="evgrid">
+  <aside class="evpanel" id="panel">
+    <div class="evbar">
+      <label>Incident<select id="inc"></select></label>
+      <label>You are<input id="me" list="dirNames" placeholder="Your name" autocomplete="off"></label>
+    </div>
+    <div class="pwtabs" role="tablist">
+      <button role="tab" data-tab="out" class="on">Outages <span id="tnOut"></span></button>
+      <button role="tab" data-tab="fac">Facilities <span id="tnFac"></span></button>
+      <button role="tab" data-tab="gen">Generators &amp; fuel <span id="tnGen"></span></button>
+      <button role="tab" data-tab="gas">Gas &amp; grid <span id="tnGas"></span></button>
+      <button class="small" id="bStatus" title="Energy status in plain words for the briefing">Status</button>
+    </div>
+    <section id="statusBox" class="cform hidden"></section>
+    <div id="exNote"></div>
+    <div id="gridBar"></div>
+    <div id="enAlert"></div>
+    <div class="tally" id="tTally"></div>
+
+    <section class="pwtab" id="tab-out">
+      <div class="evh"><h2>Power outages</h2><button class="small primary" data-add="rep">+ Outage report</button><button class="small" data-add="util">+ Utility</button><button class="small" data-csv="out">CSV</button></div>
+      <section class="cform hidden" id="f-util"></section>
+      <section class="cform hidden" id="f-rep"></section>
+      <div id="outChart"></div>
+      <div id="utils"></div>
+      <p class="enlinks" id="links"></p>
+    </section>
+
+    <section class="pwtab hidden" id="tab-fac">
+      <div class="evh"><h2>Critical facility power</h2><button class="small primary" data-add="fac">+ Facility</button><button class="small" id="bFromLib">From the facilities library</button><button class="small" id="bPri">Priority list</button><button class="small" data-csv="fac">CSV</button></div>
+      <p class="hzhint">Listed in restoration priority: the number you give, then life safety first. Give the utility the priority list and record when.</p>
+      <section class="cform hidden" id="f-fac"></section>
+      <section class="cform hidden" id="priBox"></section>
+      <div class="cfilter"><label>Show<select id="fFilter"><option value="">All</option><option value="need">No power or low fuel</option><option value="generator">On generator</option><option value="unknown">Not checked</option></select></label></div>
+      <div id="facs"></div>
+    </section>
+
+    <section class="pwtab hidden" id="tab-gen">
+      <div class="evh"><h2>Generators</h2><button class="small primary" data-add="gen">+ Generator</button><button class="small" data-csv="gen">CSV</button></div>
+      <section class="cform hidden" id="f-gen"></section>
+      <div id="gens"></div>
+      <div class="evh"><h2>Fuel</h2><button class="small primary" data-add="stock">+ Stock</button><button class="small" data-add="station">+ Station</button><button class="small" data-add="order">+ Order</button><button class="small" data-csv="fuel">CSV</button></div>
+      <section class="cform hidden" id="f-fuel"></section>
+      <div id="fuelTot"></div>
+      <div id="fuels"></div>
+    </section>
+
+    <section class="pwtab hidden" id="tab-gas">
+      <div class="evh"><h2>Gas, pipelines and the grid</h2><button class="small primary" data-add="grid">Grid condition</button><button class="small" data-add="gasev">+ Gas or pipeline</button><button class="small" data-csv="gas">CSV</button></div>
+      <p class="hzhint">ERCOT posts grid conditions on its dashboard and through TxANS. Pipeline and oil and gas incidents go to the Railroad Commission of Texas; gas leaks to the gas utility and 911.</p>
+      <section class="cform hidden" id="f-gas"></section>
+      <div id="gases"></div>
+    </section>
+
+    <details class="rhow"><summary>How this works</summary>
+      <ol>
+        <li><b>Outages:</b> each utility serving the county (the list is the agency's, kept between incidents) with its outage map. Record customers without power from the utility liaison or the outage map with the estimated restoration time; the page keeps every report, totals the latest from each utility, and charts the total over time with the peak and how much has been restored since.</li>
+        <li><b>Facilities:</b> hospitals, water and wastewater plants, 911, shelters, nursing homes, dialysis centers, cell sites and fuel stations, each on utility power, on generator with hours of fuel, or with no power. No power at a life-safety site, or under 12 hours of fuel, goes to the top. Number the restoration priorities, then copy the list for the utility and record when it went.</li>
+        <li><b>Generators and fuel:</b> each generator from requested to returned, where it is, its size, tank and burn rate; a running generator counts down its fuel and shows when the next fueling is due. County fuel stocks, gas stations open or out, and fuel orders.</li>
+        <li><b>Gas and grid:</b> the ERCOT grid condition from normal through conservation appeals and Energy Emergency Alerts to rotating outages, shown across the top of the page; natural gas outages, leaks and pipeline incidents.</li>
+        <li><b>Status</b> writes the picture in plain words for the briefing. Every change goes on the incident log. Exercise records stay in their exercise.</li>
+      </ol>
+    </details>
+  </aside>
+  <div class="evmap"><div id="map"></div><div class="evlegend" id="legend"></div><div class="placing hidden" id="placing">Click the map to place it. <button class="small" id="bPlaceCancel">Cancel</button></div></div>
+</main>
+<datalist id="dirNames"></datalist>
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="vendor/maplibre-gl.js"></script>
+<script type="module" src="js/energy.js"></script>
+</body>
+</html>

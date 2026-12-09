@@ -10,6 +10,7 @@ import { overdue, rumorOpen, SPREAD } from './jiclib.js';
 import { reqOpen, PRIORITY, SITUATIONS, waited, parOverdue, parAge } from './sarlib.js';
 import { CONTAIN, NOTIFY, notifyMissing, assessReading, outsideArea, GASES, onAir, airState } from './hazmatlib.js';
 import { siteTight, fill, SITE_KINDS, CALL_KINDS, callOpen, damageTotals, DESIGNATION_PCT, diseaseLive, DISEASE_STATUS, ACTION_KINDS } from './aglib.js';
+import { outageNow, facLevel, fuelLeft, POWER as EPOWER, genLevel, genHours, GEN_STATUS, gasOpen, GAS_KINDS, gridNow, GRID } from './energylib.js';
 import { CHEMICALS } from './chem/db.js';
 import { hospitalsWithStatus, HOSP_STATUS, facsWithStatus, mfConcern, MF_STATUS, sceneSummary, phOpen, PH_KINDS } from './healthlib.js';
 
@@ -59,6 +60,11 @@ export const OPS = {
   agsite: { label: 'Pet shelters or livestock sites full or nearly full', icon: '🐄' },
   agdisease: { label: 'Animal or plant disease suspected or confirmed', icon: '🦠' },
   agloss: { label: 'Crop losses at 30% or more', icon: '🌾' },
+  engrid: { label: 'ERCOT grid emergency or conservation appeal', icon: '🔌' },
+  enout: { label: 'Customers without power', icon: '⚡' },
+  enfac: { label: 'Critical facilities without power or low on fuel', icon: '🏭' },
+  engen: { label: 'Generators low on fuel or down', icon: '⛽' },
+  engas: { label: 'Gas leaks and pipeline incidents', icon: '🔥' },
   jicreview: { label: 'Public messages awaiting Policy Group approval', icon: '📣' },
   jicmedia: { label: 'Media inquiries past deadline', icon: '🎙' },
   jicrumor: { label: 'Rumors spreading', icon: '💬' },
@@ -84,7 +90,7 @@ export const ESF_VIEWS = {
   9: { hazards: sv(['severe', 'flood', 'tropical', 'quake', 'marine', 'civil']), ops: ['incident', 'sarreq', 'sarpar', 'needs', 'unsafe', 'closure'] },
   10: { hazards: sv(['severe', 'flood', 'tropical', 'wind', 'quake', 'air', 'civil']), ops: ['incident', 'hzleak', 'hzread', 'hzentry', 'hznotify', 'evac', 'needs'] },
   11: { hazards: ['heat', 'winter', 'fire', 'flood', 'tropical'], ops: ['incident', 'agcall', 'agsite', 'agdisease', 'agloss', 'needs'] },
-  12: { hazards: sv(['tropical', 'winter', 'heat', 'severe', 'wind', 'civil']), ops: ['incident', 'comms'] },
+  12: { hazards: sv(['tropical', 'winter', 'heat', 'severe', 'wind', 'civil']), ops: ['incident', 'engrid', 'enout', 'enfac', 'engen', 'engas', 'comms'] },
   13: { hazards: sv(['severe', 'tropical', 'flood', 'fire', 'winter', 'civil', 'marine']), ops: ['incident', 'evac', 'closure', 'needs'] },
   14: { hazards: sv(['tropical', 'winter', 'severe', 'flood', 'quake']), ops: ['incident', 'comms', 'pwsite'] },
   15: { hazards: HAZ_IDS, ops: ['jicreview', 'jicmedia', 'jicrumor', ...ALL_OPS.filter(k => !k.startsWith('jic'))] },
@@ -165,6 +171,11 @@ export function opsItems(data, { ops = ALL_OPS, now = Date.now() } = {}) {
   if (on.has('agsite')) { const I = mine('agintake'); for (const s of mine('agsites').filter(s => siteTight(s, I.filter(x => x.incidentId === s.incidentId)))) { const f = fill(s, I); add('agsite', s.status === 'full' || (f.pct ?? 0) >= 100 ? 3 : 2, s, `${s.name}: ${s.status === 'full' ? 'full' : `${f.pct}% full`}`, `${SITE_KINDS[s.kind]}, ${f.n}${f.cap ? ` of ${f.cap}` : ''} ${s.kind === 'pet' ? 'animals' : 'head'}`, `ag.html${q(s.incidentId)}`, s.lat != null ? pt(s) : null, s.status === 'full' ? 'Full' : `${f.pct}%`); } }
   if (on.has('agdisease')) for (const a of mine('agactions').filter(diseaseLive)) add('agdisease', DISEASE_STATUS[a.dstatus]?.level || 3, a, a.title || ACTION_KINDS[a.kind].label, `${a.where || ''}${a.premises ? `, ${a.premises} premises` : ''}`, `ag.html${q(a.incidentId)}`, a.lat != null ? pt(a) : null, DISEASE_STATUS[a.dstatus]?.label || 'Reported');
   if (on.has('agloss')) for (const [incId, recs] of groupBy(mine('agdamage'), d => d.incidentId)) for (const c of damageTotals(recs).designation) add('agloss', 2, recs[0], `${c.name}: ${c.pct}% loss reported`, `On ${Math.round(c.acres).toLocaleString('en-US')} acres reported. May support a USDA Secretarial disaster designation; send the loss report to the county FSA office.`, `ag.html${q(incId)}`, null, `${DESIGNATION_PCT}%+`);
+  if (on.has('engrid')) for (const [incId, recs] of groupBy(mine('engas'), x => x.incidentId)) { const g = gridNow(recs), x = g && GRID[g.grid]; if (x && x.level >= 2) add('engrid', x.level, g, `ERCOT: ${x.label}`, g.note || '', `energy.html${q(incId)}`, null, x.label); }
+  if (on.has('enout')) { const U = (data.utilities || []).filter(live); for (const [incId, recs] of groupBy(mine('enoutages'), x => x.incidentId)) { const o = outageNow(U, recs); if (o.out > 0) add('enout', o.pct != null && o.pct >= 10 ? 3 : 2, recs[0], `${o.out.toLocaleString('en-US')} customers without power${o.pct != null ? ` (${o.pct}%)` : ''}`, o.rows.filter(r => r.out).map(r => `${r.u.name} ${r.out.toLocaleString('en-US')}${r.etr ? `, ETR ${r.etr}` : ''}`).join('; '), `energy.html${q(incId)}`, null, 'Outages'); } }
+  if (on.has('enfac')) for (const f of mine('enfacs').filter(f => facLevel(f, now) >= 3)) add('enfac', facLevel(f, now), f, `${f.name}: ${f.power === 'none' ? 'no power' : `${fuelLeft(f.fuelHours, f.fuelAt, now)} h of generator fuel`}`, f.priority ? `Restoration priority ${f.priority}` : '', `energy.html${q(f.incidentId)}`, f.lat != null ? pt(f) : null, f.power === 'none' ? 'No power' : 'Low fuel');
+  if (on.has('engen')) for (const g of mine('engens').filter(g => genLevel(g, now) >= 3)) add('engen', genLevel(g, now), g, `Generator ${g.name}: ${g.status === 'down' ? 'down' : `${genHours(g, now)} h of fuel left`}`, g.status === 'down' ? 'Needs repair or replacement' : 'Refuel now', `energy.html${q(g.incidentId)}`, null, g.status === 'down' ? GEN_STATUS.down.label : 'Refuel');
+  if (on.has('engas')) for (const x of mine('engas').filter(gasOpen).filter(x => ['leak', 'pipeline'].includes(x.kind) || (x.customers || 0) > 0)) add('engas', GAS_KINDS[x.kind]?.level || 2, x, `${GAS_KINDS[x.kind].label}: ${x.where || 'marked location'}`, `${x.customers ? `${x.customers.toLocaleString('en-US')} customers` : ''}${x.operator ? ` · ${x.operator}` : ''}`, `energy.html${q(x.incidentId)}`, x.lat != null ? pt(x) : null, GAS_KINDS[x.kind].label);
   if (on.has('jicreview')) for (const m of mine('jicmsgs').filter(m => m.status === 'review')) add('jicreview', 2, m, `Awaiting Policy Group: ${m.title}`, m.submittedBy ? `Sent by ${m.submittedBy}` : 'Sent for approval', `jic.html${q(m.incidentId)}&msg=${encodeURIComponent(m.id)}`, null, 'Approve?');
   if (on.has('jicmedia')) for (const x of mine('jicmedia').filter(x => overdue(x, now))) add('jicmedia', 2, x, `Media past deadline: ${x.outlet}`, x.question.slice(0, 120), `jic.html${q(x.incidentId)}`, null, 'Past deadline');
   if (on.has('jicrumor')) for (const r of mine('jicrumors').filter(r => rumorOpen(r) && r.status !== 'responded' && (SPREAD[r.spread]?.rank || 0) >= 2)) add('jicrumor', r.spread === 'high' ? 3 : 2, r, `Rumor: ${r.heard}`, r.facts ? 'Facts verified; response not out yet' : 'Facts not verified yet', `jic.html${q(r.incidentId)}`, null, SPREAD[r.spread].label);
