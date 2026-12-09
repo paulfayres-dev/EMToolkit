@@ -72,11 +72,12 @@ function card(r) {
     <div class="rl">${r.deliverTo ? `To <b>${esc(r.deliverTo)}</b>` : ''}${r.neededBy ? ` by <b>${esc(when(r.neededBy))}</b>` : ''}</div>
     ${r.source ? `<div class="rl">${esc(RQ.sourceLabel(r.source))}${r.supplier ? `: ${esc(r.supplier)}` : ''}${r.orderNo ? ` · ${esc(RQ.ORDER_LABEL[r.source] || 'Order')} ${esc(r.orderNo)}` : ''}${r.eta && ['ordered', 'enroute'].includes(r.status) ? ` · ETA ${esc(when(r.eta))}` : ''}</div>` : ''}
     ${tried}
+    ${RQ.isStar(r) ? `<div class="rl star">STAR${r.star?.no ? ` <b>${esc(r.star.no)}</b>` : ''}: ${r.star ? `${esc(RQ.STAR_STATUS[r.star.status]?.label || '')} · ${esc(RQ.STAR_LEVELS[r.star.level] || '')}${(r.star.actions || []).length ? ` · ${r.star.actions.filter(a => !['complete', 'cancelled'].includes(a.status)).length} of ${r.star.actions.length} actions open` : ''}` : 'not tracked yet'}</div>` : ''}
     ${partial ? `<div class="rl"><b>${units.length} of ${RQ.qtyOf(r)}</b> arrived</div>` : ''}
     ${units.length ? `<div class="units">${units.map(u => `<span class="unit ${u.checkOut ? 'out' : ''}">${esc(u.name)} <i>${esc(unitState(u))}</i></span>`).join('')}</div>` : ''}
     <div class="rl muted small">Asked by ${esc(r.requestedBy || '?')}${r.requestedPosition ? `, ${esc(r.requestedPosition)}` : ''} at ${esc(when(r.requestedAt))}${r.approvedBy ? ` · approved by ${esc(r.approvedBy)}` : ''}
       ${r.requestedBy ? ` · <a href="messages.html?to=${encodeURIComponent(r.requestedBy)}&incident=${encodeURIComponent(r.incidentId)}">message</a>` : ''}</div>
-    <div class="ra">${acts.join('')}<button class="small ghost" data-a="print" title="Print this request as an ICS 213RR">213RR</button></div>
+    <div class="ra">${acts.join('')}${RQ.isStar(r) || r.status === 'approved' ? '<button class="small ghost" data-a="star" title="Track the STAR to TDEM: route, status and the state actions">STAR</button>' : ''}<button class="small ghost" data-a="print" title="Print this request as an ICS 213RR">213RR</button></div>
   </article>`;
 }
 function render() {
@@ -124,6 +125,17 @@ function open(mode, id) {
       <div class="g2">${f(`<span id="o_nol">${esc(RQ.ORDER_LABEL[sug] || 'Order or PO number')}</span>`, '<input id="o_no">')}${f('ETA', `<input id="o_eta" type="datetime-local" value="${localInput(r.neededBy && Date.parse(r.neededBy))}">`)}</div>
       <div class="g2">${f('Supplier or sending agency', '<input id="o_sup" list="rSupp">')}${f('Supplier phone or email', '<input id="o_sc">')}</div>
       <div class="g2">${f('Cost estimate', `<input id="o_cost" value="${v('cost')}">`)}${f('Note', '<input id="o_note">')}</div>`;
+  } else if (mode === 'star') {
+    const st = r.star || { status: 'submitted', level: 'county', actions: [] };
+    title = `STAR for ${RQ.rrNo(r)}: ${RQ.describe(r)}`; ok = 'Save STAR';
+    body = `<p class="hint">Enter and work the STAR on TDEM's WebEOC STAR board. Track it here so the county sees where it stands. Copy the text below into the STAR.</p>
+      <div class="g3">${f('STAR number', `<input id="s_no" value="${esc(st.no || r.orderNo || '')}">`)}${f('Where it is', `<select id="s_lv">${Object.entries(RQ.STAR_LEVELS).map(([k, l]) => `<option value="${k}"${k === st.level ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`)}${f('STAR status', `<select id="s_st">${Object.entries(RQ.STAR_STATUS).map(([k, x]) => `<option value="${k}"${k === st.status ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}</select>`)}</div>
+      ${f('Note', '<input id="s_note" placeholder="DDC filling from district resources; SOC tasked TxDOT">')}
+      <h4>Actions the state opened</h4>
+      ${(st.actions || []).map(a => `<div class="g2 urow"><span>${a.n}. ${esc(a.text)}${a.agency ? ` <i>${esc(a.agency)}</i>` : ''}</span><select data-act="${a.id}">${Object.entries(RQ.ACTION_STATUS).map(([k, l]) => `<option value="${k}"${k === a.status ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`).join('') || '<p class="hint">None yet.</p>'}
+      <div class="g2">${f('New action', '<input id="s_at" placeholder="Deliver 2 pallets of water to the POD">')}${f('Agency', '<input id="s_ag" placeholder="TxDOT, TDEM, TPWD">')}</div>
+      <details><summary>STAR text to copy</summary><textarea id="s_txt" rows="12" readonly>${esc(RQ.starText(r, { incident: store.get('incidents', S.inc) }))}</textarea><button type="button" class="small" id="s_copy">Copy</button></details>
+      ${(st.history || []).length ? `<details><summary>STAR history</summary>${st.history.slice().reverse().map(h => `<div class="rl small">${esc(when(h.at))}: ${esc(RQ.STAR_STATUS[h.status]?.label || '')}, ${esc(RQ.STAR_LEVELS[h.level] || '')}${h.by ? ` (${esc(h.by)})` : ''}${h.note ? `: ${esc(h.note)}` : ''}</div>`).join('')}</details>` : ''}`;
   } else if (mode === 'arrive') {
     const left = Math.max(1, Math.min(20, RQ.qtyOf(r) - RQ.filled(r)));
     title = `Arrived: ${RQ.rrNo(r)} ${r.kind}`; ok = 'Check in';
@@ -158,11 +170,17 @@ function submit() {
       toast(mode === 'new' ? `${RQ.rrNo(r)} requested. It is in the incident log.` : `${RQ.rrNo(r)} saved.`);
     } else if (mode === 'order') {
       const r = RQ.order(id, { source: g('#o_src'), orderNo: g('#o_no'), supplier: g('#o_sup'), supplierContact: g('#o_sc'), eta: isoOf(g('#o_eta')), cost: g('#o_cost'), note: g('#o_note'), ...w });
-      toast(`${RQ.rrNo(r)} ordered from ${esc(RQ.sourceLabel(r.source))}.`);
+      if (r.source === 'state' && !r.star) RQ.starUpdate(id, { no: r.orderNo || '', status: 'submitted', level: 'county', quiet: true, ...w }); // the order entry already says it went to the state
+      toast(`${RQ.rrNo(r)} ordered from ${esc(RQ.sourceLabel(r.source))}.${r.source === 'state' ? ' Track the STAR with the STAR button.' : ''}`);
     } else if (mode === 'arrive') {
       const units = $$('.urow').map(row => ({ name: row.querySelector('.u_name').value.trim(), leader: row.querySelector('.u_lead').value.trim() }));
       const r = RQ.arrive(id, { units, location: g('#a_loc'), ...w });
       toast(`Checked in. ${RQ.rrNo(r)}: ${RQ.filled(r)} of ${RQ.qtyOf(r)} arrived. They are available in <a href="staging.html?incident=${encodeURIComponent(S.inc)}">Staging</a>.`);
+    } else if (mode === 'star') {
+      const st0 = store.get('requests', id).star || {};
+      RQ.starUpdate(id, { no: g('#s_no'), status: g('#s_st'), level: g('#s_lv'), note: g('#s_note'), ...w });
+      for (const sel of $$('[data-act]')) { const a = (st0.actions || []).find(x => x.id === sel.dataset.act); if (a && a.status !== sel.value) RQ.starAction(id, { actionId: a.id, status: sel.value, ...w }); }
+      if (g('#s_at')) RQ.starAction(id, { text: g('#s_at'), agency: g('#s_ag'), ...w });
     } else if (mode === 'unable') RQ.unable(id, { note: g('#n_note'), ...w });
     else if (mode === 'cancel') RQ.cancel(id, { note: g('#n_note'), ...w });
     else if (mode === 'release') RQ.release(id, { note: g('#n_note'), ...w });
@@ -201,7 +219,10 @@ $('#board').addEventListener('click', (e) => {
   open(a, id);
 });
 $('#rrForm').addEventListener('submit', (e) => { e.preventDefault(); submit(); });
-$('#rrModal').addEventListener('click', (e) => { if (e.target.closest('[data-close]') || e.target.id === 'rrModal') close(); });
+$('#rrModal').addEventListener('click', async (e) => {
+  if (e.target.id === 's_copy') { try { await navigator.clipboard.writeText($('#s_txt').value); toast('STAR text copied.'); } catch { $('#s_txt').select(); toast('Select the text and copy.', true); } return; }
+  if (e.target.closest('[data-close]') || e.target.id === 'rrModal') close();
+});
 $('#rrModal').addEventListener('change', (e) => {
   if (e.target.id === 'o_src') { $('#o_how').textContent = RQ.SOURCE_HOW[e.target.value] || ''; $('#o_nol').textContent = RQ.ORDER_LABEL[e.target.value] || 'Order or PO number'; }
 });

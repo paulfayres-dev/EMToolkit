@@ -1,0 +1,26 @@
+/* Situation Report */
+.srpx .ccard { border: 1px solid var(--line); border-left: 4px solid var(--c, #4cc9f0); border-radius: 10px; padding: 8px 10px; margin: 0 0 8px; background: rgba(5, 9, 14, .35); }
+.srpx .ccard .ch { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
+.srpx .ccard .am { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.srpx .ccard .am span { font-size: 12px; color: var(--muted); }
+.srpx .ccard .btns { margin-top: 6px; }
+.srll { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+.srll .ccard select { max-width: 140px; }
+.srll ul { margin: 6px 0 0; padding-left: 18px; font-size: 12px; color: var(--muted); }
+.srll .sug { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+.srpx .ast { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid; white-space: nowrap; }
+.srpx .ex { font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; background: #ff9f1c; color: #04070b; }
+.srlab { display: flex; flex-direction: column; gap: 4px; margin: 10px 0 8px; font-size: 12px; color: var(--muted); }
+.srlab textarea, #dso { width: 100%; box-sizing: border-box; background: rgba(5, 9, 14, .6); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; color: var(--text); font: inherit; font-size: 13px; }
+.srpx .esfok { color: #2ee6a6; } .srpx .esfno { color: #ffd166; }
+.srpx .srbar { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.srpx .srbar span { padding: 6px 10px; border-radius: 8px; font-size: 13px; border: 1px solid rgba(255, 59, 92, .5); background: rgba(255, 59, 92, .1); color: #ff8fa3; }
+.srpx .srbar span.w { border-color: rgba(255, 209, 102, .5); background: rgba(255, 209, 102, .08); color: #ffd166; }
+.srpx .cform { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
+.srpx .cform .row { display: flex; gap: 8px; flex-wrap: wrap; } .srpx .cform .row > label { flex: 1 1 180px; }
+.srpx .cform label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.srpx .cform input, .srpx .cform select, .srpx .cform textarea { background: rgba(5, 9, 14, .6); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; color: var(--text); font: inherit; font-size: 13px; }
+.srpx .ffex { padding: 6px 10px; border-radius: 8px; background: rgba(255, 159, 28, .12); border: 1px solid #ff9f1c; font-size: 13px; }
+.srpx .ccard select, .srpx .ccard input { background: rgba(5, 9, 14, .6); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; color: var(--text); font: inherit; font-size: 13px; box-sizing: border-box; }
+.srpx .ccard select option, .srpx .cform select option { background: #0b121b; color: var(--text); }
+.srpx #per, .srpx #sigPer { max-width: min(340px, calc(100vw - 72px)); text-overflow: ellipsis; }

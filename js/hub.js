@@ -32,6 +32,8 @@ const MODULES = [
     text: 'Send units and teams to open needs, track en route, on scene and complete, and see who is available. Builds the ICS 204.', note: 'In Incident log' },
   { id: 'policy', esf: [5], icon: '📺', title: 'Policy room dashboard', href: 'policy.html', phases: ['respond', 'recover'],
     text: 'The incident at a glance for elected officials on the policy room TV: map, key numbers, resources by Operational Period, state and federal requests, objectives and decisions.' },
+  { id: 'sitrep', esf: [5], icon: '📋', title: 'Situation Report', href: 'sitrep.html', phases: ['respond', 'recover'],
+    text: 'Significant events approved before they go up the chain; the eight FEMA Community Lifelines set stable, stabilizing or unstable with what the boards show; the situation report for each Operational Period compiled from every ESF\'s status, approved and issued; local, Governor and federal declarations with the 7-day limit on a local declaration, a damage summary worksheet and the TDEM-147 officials list.' },
   { id: 'planningp', esf: [5], icon: '🅿', title: 'Planning P and meetings', href: 'planning.html', phases: ['respond', 'recover'],
     text: 'Walk the EOC through the planning cycle: each meeting scheduled from the Operational Period, with its agenda, who attends from the org chart, notes, decisions and IAP approval.' },
   { id: 'staging', esf: [7], icon: '🅢', title: 'Check-in and staging', href: 'staging.html', phases: ['respond', 'recover'],
@@ -151,13 +153,13 @@ const ORG = [
   { g: 'Policy Group', items: [
     { k: 'pg', icon: '🏛', t: 'Policy Group', d: 'Elected and appointed officials: declarations, priorities, policy decisions, approving public messages and spending.', tools: ['policy', 'jic'] }] },
   { g: 'Command Staff', items: [
-    { k: 'dir', icon: '⭐', t: 'EOC Director', d: 'Runs the EOC: sets objectives, the schedule and staffing, approves the plan and briefs the Policy Group.', tools: ['planningp', 'policy', 'forms'] },
+    { k: 'dir', icon: '⭐', t: 'EOC Director', d: 'Runs the EOC: sets objectives, the schedule and staffing, approves the plan and briefs the Policy Group.', tools: ['planningp', 'sitrep', 'policy', 'forms'] },
     { k: 'pio', icon: '📢', t: 'Public Information', d: 'One voice to the public and the media: warnings, updates and rumor control. ESF 15 supports this position.', tools: ['jic', 'affairs', 'warn', 'evac'] },
     { k: 'safety', icon: '🦺', t: 'Safety', d: 'Watches for hazards to EOC and field staff and can stop unsafe work.', tools: ['field', 'plume'] },
     { k: 'liaison', icon: '🤝', t: 'Liaison', d: 'Point of contact for agency representatives, partners, volunteer groups and mutual aid.', tools: ['staging', 'requests'] }] },
   { g: 'Sections', items: [
     { k: 'ops', icon: '🚒', t: 'Operations', d: 'Directs the ESFs that do the work: field resources, assignments, protective actions.', tools: ['assign', 'field', 'staging', 'publicworks', 'fire', 'health', 'sar', 'hazmat', 'ag', 'energy', 'safety'], esfs: [1, 3, 4, 6, 8, 9, 10, 11, 12, 13, 15] },
-    { k: 'plan', icon: '🅿', t: 'Planning', d: 'Situation and resource status, the planning cycle, the Incident Action Plan and documentation.', tools: ['planningp', 'forms', 'field', 'pda', 'business'], esfs: [5, 14] },
+    { k: 'plan', icon: '🅿', t: 'Planning', d: 'Situation and resource status, the planning cycle, the Incident Action Plan and documentation.', tools: ['planningp', 'sitrep', 'forms', 'field', 'pda', 'business'], esfs: [5, 14] },
     { k: 'log', icon: '📦', t: 'Logistics', d: 'Orders, staff, supplies, facilities and communications for the response.', tools: ['requests', 'staging', 'inventory', 'comms'], esfs: [2, 7] },
     { k: 'fin', icon: '💲', t: 'Finance & Admin', d: 'Time, costs, procurement and claims: the records that drive reimbursement.', tools: ['costs'], esfs: [] }] },
 ];

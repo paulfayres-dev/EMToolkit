@@ -14,6 +14,7 @@ import { pointOpen, pointLevel, reliefState, staffing, curfewActive, secTotals, 
 import { outageNow, facLevel, fuelLeft, POWER as EPOWER, genLevel, genHours, GEN_STATUS, gasOpen, GAS_KINDS, gridNow, GRID } from './energylib.js';
 import { isEssential, BIZ_KINDS, lifelinesNow, lifeLevel, SECTORS, supplyOpen, COMMODITIES, SUPPLY_LEVEL, econ, SBA } from './bizlib.js';
 import { contactOverdue, CONTACT_KINDS, rising, TOPICS, misUnsent, PLATFORMS, followOpen } from './eaflib.js';
+import { sigPending, lifelinesNow as llLatest, LIFELINES, DECL_KINDS, expiring, hoursLeft } from './sitreplib.js';
 import { CHEMICALS } from './chem/db.js';
 import { hospitalsWithStatus, HOSP_STATUS, facsWithStatus, mfConcern, MF_STATUS, sceneSummary, phOpen, PH_KINDS } from './healthlib.js';
 
@@ -83,6 +84,10 @@ export const OPS = {
   eamis: { label: 'Misinformation not yet sent to rumor control', icon: '⚠' },
   eacalls: { label: 'Inquiry line topics rising', icon: '☎' },
   eafollow: { label: 'Community follow-ups owed', icon: '🚪' },
+  sigpend: { label: 'Significant events awaiting approval', icon: '★' },
+  llunstable: { label: 'Community Lifelines set unstable', icon: '🧭' },
+  declexp: { label: 'Local declarations about to lapse', icon: '📜' },
+  starnf: { label: 'STAR requests not filled', icon: '⭐' },
 };
 const ALL_OPS = Object.keys(OPS);
 // Severe weather is four hazards in SPC's terms; a view that watches one watches all four.
@@ -100,7 +105,7 @@ export const ESF_VIEWS = {
   4: { hazards: sv(['fire', 'severe', 'wind', 'heat', 'air']), ops: ['incident', 'firegap', 'mutualaid', 'evac', 'needs', 'tfr'] },
   5: { hazards: HAZ_IDS, ops: ALL_OPS },
   6: { hazards: sv(['severe', 'tropical', 'flood', 'winter', 'heat', 'civil']), ops: ['incident', 'evac', 'rides'] },
-  7: { hazards: sv(['tropical', 'winter', 'flood', 'severe']), ops: ['incident', 'urgent'] },
+  7: { hazards: sv(['tropical', 'winter', 'flood', 'severe']), ops: ['incident', 'urgent', 'starnf'] },
   8: { hazards: sv(['heat', 'winter', 'tropical', 'flood', 'severe', 'air']), ops: ['incident', 'hospdiv', 'mci', 'medfac', 'boil', 'evac', 'needs'] },
   9: { hazards: sv(['severe', 'flood', 'tropical', 'quake', 'marine', 'civil']), ops: ['incident', 'sarreq', 'sarpar', 'needs', 'unsafe', 'closure'] },
   10: { hazards: sv(['severe', 'flood', 'tropical', 'wind', 'quake', 'air', 'civil']), ops: ['incident', 'hzleak', 'hzread', 'hzentry', 'hznotify', 'evac', 'needs'] },
@@ -206,6 +211,10 @@ export function opsItems(data, { ops = ALL_OPS, now = Date.now() } = {}) {
   if (on.has('eamis')) for (const p of mine('easocial').filter(misUnsent)) add('eamis', p.reach2 === 'wide' ? 3 : 2, p, `Misinformation on ${PLATFORMS[p.platform] || 'social media'}: ${p.text.slice(0, 100)}`, 'Not yet sent to rumor control', `affairs.html${q(p.incidentId)}`, null, 'Misinformation');
   if (on.has('eacalls')) for (const [incId, recs] of groupBy(mine('eacalls'), x => x.incidentId)) for (const r of rising(recs, { now })) add('eacalls', r.n >= 15 ? 3 : 2, recs[0], `Calls rising: ${TOPICS[r.topic] || r.topic}`, `${r.n} in the last hour, ${r.before} the hour before`, `affairs.html${q(incId)}`, null, 'Rising');
   if (on.has('eafollow')) for (const [incId, recs] of groupBy(mine('eaoutreach'), x => x.incidentId)) { const fo = recs.reduce((t, o) => t + followOpen(o), 0); if (fo) add('eafollow', 1, recs[0], `${fo} community follow-ups owed`, recs.filter(o => followOpen(o)).map(o => o.name).join(', '), `affairs.html${q(incId)}`, null, 'Follow-up'); }
+  if (on.has('sigpend')) for (const [incId, recs] of groupBy(sigPending(mine('log')), x => x.incidentId)) add('sigpend', 2, recs[0], `${plural(recs.length, 'significant event')} awaiting approval`, recs.slice(0, 3).map(x => x.text.slice(0, 60)).join('; '), `sitrep.html${q(incId)}`, null, 'Pending');
+  if (on.has('llunstable')) for (const [incId, recs] of groupBy(mine('lifelines'), x => x.incidentId)) { const cur = llLatest(recs), bad = Object.keys(LIFELINES).filter(k => cur[k]?.status === 'unstable'); if (bad.length) add('llunstable', 3, cur[bad[0]], `${plural(bad.length, 'lifeline')} unstable`, bad.map(k => LIFELINES[k].label + (cur[k].note ? ` (${cur[k].note})` : '')).join('; '), `sitrep.html${q(incId)}`, null, 'Unstable'); }
+  if (on.has('declexp')) for (const d of mine('declarations').filter(d => expiring(d, now))) add('declexp', 3, d, `${DECL_KINDS[d.kind].label} lapses in ${plural(hoursLeft(d, now), 'hour')}`, 'Unless the governing body continues it', `sitrep.html${q(d.incidentId)}`, null, 'Lapsing');
+  if (on.has('starnf')) for (const r of mine('requests').filter(r => r.star?.status === 'notfilled' && !['released', 'cancelled'].includes(r.status))) add('starnf', 3, r, `STAR ${r.star.no || `for RR-${r.n}`} not filled`, `${r.qty || 1} × ${r.kind || 'resource'}: find another source`, `resources.html${q(r.incidentId)}`, null, 'Not Filled');
   return out.sort((a, b) => b.level - a.level);
 }
 function groupBy(xs, f) { const m = new Map(); for (const x of xs) { const k = f(x); m.set(k, [...(m.get(k) || []), x]); } return m; }

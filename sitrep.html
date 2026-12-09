@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Situation Report · EM Toolkit</title>
+<meta name="description" content="Significant events approved for the situation report, FEMA Community Lifelines with status and indicators, the compiled situation report for each Operational Period from every ESF's status, and disaster declarations with the TDEM-147 officials list and a Disaster Summary Outline worksheet.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='7' y='4' width='18' height='24' rx='2' fill='%230d131c' stroke='%234cc9f0' stroke-width='2'/%3E%3Cpath d='M11 11h10M11 16h10M11 21h6' stroke='%234cc9f0' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/esf1.css">
+<link rel="stylesheet" href="css/evacuation.css">
+<link rel="stylesheet" href="css/hazmat.css">
+<link rel="stylesheet" href="css/sar.css">
+<link rel="stylesheet" href="css/publicworks.css">
+<link rel="stylesheet" href="css/cloud.css">
+<link rel="stylesheet" href="css/sitrep.css">
+</head>
+<body class="clx srpx">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="clwrap">
+  <h1>Situation Report</h1>
+  <div class="clwho">
+    <label>Incident <select id="inc"></select></label>
+    <label>You are <input id="me" list="dirNames" placeholder="Your name" autocomplete="off"></label>
+  </div>
+  <div id="exNote"></div>
+  <div id="srAlert"></div>
+  <div class="pwtabs cltabs" role="tablist">
+    <button role="tab" data-tab="sig" class="on">Significant events <span id="tnSig"></span></button>
+    <button role="tab" data-tab="life">Lifelines <span id="tnLife"></span></button>
+    <button role="tab" data-tab="rep">Situation report <span id="tnRep"></span></button>
+    <button role="tab" data-tab="decl">Declarations &amp; state <span id="tnDecl"></span></button>
+  </div>
+
+  <section class="pwtab" id="tab-sig">
+    <section class="clsec">
+      <h2>Awaiting approval <span class="btns"><button class="small primary" data-add="sig">+ Significant event</button><button class="small" data-csv="sig">CSV</button></span></h2>
+      <p class="hint">Mark any log entry with ★ Key on the <a id="lnOps" href="ops.html">Incident Log</a> and it comes here. The Planning Section Chief or the EOC Director approves it for the situation report, or returns it with a reason.</p>
+      <section class="cform hidden" id="f-sig"></section>
+      <div id="pending"></div>
+    </section>
+    <section class="clsec">
+      <h2>Significant events</h2>
+      <div class="clfilters"><label>Show<select id="sigPer"></select></label></div>
+      <div id="approved"></div>
+    </section>
+  </section>
+
+  <section class="pwtab hidden" id="tab-life">
+    <section class="clsec">
+      <h2>Community Lifelines <span class="btns"><button class="small" data-csv="life">CSV</button></span></h2>
+      <p class="hint">FEMA's eight lifelines. Each shows what the toolkit's own boards are reporting and a suggested status from them; a person sets the status. Stable: the lifeline serves the community. Stabilizing: a solution is in place or under way. Unstable: it is down and no solution is in place.</p>
+      <div id="lifelines"></div>
+    </section>
+  </section>
+
+  <section class="pwtab hidden" id="tab-rep">
+    <section class="clsec">
+      <h2>Situation report <span class="btns"><select id="per" aria-label="Operational Period"></select></span></h2>
+      <p class="hint">Each ESF writes its part with <b>Status</b>, <b>Put on the log</b> on its own page, or here. The report takes the latest from each ESF in the Operational Period, the approved significant events, the lifelines and the declarations. Approve, then issue: issuing logs it and keeps a copy that does not change.</p>
+      <div id="esfTab"></div>
+      <section class="cform hidden" id="f-esf"></section>
+      <label class="srlab">Situation summary<textarea id="summary" rows="4" placeholder="What happened, where things stand, what the next Operational Period will focus on."></textarea></label>
+      <div class="btns"><button class="small" id="bDraft">Save summary</button><button class="small primary-soft" id="bApprove">Approve</button><button class="small primary" id="bIssue">Issue</button><button class="small ghost" id="bPreview">Preview and print</button></div>
+      <div id="repState"></div>
+    </section>
+    <section class="clsec">
+      <h2>Issued</h2>
+      <div id="issued"></div>
+    </section>
+  </section>
+
+  <section class="pwtab hidden" id="tab-decl">
+    <section class="clsec">
+      <h2>Declarations <span class="btns"><button class="small primary" data-add="decl">+ Declaration</button><button class="small" data-csv="decl">CSV</button></span></h2>
+      <p class="hint">A county or city disaster declaration lapses after seven days unless the commissioners court or city council continues it (Texas Government Code 418.108). Record each renewal with the date it runs to. Confirm with the county attorney.</p>
+      <section class="cform hidden" id="f-decl"></section>
+      <div id="decls"></div>
+    </section>
+    <section class="clsec">
+      <h2>Disaster Summary Outline worksheet</h2>
+      <p class="hint">TDEM's DSO is the first picture the state gets of the damage. These figures come from the toolkit's field reports, public works, businesses, road closures and power outages. Check each one, then enter it in TDEM's DSO.</p>
+      <textarea id="dso" rows="11" readonly></textarea>
+      <div class="btns"><button class="small" id="bDsoCopy">Copy</button><button class="small primary-soft" id="bDsoLog">Put on the log</button></div>
+    </section>
+    <section class="clsec">
+      <h2>Key local emergency officials (TDEM-147) <span class="btns"><button class="small" data-add="off147">+ Official</button><button class="small" id="bFiled">Filed with TDEM today</button><button class="small" data-csv="off147">CSV</button></span></h2>
+      <p class="hint">The officials TDEM has on file for the jurisdiction, filed on form TDEM-147 or through TDEM's WebEOC. Kept between incidents. File again whenever one changes.</p>
+      <section class="cform hidden" id="f-off147"></section>
+      <div id="off147"></div>
+    </section>
+  </section>
+
+  <details class="rhow"><summary>How this works</summary>
+    <ol>
+      <li><b>Significant events:</b> key log entries wait for approval; approved ones go in the situation report for their Operational Period. Returned ones stay on the log with the reason.</li>
+      <li><b>Lifelines:</b> the toolkit groups the dashboard's items under each lifeline (power outages under Energy, rescue requests under Safety and Security, boil water notices under Water Systems) and suggests a status. Setting a status is logged with who set it.</li>
+      <li><b>Situation report:</b> one per Operational Period, numbered. An ESF with nothing reported shows as not reported, so you can see who still owes a section.</li>
+      <li><b>Declarations:</b> local, the Governor's, federal and SBA, with the local seven-day limit counted down; a local declaration within 24 hours of lapsing goes to the dashboard.</li>
+      <li>Everything goes on the incident log. Exercise records stay in their exercise.</li>
+    </ol>
+  </details>
+</main>
+<datalist id="dirNames"></datalist>
+<div id="toast" class="toast hidden" role="status"></div>
+<script type="module" src="js/sitrep.js"></script>
+</body>
+</html>

@@ -152,3 +152,62 @@ export function toCSV(reqs) {
   const q = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   return [cols.map(c => c[0]).join(','), ...reqs.map(r => cols.map(c => q(c[1](r))).join(','))].join('\n');
 }
+
+// ── STAR: the state's own tracking of a request sent to TDEM ────────────
+// A STAR is entered and worked in TDEM's WebEOC. This mirrors it here: where
+// it sits on the route (city, county, Disaster District, State Operations
+// Center), the state's status, and the actions the state opens to fill it.
+// Status names are the state form's (2021); confirm against the current STAR board.
+export const STAR_LEVELS = { city: 'City EOC', county: 'County EOC', ddc: 'Disaster District (DDC)', soc: 'State Operations Center (SOC)', emac: 'EMAC (other states)', federal: 'Federal (FEMA)' };
+export const STAR_STATUS = {
+  submitted: { label: 'Submitted for Approval', open: true },
+  routing: { label: 'Routing', open: true },
+  working: { label: 'Working', open: true },
+  filled: { label: 'Filled', open: false },
+  notfilled: { label: 'Not Filled', open: false },
+  cancel: { label: 'Cancel', open: false },
+};
+export const ACTION_STATUS = { created: 'Created, awaiting approval', assigned: 'Assigned', working: 'Working', complete: 'Complete', cancelled: 'Cancelled' };
+export const isStar = (r) => r?.source === 'state' || !!r?.star;
+export const starOpen = (r) => isStar(r) && !!r.star && STAR_STATUS[r.star.status]?.open && isOpen(r);
+/** Start or update the STAR mirror: number, status, level, note. Logged. */
+export function starUpdate(id, { no, status, level, note, by, position, quiet = false } = {}) {
+  const r = store.get('requests', id); if (!r) return null;
+  const old = r.star || { status: 'submitted', level: 'county', actions: [], history: [] };
+  const s = { ...old, ...(no != null ? { no } : {}), ...(status ? { status } : {}), ...(level ? { level } : {}) };
+  const changed = [no != null && no !== old.no ? `STAR ${no}` : '', status && status !== old.status ? STAR_STATUS[status].label.toLowerCase() : '', level && level !== old.level ? `at ${STAR_LEVELS[level]}` : ''].filter(Boolean);
+  s.history = [...(old.history || []), { at: new Date().toISOString(), by: by || '', status: s.status, level: s.level, ...(note ? { note } : {}) }];
+  const out = store.put('requests', { id, star: s, ...(no ? { orderNo: no } : {}) });
+  if (!quiet && (changed.length || note)) logIt(out, `${rrNo(out)} STAR${s.no ? ` ${s.no}` : ''}: ${changed.join(', ') || 'note'}${note ? ` (${note})` : ''}.`, by, position);
+  return out;
+}
+/** An action the state opened on the STAR (a mission tasked to an agency). */
+export function starAction(id, { text, agency = '', status = 'created', actionId = null, by, position } = {}) {
+  const r = store.get('requests', id); if (!r?.star) return null;
+  const now = new Date().toISOString();
+  const actions = [...(r.star.actions || [])];
+  if (actionId) { const a = actions.find(x => x.id === actionId); if (!a) return r; Object.assign(a, { status, at: now }); }
+  else { if (!text?.trim()) throw new Error('Describe the action.'); actions.push({ id: `a${actions.length + 1}`, n: actions.length + 1, text: text.trim(), agency, status, at: now, by: by || '' }); }
+  const out = store.put('requests', { id, star: { ...r.star, actions } });
+  const a = actionId ? actions.find(x => x.id === actionId) : actions[actions.length - 1];
+  logIt(out, `${rrNo(out)} STAR${r.star.no ? ` ${r.star.no}` : ''} action ${a.n}${a.agency ? ` (${a.agency})` : ''}: ${a.text}, ${ACTION_STATUS[a.status].toLowerCase()}.`, by, position);
+  return out;
+}
+/** The request written out for entry on the state's STAR board. */
+export function starText(r, { incident, jurisdiction = '' } = {}) {
+  const L = [
+    `STAR request${jurisdiction ? ` from ${jurisdiction}` : ''}${incident ? `, incident: ${incident.name}` : ''}${incident?.exercise ? ' (EXERCISE)' : ''}`,
+    `Local request number: ${rrNo(r)}`,
+    `Priority: ${PRIORITY[r.priority] || r.priority}`,
+    `Resource: ${qtyOf(r)} x ${r.kind}${r.type ? `, ${r.type}` : ''}`,
+    r.details ? `Specifications: ${r.details}` : '',
+    r.mission ? `Mission (what it will do): ${r.mission}` : '',
+    `Deliver or report to: ${r.deliverTo || 'not given'}`,
+    `Needed by: ${r.neededBy ? `${md(r.neededBy)} ${hm(r.neededBy)} ${zoneAbbr(r.neededBy)}` : 'not given'}`,
+    `Point of contact on arrival: ${[r.poc, r.pocPhone].filter(Boolean).join(', ') || 'not given'}`,
+    `Requested by: ${[r.requestedBy, r.requestedPosition, r.requestingAgency].filter(Boolean).join(', ')}`,
+    (r.tried || []).length ? `Local, mutual aid and regional sources tried: ${r.tried.map(sourceLabel).join(', ')}` : 'Sources tried before the state: none recorded',
+    r.substitutes ? `Would also accept: ${r.substitutes}` : '',
+  ];
+  return L.filter(Boolean).join('\n');
+}
