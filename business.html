@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Business & Infrastructure · EM Toolkit</title>
+<meta name="description" content="ESF 14 board: essential businesses open, limited or closed; infrastructure lifelines by provider; private sector liaison with offers of help and supply chain problems; and economic impact toward the SBA disaster declaration.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M5 27V12l7-5v6l7-5v6l8-5v18z' fill='%230d131c' stroke='%23c77dff' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/evacuation.css">
+<link rel="stylesheet" href="css/esf1.css">
+<link rel="stylesheet" href="css/publicworks.css">
+<link rel="stylesheet" href="css/firefighting.css">
+<link rel="stylesheet" href="css/health.css">
+<link rel="stylesheet" href="css/sar.css">
+<link rel="stylesheet" href="css/hazmat.css">
+<link rel="stylesheet" href="css/ag.css">
+<link rel="stylesheet" href="css/energy.css">
+<link rel="stylesheet" href="css/safety.css">
+<link rel="stylesheet" href="css/business.css">
+</head>
+<body class="evx pwx ffx hlx srx hzx agx enx psx bzx">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="evgrid">
+  <aside class="evpanel" id="panel">
+    <div class="evbar">
+      <label>Incident<select id="inc"></select></label>
+      <label>You are<input id="me" list="dirNames" placeholder="Your name" autocomplete="off"></label>
+    </div>
+    <div class="pwtabs" role="tablist">
+      <button role="tab" data-tab="biz" class="on">Businesses <span id="tnBiz"></span></button>
+      <button role="tab" data-tab="life">Lifelines <span id="tnLife"></span></button>
+      <button role="tab" data-tab="liaison">Liaison <span id="tnLia"></span></button>
+      <button role="tab" data-tab="econ">Impact <span id="tnEcon"></span></button>
+      <button class="small" id="bStatus" title="Business and infrastructure status in plain words for the briefing">Status</button>
+    </div>
+    <section id="statusBox" class="cform hidden"></section>
+    <div id="exNote"></div>
+    <div id="bzAlert"></div>
+    <div class="tally" id="tTally"></div>
+
+    <section class="pwtab" id="tab-biz">
+      <div class="evh"><h2>Businesses</h2><button class="small primary" data-add="biz">+ Business</button><button class="small" id="bFromLib">From the facilities library</button><button class="small" data-csv="biz">CSV</button></div>
+      <p class="hzhint">Grocery, pharmacy, fuel, hardware, banks and child care first: they decide how fast people can stay home and recover.</p>
+      <section class="cform hidden" id="f-biz"></section>
+      <div id="essTab"></div>
+      <div class="cfilter"><label>Show<select id="bFilter"><option value="">All</option><option value="ess">Essential services</option><option value="closed">Closed</option><option value="unknown">Not checked</option></select></label></div>
+      <div id="bizs"></div>
+    </section>
+
+    <section class="pwtab hidden" id="tab-life">
+      <div class="evh"><h2>Infrastructure lifelines</h2><button class="small primary" data-add="life">+ Report</button><button class="small" data-csv="life">CSV</button></div>
+      <p class="hzhint">Water and wastewater systems, telecom, cell, internet, broadcast, rail and pipelines by provider. Power and gas are on <a id="lnEnergy" href="energy.html">Energy</a>; roads on <a id="lnRoads" href="roads.html">Road Closures</a>.</p>
+      <section class="cform hidden" id="f-life"></section>
+      <div id="lifes"></div>
+    </section>
+
+    <section class="pwtab hidden" id="tab-liaison">
+      <div class="evh"><h2>Private sector liaison</h2><button class="small primary" data-add="contact">+ Contact</button><button class="small" data-csv="contact">CSV</button></div>
+      <p class="hzhint">Business and industry contacts are the agency's list, kept between incidents.</p>
+      <section class="cform hidden" id="f-contact"></section>
+      <div id="contacts"></div>
+      <div class="evh"><h2>Offers of help</h2><button class="small primary" data-add="offer">+ Offer</button><button class="small" data-csv="offer">CSV</button></div>
+      <section class="cform hidden" id="f-offer"></section>
+      <div id="offers"></div>
+      <div class="evh"><h2>Supply chain</h2><button class="small primary" data-add="supply">+ Problem</button><button class="small" data-csv="supply">CSV</button></div>
+      <section class="cform hidden" id="f-supply"></section>
+      <div id="supplies"></div>
+    </section>
+
+    <section class="pwtab hidden" id="tab-econ">
+      <div class="evh"><h2>Economic impact</h2><button class="small" data-csv="econ">CSV</button></div>
+      <div id="econ"></div>
+    </section>
+
+    <details class="rhow"><summary>How this works</summary>
+      <ol>
+        <li><b>Businesses:</b> each one with kind, open, limited, closed or not checked, damage, and when it expects to reopen. Essential services (grocery, pharmacy, fuel, hardware, banks, child care) are counted at the top; a closed essential service shows on the dashboard. Bring in businesses already in the facilities library, or add them.</li>
+        <li><b>Lifelines:</b> reports by provider for water, wastewater, landline and 911 trunks, cell, internet, broadcast, rail, pipelines and more: normal, degraded, outage or restored, customers affected and the restoration estimate. The latest report from each provider counts.</li>
+        <li><b>Liaison:</b> the agency's business and industry contacts; offers of help from businesses (goods, equipment, space, services) from offered to delivered or declined; and supply chain problems such as fuel, food, water, ice and building materials, from watch to critical.</li>
+        <li><b>Impact:</b> businesses closed and damaged, employees affected, estimated and uninsured losses, and progress toward the SBA administrative declaration: 25 homes and businesses with uninsured losses of 40% or more (type in the homes from the damage assessment), or 5 small businesses with substantial economic injury. Confirm the thresholds with TDEM before a request.</li>
+        <li><b>Status</b> writes the picture in plain words for the briefing. Every change goes on the incident log. Exercise records stay in their exercise.</li>
+      </ol>
+    </details>
+  </aside>
+  <div class="evmap"><div id="map"></div><div class="evlegend" id="legend"></div><div class="placing hidden" id="placing">Click the map to place it. <button class="small" id="bPlaceCancel">Cancel</button></div></div>
+</main>
+<datalist id="dirNames"></datalist>
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="vendor/maplibre-gl.js"></script>
+<script type="module" src="js/business.js"></script>
+</body>
+</html>

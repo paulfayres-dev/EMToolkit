@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Resource Inventory · EM Toolkit</title>
+<meta name="description" content="Shared resource inventory: each agency keeps its apparatus, equipment, capabilities, staffing and people with qualifications; linked agencies see what is available now for mutual aid, with a wildland strike team check.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='12' width='17' height='10' rx='2' fill='none' stroke='%23ff9f1c' stroke-width='2.5'/%3E%3Cpath d='M21 15h4l3 4v3h-7z' fill='none' stroke='%23ff9f1c' stroke-width='2.5'/%3E%3Ccircle cx='9' cy='24' r='2.5' fill='%23ff9f1c'/%3E%3Ccircle cx='24' cy='24' r='2.5' fill='%23ff9f1c'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/esf1.css">
+<link rel="stylesheet" href="css/evacuation.css">
+<link rel="stylesheet" href="css/hazmat.css">
+<link rel="stylesheet" href="css/sar.css">
+<link rel="stylesheet" href="css/publicworks.css">
+<link rel="stylesheet" href="css/cloud.css">
+</head>
+<body class="clx">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="clwrap">
+  <h1>Resource inventory</h1>
+  <div class="clnote" id="note"></div>
+  <div id="who"></div>
+  <div class="pwtabs cltabs" role="tablist">
+    <button role="tab" data-tab="board" class="on">Available now <span id="tnBoard"></span></button>
+    <button role="tab" data-tab="ours">Our inventory <span id="tnOurs"></span></button>
+    <button role="tab" data-tab="people">Our people <span id="tnPeople"></span></button>
+    <button role="tab" data-tab="all">All agencies <span id="tnAll"></span></button>
+  </div>
+  <section class="pwtab" id="tab-board">
+    <div class="clfilters"><label>Show<select id="bWild"><option value="wild">Wildland first, all kinds</option><option value="only">Wildland only</option></select></label><button class="small" data-csv="board">CSV</button></div>
+    <div id="strike"></div>
+    <div id="board"></div>
+    <div id="staffing"></div>
+    <div id="quals"></div>
+  </section>
+  <section class="pwtab hidden" id="tab-ours">
+    <div class="evh"><h2 id="oursTitle">Our inventory</h2><span class="btns" id="oursBtns"></span></div>
+    <section class="cform hidden" id="f-res"></section>
+    <section class="cform hidden" id="f-staff"></section>
+    <div id="ours"></div>
+  </section>
+  <section class="pwtab hidden" id="tab-people">
+    <div class="evh"><h2>Our people</h2><span class="btns" id="peopleBtns"></span></div>
+    <p class="hzhint">Names and phone numbers stay inside your agency. Agencies you share with see only how many people hold each qualification.</p>
+    <section class="cform hidden" id="f-person"></section>
+    <div class="clfilters"><label>Qualification<select id="pQual"><option value="">All</option></select></label></div>
+    <div id="people"></div>
+  </section>
+  <section class="pwtab hidden" id="tab-all">
+    <div class="clfilters"><label>Agency<select id="aAg"><option value="">All I can see</option></select></label><label>Kind<select id="aKind"><option value="">All</option><option value="apparatus">Apparatus</option><option value="equipment">Equipment</option><option value="capability">Capabilities</option></select></label><button class="small" data-csv="all">CSV</button></div>
+    <div id="all"></div>
+  </section>
+  <details class="rhow"><summary>How this works</summary>
+    <ol>
+      <li><b>Each agency keeps its own:</b> editors and admins add apparatus (engines by NWCG type, tenders, dozers, aircraft and more), equipment, capabilities (an engine strike team, structure protection, swiftwater) and today's staffing. Fire departments can bring in the units already on the Firefighting page.</li>
+      <li><b>Availability for mutual aid:</b> mark each item available, limited, local use only or not available, with an end time if the offer runs out. Available now lists everything in service and offered, across your agency and the agencies yours shares with.</li>
+      <li><b>Strike teams:</b> the page counts available wildland engines by type against Strike Team Leaders (STEN) available, the way a TIFMAS engine strike team of five engines and a leader is built.</li>
+      <li><b>People:</b> names, phone numbers, qualifications (NWCG codes such as FFT2, ENGB, STEN, DOZB, FALB) and red card dates stay inside your agency. Linked agencies see counts by qualification.</li>
+      <li><b>Sharing:</b> you see your own agency and the agencies yours has signed a sharing agreement with (Agencies page). Changes from other agencies appear while the page is open. If the server cannot be reached, the page shows the last copy it fetched, marked with its time.</li>
+      <li><b>Typing:</b> the types follow NWCG and FEMA resource typing; check them against the current NWCG, FEMA and TIFMAS lists before relying on them for a deployment.</li>
+    </ol>
+  </details>
+</main>
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="vendor/supabase.js"></script>
+<script type="module" src="js/inventory.js"></script>
+</body>
+</html>

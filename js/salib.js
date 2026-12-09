@@ -12,6 +12,7 @@ import { CONTAIN, NOTIFY, notifyMissing, assessReading, outsideArea, GASES, onAi
 import { siteTight, fill, SITE_KINDS, CALL_KINDS, callOpen, damageTotals, DESIGNATION_PCT, diseaseLive, DISEASE_STATUS, ACTION_KINDS } from './aglib.js';
 import { pointOpen, pointLevel, reliefState, staffing, curfewActive, secTotals, SEC_KINDS, POINT_KINDS, officers } from './pslib.js';
 import { outageNow, facLevel, fuelLeft, POWER as EPOWER, genLevel, genHours, GEN_STATUS, gasOpen, GAS_KINDS, gridNow, GRID } from './energylib.js';
+import { isEssential, BIZ_KINDS, lifelinesNow, lifeLevel, SECTORS, supplyOpen, COMMODITIES, SUPPLY_LEVEL, econ, SBA } from './bizlib.js';
 import { CHEMICALS } from './chem/db.js';
 import { hospitalsWithStatus, HOSP_STATUS, facsWithStatus, mfConcern, MF_STATUS, sceneSummary, phOpen, PH_KINDS } from './healthlib.js';
 
@@ -70,6 +71,10 @@ export const OPS = {
   pspoint: { label: 'Control points and posts needing staff or relief', icon: '🛡' },
   psshort: { label: 'Officers short of what the posts need', icon: '👮' },
   pssec: { label: 'Looting and security incidents (24 hours)', icon: '🚨' },
+  bizess: { label: 'Essential businesses closed (grocery, pharmacy, fuel, bank)', icon: '🏪' },
+  bizlife: { label: 'Water, phone, internet and other lifeline outages', icon: '🚰' },
+  bizsupply: { label: 'Supply chain shortages', icon: '🚚' },
+  bizsba: { label: 'SBA declaration counts reached', icon: '💲' },
   jicreview: { label: 'Public messages awaiting Policy Group approval', icon: '📣' },
   jicmedia: { label: 'Media inquiries past deadline', icon: '🎙' },
   jicrumor: { label: 'Rumors spreading', icon: '💬' },
@@ -97,7 +102,7 @@ export const ESF_VIEWS = {
   11: { hazards: ['heat', 'winter', 'fire', 'flood', 'tropical'], ops: ['incident', 'agcall', 'agsite', 'agdisease', 'agloss', 'needs'] },
   12: { hazards: sv(['tropical', 'winter', 'heat', 'severe', 'wind', 'civil']), ops: ['incident', 'engrid', 'enout', 'enfac', 'engen', 'engas', 'comms'] },
   13: { hazards: sv(['severe', 'tropical', 'flood', 'fire', 'winter', 'civil', 'marine']), ops: ['incident', 'pscurfew', 'pspoint', 'psshort', 'pssec', 'evac', 'closure', 'needs'] },
-  14: { hazards: sv(['tropical', 'winter', 'severe', 'flood', 'quake']), ops: ['incident', 'comms', 'pwsite'] },
+  14: { hazards: sv(['tropical', 'winter', 'severe', 'flood', 'quake']), ops: ['incident', 'bizess', 'bizlife', 'bizsupply', 'bizsba', 'enout', 'comms', 'pwsite'] },
   15: { hazards: HAZ_IDS, ops: ['jicreview', 'jicmedia', 'jicrumor', ...ALL_OPS.filter(k => !k.startsWith('jic'))] },
 };
 export const GENERAL = { hazards: HAZ_IDS, ops: ALL_OPS };
@@ -185,6 +190,10 @@ export function opsItems(data, { ops = ALL_OPS, now = Date.now() } = {}) {
   if (on.has('pspoint')) for (const p of mine('pspoints').filter(p => pointLevel(p, now) >= 3)) add('pspoint', pointLevel(p, now), p, `${POINT_KINDS[p.kind]?.short || ''} ${p.n || ''} ${p.name}: ${p.status === 'unstaffed' ? 'needs staff now' : 'relief overdue'}`.trim(), p.agency || '', `safety.html${q(p.incidentId)}`, p.lat != null ? pt(p) : null, p.status === 'unstaffed' ? 'Needs staff' : 'Relief');
   if (on.has('psshort')) for (const [incId, recs] of groupBy(mine('pspoints'), x => x.incidentId)) { const st = staffing(recs); if (st.short > 0) { const of = officers(mine('psunits').filter(u => u.incidentId === incId)); add('psshort', 3, recs[0], `Short ${st.short} officers for control points and posts`, `Need ${st.need}, assigned ${st.have}; ${of.onDuty} on duty${of.requested ? `, ${of.requested} requested` : ''}`, `safety.html${q(incId)}`, null, 'Short'); } }
   if (on.has('pssec')) for (const [incId, recs] of groupBy(mine('pssec'), x => x.incidentId)) { const t = secTotals(recs, { hours: 24, now }); if (t.n) add('pssec', Math.max(...Object.keys(t.by).map(k => SEC_KINDS[k]?.level || 1)), recs[0], `${t.n} security ${t.n === 1 ? 'incident' : 'incidents'} in 24 hours`, Object.entries(t.by).map(([k, c]) => `${c} ${(SEC_KINDS[k]?.label || k).toLowerCase()}`).join(', ') + (t.arrests ? `; ${t.arrests} arrests` : ''), `safety.html${q(incId)}`, null, 'Security'); }
+  if (on.has('bizess')) for (const [incId, recs] of groupBy(mine('bizsites').filter(b => isEssential(b) && b.status === 'closed'), x => x.incidentId)) { const by = {}; for (const b of recs) by[b.kind] = (by[b.kind] || 0) + 1; add('bizess', recs.some(b => ['grocery', 'pharmacy', 'fuel'].includes(b.kind)) ? 3 : 2, recs[0], `${recs.length} essential ${recs.length === 1 ? 'business' : 'businesses'} closed`, Object.entries(by).map(([k, c]) => `${c} ${(BIZ_KINDS[k]?.label || k).toLowerCase()}`).join(', '), `business.html${q(incId)}`, null, 'Closed'); }
+  if (on.has('bizlife')) for (const r of [...groupBy(mine('bizlife'), x => x.incidentId).values()].flatMap(v => lifelinesNow(v)).filter(r => lifeLevel(r) >= 3)) add('bizlife', lifeLevel(r), r, `${SECTORS[r.sector]?.label || r.sector} outage: ${r.provider || 'provider not given'}`, [r.customers ? `${Number(r.customers).toLocaleString('en-US')} customers` : '', r.etr ? `restoration ${r.etr}` : ''].filter(Boolean).join(', '), `business.html${q(r.incidentId)}`, r.lat != null ? pt(r) : null, 'Outage');
+  if (on.has('bizsupply')) for (const s of mine('bizsupply').filter(s => supplyOpen(s) && SUPPLY_LEVEL[s.level]?.level >= 2)) add('bizsupply', SUPPLY_LEVEL[s.level].level + 1, s, `${COMMODITIES[s.commodity] || s.commodity}: ${SUPPLY_LEVEL[s.level].label.toLowerCase()}`, s.where || '', `business.html${q(s.incidentId)}`, null, SUPPLY_LEVEL[s.level].label);
+  if (on.has('bizsba')) for (const [incId, recs] of groupBy(mine('bizsites'), x => x.incidentId)) { const e = econ(recs, { homes: +mine('bizecon').find(x => x.incidentId === incId)?.homes || 0 }); if (e.physicalMet || e.eidlMet) add('bizsba', 2, recs[0], 'SBA declaration count reached', [e.physicalMet ? `physical: ${e.sba40 + e.homes} of ${SBA.physical}` : '', e.eidlMet ? `economic injury: ${e.eidl} of ${SBA.eidl}` : ''].filter(Boolean).join('; '), `business.html${q(incId)}`, null, 'SBA'); }
   if (on.has('jicreview')) for (const m of mine('jicmsgs').filter(m => m.status === 'review')) add('jicreview', 2, m, `Awaiting Policy Group: ${m.title}`, m.submittedBy ? `Sent by ${m.submittedBy}` : 'Sent for approval', `jic.html${q(m.incidentId)}&msg=${encodeURIComponent(m.id)}`, null, 'Approve?');
   if (on.has('jicmedia')) for (const x of mine('jicmedia').filter(x => overdue(x, now))) add('jicmedia', 2, x, `Media past deadline: ${x.outlet}`, x.question.slice(0, 120), `jic.html${q(x.incidentId)}`, null, 'Past deadline');
   if (on.has('jicrumor')) for (const r of mine('jicrumors').filter(r => rumorOpen(r) && r.status !== 'responded' && (SPREAD[r.spread]?.rank || 0) >= 2)) add('jicrumor', r.spread === 'high' ? 3 : 2, r, `Rumor: ${r.heard}`, r.facts ? 'Facts verified; response not out yet' : 'Facts not verified yet', `jic.html${q(r.incidentId)}`, null, SPREAD[r.spread].label);

@@ -1,0 +1,7 @@
+/* Business and Infrastructure (ESF 14) */
+.bzx .ccard .ch select { max-width: 140px; }
+.bzsba { margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; }
+.bzsba .bar { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .08); overflow: hidden; margin: 4px 0 8px; }
+.bzsba .bar i { display: block; height: 100%; background: #c77dff; }
+.bzsba .met { color: #2ee6a6; font-weight: 600; }
+.bzsba input { width: 80px; padding: 4px 6px; }

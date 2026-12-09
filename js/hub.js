@@ -62,6 +62,12 @@ const MODULES = [
     text: 'Customers without power by utility over time with restoration estimates and a trend; hospitals, water plants, 911, shelters, nursing homes and cell sites on utility, generator or no power, with hours of fuel and the restoration priority list for the utility; generators with a fuel countdown; fuel stocks, stations and orders; gas leaks, pipeline incidents and the ERCOT grid condition.' },
   { id: 'safety', esf: [13], icon: '🛡', title: 'Public Safety', href: 'safety.html', phases: ['respond', 'recover'],
     text: 'Traffic control and access control points with the agency staffing each, officers needed and assigned, and a relief clock for each shift; re-entry rules at each access point with counts of residents, contractors and utility crews let in and people turned away; security posts at shelters, PODs and damaged areas, and patrol zones; the curfew with hours, area and order number; security incidents counted by kind; and law enforcement agencies, mutual aid and state requests against what the posts need.' },
+  { id: 'business', esf: [14], icon: '🏪', title: 'Business & Infrastructure', href: 'business.html', phases: ['respond', 'recover'],
+    text: 'Grocery stores, pharmacies, fuel stations, hardware stores, banks and child care open, limited or closed with what each needs to reopen; water, wastewater, phone, 911, cell, internet, broadcast, rail and pipeline lifelines by provider with customers out and restoration times; business contacts, offers of help and supply chain shortages; and business losses, employees affected and the SBA physical and economic injury declaration counts.' },
+  { id: 'inventory', esf: [4, 7, 13], icon: '🚛', title: 'Resource Inventory', href: 'inventory.html', phases: ['prepare', 'respond'],
+    text: 'Shared across agencies, with sign-in: each department keeps its apparatus (NWCG engine types, tenders, dozers, aircraft), equipment, capabilities, staffing and people with qualifications and red cards. Agencies with a signed sharing agreement see what is available now for mutual aid and whether the county can fill a wildland engine strike team; people show to them only as counts.' },
+  { id: 'agencies', esf: [5, 7], icon: '🤝', title: 'Agencies & Sharing', href: 'agencies.html', phases: ['prepare'],
+    text: 'Sign in by emailed link; agency members and roles; invitations; resource sharing agreements that one agency proposes and signs and the other signs or declines, with the signed text, names, times and an audit trail of every change.' },
   { id: 'fire', esf: [4], icon: '🚒', title: 'Firefighting', href: 'firefighting.html', phases: ['respond', 'prepare'],
     text: 'Every fire department and ESD with its units as available, committed, on mutual aid or out of service, and gaps in coverage; mutual aid and TIFMAS requests in and out with times for reimbursement; the burn ban, fire danger and the live fire weather outlook; hydrants out and fill sites on a map.' },
   { id: 'jic', esf: [15], icon: '📣', title: 'Joint Information Center', href: 'jic.html', phases: ['prepare', 'respond', 'recover'],
@@ -149,8 +155,8 @@ const ORG = [
     { k: 'liaison', icon: '🤝', t: 'Liaison', d: 'Point of contact for agency representatives, partners, volunteer groups and mutual aid.', tools: ['staging', 'requests'] }] },
   { g: 'Sections', items: [
     { k: 'ops', icon: '🚒', t: 'Operations', d: 'Directs the ESFs that do the work: field resources, assignments, protective actions.', tools: ['assign', 'field', 'staging', 'publicworks', 'fire', 'health', 'sar', 'hazmat', 'ag', 'energy', 'safety'], esfs: [1, 3, 4, 6, 8, 9, 10, 11, 12, 13, 15] },
-    { k: 'plan', icon: '🅿', t: 'Planning', d: 'Situation and resource status, the planning cycle, the Incident Action Plan and documentation.', tools: ['planningp', 'forms', 'field', 'pda'], esfs: [5, 14] },
-    { k: 'log', icon: '📦', t: 'Logistics', d: 'Orders, staff, supplies, facilities and communications for the response.', tools: ['requests', 'staging', 'comms'], esfs: [2, 7] },
+    { k: 'plan', icon: '🅿', t: 'Planning', d: 'Situation and resource status, the planning cycle, the Incident Action Plan and documentation.', tools: ['planningp', 'forms', 'field', 'pda', 'business'], esfs: [5, 14] },
+    { k: 'log', icon: '📦', t: 'Logistics', d: 'Orders, staff, supplies, facilities and communications for the response.', tools: ['requests', 'staging', 'inventory', 'comms'], esfs: [2, 7] },
     { k: 'fin', icon: '💲', t: 'Finance & Admin', d: 'Time, costs, procurement and claims: the records that drive reimbursement.', tools: ['costs'], esfs: [] }] },
 ];
 const POS = Object.fromEntries(ORG.flatMap(g => g.items).map(x => [x.k, x]));

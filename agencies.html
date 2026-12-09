@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agencies · EM Toolkit</title>
+<meta name="description" content="Sign in to the shared resource inventory; agency members, roles and invitations; and resource sharing agreements between agencies, proposed and signed by each agency's admin.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='10' cy='16' r='6' fill='none' stroke='%234cc9f0' stroke-width='2.5'/%3E%3Ccircle cx='22' cy='16' r='6' fill='none' stroke='%232ee6a6' stroke-width='2.5'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/esf1.css">
+<link rel="stylesheet" href="css/cloud.css">
+</head>
+<body class="clx">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="clwrap">
+  <h1>Agencies and sharing</h1>
+  <p class="hint">Sign in to keep your agency's resources in the shared inventory, and to link with other agencies so each can see the other's resources.</p>
+  <div class="clnote" id="note"></div>
+  <section class="clsec" id="signin"></section>
+  <section class="clsec hidden" id="mine"></section>
+  <section class="clsec hidden" id="members"></section>
+  <section class="clsec hidden" id="agreements"></section>
+  <section class="clsec hidden" id="audit"></section>
+  <section class="clsec hidden" id="platform"></section>
+  <details class="rhow" id="howto"><summary>How this works</summary>
+    <ol>
+      <li><b>Sign in</b> with your work email: the page emails you a one-time link. Open it on the same device and browser you asked from. There are no passwords.</li>
+      <li><b>Getting in:</b> the toolkit's developer sets up each agency and invites its first admin. The admin invites the agency's people by email and sets each one's role. Someone can also ask to join an agency; an admin approves. An invite takes effect when that person signs in with the invited email.</li>
+      <li><b>Roles:</b> admins approve people, set roles and sign agreements; editors keep the inventory; viewers read.</li>
+      <li><b>Sharing:</b> agencies see each other's resources only after both sign a sharing agreement. Either agency's admin proposes it and signs; the other agency's admin reads the same text and signs or declines. Either side can end it at any time, and sharing stops at once.</li>
+      <li><b>Electronic signatures:</b> each signature records the signer's typed name and title, the email account they signed in with, the time, and the version and fingerprint (SHA-256) of the text they signed. It is a simple electronic signature, not a third-party signing service; have your attorney confirm it is enough for your agencies.</li>
+      <li><b>What others see:</b> linked agencies see apparatus, equipment, capabilities, staffing and availability, and how many of your people hold each qualification. Names and phone numbers of people stay inside your agency.</li>
+      <li><b>Audit:</b> every change to agencies, people's access, agreements and the inventory is recorded with the signed-in account; admins can read their agency's trail.</li>
+    </ol>
+  </details>
+</main>
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="vendor/supabase.js"></script>
+<script type="module" src="js/agencies.js"></script>
+</body>
+</html>
