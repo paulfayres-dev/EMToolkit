@@ -10,6 +10,7 @@ import { overdue, rumorOpen, SPREAD } from './jiclib.js';
 import { reqOpen, PRIORITY, SITUATIONS, waited, parOverdue, parAge } from './sarlib.js';
 import { CONTAIN, NOTIFY, notifyMissing, assessReading, outsideArea, GASES, onAir, airState } from './hazmatlib.js';
 import { siteTight, fill, SITE_KINDS, CALL_KINDS, callOpen, damageTotals, DESIGNATION_PCT, diseaseLive, DISEASE_STATUS, ACTION_KINDS } from './aglib.js';
+import { pointOpen, pointLevel, reliefState, staffing, curfewActive, secTotals, SEC_KINDS, POINT_KINDS, officers } from './pslib.js';
 import { outageNow, facLevel, fuelLeft, POWER as EPOWER, genLevel, genHours, GEN_STATUS, gasOpen, GAS_KINDS, gridNow, GRID } from './energylib.js';
 import { CHEMICALS } from './chem/db.js';
 import { hospitalsWithStatus, HOSP_STATUS, facsWithStatus, mfConcern, MF_STATUS, sceneSummary, phOpen, PH_KINDS } from './healthlib.js';
@@ -65,6 +66,10 @@ export const OPS = {
   enfac: { label: 'Critical facilities without power or low on fuel', icon: '🏭' },
   engen: { label: 'Generators low on fuel or down', icon: '⛽' },
   engas: { label: 'Gas leaks and pipeline incidents', icon: '🔥' },
+  pscurfew: { label: 'Curfew in effect', icon: '🌙' },
+  pspoint: { label: 'Control points and posts needing staff or relief', icon: '🛡' },
+  psshort: { label: 'Officers short of what the posts need', icon: '👮' },
+  pssec: { label: 'Looting and security incidents (24 hours)', icon: '🚨' },
   jicreview: { label: 'Public messages awaiting Policy Group approval', icon: '📣' },
   jicmedia: { label: 'Media inquiries past deadline', icon: '🎙' },
   jicrumor: { label: 'Rumors spreading', icon: '💬' },
@@ -91,7 +96,7 @@ export const ESF_VIEWS = {
   10: { hazards: sv(['severe', 'flood', 'tropical', 'wind', 'quake', 'air', 'civil']), ops: ['incident', 'hzleak', 'hzread', 'hzentry', 'hznotify', 'evac', 'needs'] },
   11: { hazards: ['heat', 'winter', 'fire', 'flood', 'tropical'], ops: ['incident', 'agcall', 'agsite', 'agdisease', 'agloss', 'needs'] },
   12: { hazards: sv(['tropical', 'winter', 'heat', 'severe', 'wind', 'civil']), ops: ['incident', 'engrid', 'enout', 'enfac', 'engen', 'engas', 'comms'] },
-  13: { hazards: sv(['severe', 'tropical', 'flood', 'fire', 'winter', 'civil', 'marine']), ops: ['incident', 'evac', 'closure', 'needs'] },
+  13: { hazards: sv(['severe', 'tropical', 'flood', 'fire', 'winter', 'civil', 'marine']), ops: ['incident', 'pscurfew', 'pspoint', 'psshort', 'pssec', 'evac', 'closure', 'needs'] },
   14: { hazards: sv(['tropical', 'winter', 'severe', 'flood', 'quake']), ops: ['incident', 'comms', 'pwsite'] },
   15: { hazards: HAZ_IDS, ops: ['jicreview', 'jicmedia', 'jicrumor', ...ALL_OPS.filter(k => !k.startsWith('jic'))] },
 };
@@ -176,6 +181,10 @@ export function opsItems(data, { ops = ALL_OPS, now = Date.now() } = {}) {
   if (on.has('enfac')) for (const f of mine('enfacs').filter(f => facLevel(f, now) >= 3)) add('enfac', facLevel(f, now), f, `${f.name}: ${f.power === 'none' ? 'no power' : `${fuelLeft(f.fuelHours, f.fuelAt, now)} h of generator fuel`}`, f.priority ? `Restoration priority ${f.priority}` : '', `energy.html${q(f.incidentId)}`, f.lat != null ? pt(f) : null, f.power === 'none' ? 'No power' : 'Low fuel');
   if (on.has('engen')) for (const g of mine('engens').filter(g => genLevel(g, now) >= 3)) add('engen', genLevel(g, now), g, `Generator ${g.name}: ${g.status === 'down' ? 'down' : `${genHours(g, now)} h of fuel left`}`, g.status === 'down' ? 'Needs repair or replacement' : 'Refuel now', `energy.html${q(g.incidentId)}`, null, g.status === 'down' ? GEN_STATUS.down.label : 'Refuel');
   if (on.has('engas')) for (const x of mine('engas').filter(gasOpen).filter(x => ['leak', 'pipeline'].includes(x.kind) || (x.customers || 0) > 0)) add('engas', GAS_KINDS[x.kind]?.level || 2, x, `${GAS_KINDS[x.kind].label}: ${x.where || 'marked location'}`, `${x.customers ? `${x.customers.toLocaleString('en-US')} customers` : ''}${x.operator ? ` · ${x.operator}` : ''}`, `energy.html${q(x.incidentId)}`, x.lat != null ? pt(x) : null, GAS_KINDS[x.kind].label);
+  if (on.has('pscurfew')) for (const c of mine('pscurfews').filter(c => curfewActive(c, now))) add('pscurfew', 2, c, `Curfew in effect: ${c.area || 'area'}`, `${c.start} to ${c.end}${c.order ? `, order ${c.order}` : ''}`, `safety.html${q(c.incidentId)}`, null, 'Curfew');
+  if (on.has('pspoint')) for (const p of mine('pspoints').filter(p => pointLevel(p, now) >= 3)) add('pspoint', pointLevel(p, now), p, `${POINT_KINDS[p.kind]?.short || ''} ${p.n || ''} ${p.name}: ${p.status === 'unstaffed' ? 'needs staff now' : 'relief overdue'}`.trim(), p.agency || '', `safety.html${q(p.incidentId)}`, p.lat != null ? pt(p) : null, p.status === 'unstaffed' ? 'Needs staff' : 'Relief');
+  if (on.has('psshort')) for (const [incId, recs] of groupBy(mine('pspoints'), x => x.incidentId)) { const st = staffing(recs); if (st.short > 0) { const of = officers(mine('psunits').filter(u => u.incidentId === incId)); add('psshort', 3, recs[0], `Short ${st.short} officers for control points and posts`, `Need ${st.need}, assigned ${st.have}; ${of.onDuty} on duty${of.requested ? `, ${of.requested} requested` : ''}`, `safety.html${q(incId)}`, null, 'Short'); } }
+  if (on.has('pssec')) for (const [incId, recs] of groupBy(mine('pssec'), x => x.incidentId)) { const t = secTotals(recs, { hours: 24, now }); if (t.n) add('pssec', Math.max(...Object.keys(t.by).map(k => SEC_KINDS[k]?.level || 1)), recs[0], `${t.n} security ${t.n === 1 ? 'incident' : 'incidents'} in 24 hours`, Object.entries(t.by).map(([k, c]) => `${c} ${(SEC_KINDS[k]?.label || k).toLowerCase()}`).join(', ') + (t.arrests ? `; ${t.arrests} arrests` : ''), `safety.html${q(incId)}`, null, 'Security'); }
   if (on.has('jicreview')) for (const m of mine('jicmsgs').filter(m => m.status === 'review')) add('jicreview', 2, m, `Awaiting Policy Group: ${m.title}`, m.submittedBy ? `Sent by ${m.submittedBy}` : 'Sent for approval', `jic.html${q(m.incidentId)}&msg=${encodeURIComponent(m.id)}`, null, 'Approve?');
   if (on.has('jicmedia')) for (const x of mine('jicmedia').filter(x => overdue(x, now))) add('jicmedia', 2, x, `Media past deadline: ${x.outlet}`, x.question.slice(0, 120), `jic.html${q(x.incidentId)}`, null, 'Past deadline');
   if (on.has('jicrumor')) for (const r of mine('jicrumors').filter(r => rumorOpen(r) && r.status !== 'responded' && (SPREAD[r.spread]?.rank || 0) >= 2)) add('jicrumor', r.spread === 'high' ? 3 : 2, r, `Rumor: ${r.heard}`, r.facts ? 'Facts verified; response not out yet' : 'Facts not verified yet', `jic.html${q(r.incidentId)}`, null, SPREAD[r.spread].label);

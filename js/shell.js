@@ -31,6 +31,7 @@ export const MODULES = [
   { id: 'hazmat', label: 'Oil & Hazmat', href: 'hazmat.html', icon: '☣', incident: true },
   { id: 'ag', label: 'Agriculture & Animals', href: 'ag.html', icon: '🌾', incident: true },
   { id: 'energy', label: 'Energy', href: 'energy.html', icon: '⚡', incident: true },
+  { id: 'safety', label: 'Public Safety', href: 'safety.html', icon: '🛡', incident: true },
   { id: 'jic', label: 'Joint Information Center', href: 'jic.html', icon: '📣', incident: true },
   { id: 'comms', label: 'Communications', href: 'comms.html', icon: '📡', incident: true },
   { id: 'staging', label: 'Staging', href: 'staging.html', icon: '🅢', incident: true },

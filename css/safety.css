@@ -1,0 +1,15 @@
+/* Public Safety and Security (ESF 13) */
+.psx .evh { flex-wrap: wrap; }
+.psx .ccard .ch select { max-width: 150px; }
+.pscurf { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; margin: 0 0 8px; padding: 8px 12px; border: 1px solid var(--c); border-left: 6px solid var(--c); border-radius: 8px; background: color-mix(in srgb, var(--c) 10%, transparent); }
+.pscurf b { color: var(--c); }
+.pscurf span { font-size: 12px; color: var(--muted); }
+.psent { display: flex; flex-wrap: wrap; gap: 6px 10px; margin: 6px 10px 8px; }
+.psent label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--muted); }
+.psent input { width: 76px; padding: 4px 6px; }
+.psent .tot { align-self: flex-end; font-size: 12.5px; }
+.psallow { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 4px 0 8px; font-size: 12.5px; }
+.psallow label { display: flex; flex-direction: row; align-items: center; gap: 5px; }
+.psgap { margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; }
+.psgap b.short { color: #ff3b5c; }
+.psgap ul { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; }

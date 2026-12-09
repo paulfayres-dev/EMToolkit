@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Public Safety · EM Toolkit</title>
+<meta name="description" content="ESF 13 public safety and security board: traffic and access control points with staffing, shift relief and re-entry counts, security posts and patrols, the curfew, security incidents by kind, and law enforcement resources against what the posts need.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3l11 4v8c0 7-5 12-11 14C10 27 5 22 5 15V7z' fill='%230d131c' stroke='%234cc9f0' stroke-width='2'/%3E%3Cpath d='M16 10l2 4h4l-3 3 1 4-4-2-4 2 1-4-3-3h4z' fill='%234cc9f0'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/evacuation.css">
+<link rel="stylesheet" href="css/esf1.css">
+<link rel="stylesheet" href="css/publicworks.css">
+<link rel="stylesheet" href="css/firefighting.css">
+<link rel="stylesheet" href="css/health.css">
+<link rel="stylesheet" href="css/sar.css">
+<link rel="stylesheet" href="css/hazmat.css">
+<link rel="stylesheet" href="css/ag.css">
+<link rel="stylesheet" href="css/energy.css">
+<link rel="stylesheet" href="css/safety.css">
+</head>
+<body class="evx pwx ffx hlx srx hzx agx enx psx">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="evgrid">
+  <aside class="evpanel" id="panel">
+    <div class="evbar">
+      <label>Incident<select id="inc"></select></label>
+      <label>You are<input id="me" list="dirNames" placeholder="Your name" autocomplete="off"></label>
+    </div>
+    <div class="pwtabs" role="tablist">
+      <button role="tab" data-tab="tcp" class="on">Traffic &amp; access <span id="tnTcp"></span></button>
+      <button role="tab" data-tab="sec">Security <span id="tnSec"></span></button>
+      <button role="tab" data-tab="le">Law enforcement <span id="tnLe"></span></button>
+      <button class="small" id="bStatus" title="Public safety status in plain words for the briefing">Status</button>
+    </div>
+    <section id="statusBox" class="cform hidden"></section>
+    <div id="exNote"></div>
+    <div id="curfBar"></div>
+    <div id="psAlert"></div>
+    <div class="tally" id="tTally"></div>
+
+    <section class="pwtab" id="tab-tcp">
+      <div class="evh"><h2>Traffic and access control</h2><button class="small primary" data-add="tcp">+ Traffic control point</button><button class="small" data-add="acp">+ Access control point</button><button class="small" data-csv="tcp">CSV</button></div>
+      <p class="hzhint">Traffic control points move traffic around closures and along evacuation routes; access control points keep people out of closed or evacuated areas and let re-entry through by the rules set. Road closures themselves are on <a id="lnRoads" href="roads.html">Road Closures</a>; evacuation areas on <a id="lnEvac" href="evacuation.html">Evacuation</a>.</p>
+      <section class="cform hidden" id="f-point"></section>
+      <div class="cfilter"><label>Show<select id="tFilter"><option value="">Open</option><option value="need">Needs staff or relief</option><option value="closed">Closed</option></select></label></div>
+      <div id="tcps"></div>
+    </section>
+
+    <section class="pwtab hidden" id="tab-sec">
+      <div class="evh"><h2>Security posts and patrols</h2><button class="small primary" data-add="post">+ Security post</button><button class="small" data-add="patrol">+ Patrol zone</button><button class="small" data-csv="post">CSV</button></div>
+      <section class="cform hidden" id="f-post"></section>
+      <div id="posts"></div>
+      <div class="evh"><h2>Curfew</h2><button class="small primary" data-add="curfew">+ Curfew</button><button class="small" data-csv="curfew">CSV</button></div>
+      <section class="cform hidden" id="f-curfew"></section>
+      <div id="curfews"></div>
+      <div class="evh"><h2>Security incidents</h2><button class="small primary" data-add="sec">+ Incident</button><button class="small" data-csv="sec">CSV</button></div>
+      <p class="hzhint">Counts by kind for the picture, not case files: give the case or report number and keep the details in the agency's records system.</p>
+      <section class="cform hidden" id="f-sec"></section>
+      <div id="secTot"></div>
+      <div id="secs"></div>
+    </section>
+
+    <section class="pwtab hidden" id="tab-le">
+      <div class="evh"><h2>Law enforcement resources</h2><button class="small primary" data-add="unit">+ Agency or unit</button><button class="small" data-add="req">+ Request to the state</button><button class="small" data-csv="le">CSV</button></div>
+      <section class="cform hidden" id="f-unit"></section>
+      <div id="gap"></div>
+      <div id="units"></div>
+    </section>
+
+    <details class="rhow"><summary>How this works</summary>
+      <ol>
+        <li><b>Traffic and access:</b> each traffic control point and access control point with where it is, the road closure or evacuation area it serves, the agency staffing it, how many officers it needs and has, and when the shift ends. Relief due within 30 minutes shows in yellow, past due in red; <b>Relieved</b> starts the next shift. Access control points keep the re-entry rules (who may pass and with what) and counts of residents, contractors, utility crews and others let in, and how many were turned away.</li>
+        <li><b>Security:</b> posts at shelters, PODs, the EOC, damaged business districts and evacuated neighborhoods, and patrol zones, staffed and relieved the same way. The curfew: area, daily hours, the order number and who issued it; when it is in effect a bar runs across the top of the page. Security incidents (looting, theft, trespass, fraud, price gouging, disturbances) as counts by kind with arrests.</li>
+        <li><b>Law enforcement:</b> each agency or unit committed (sheriff, police, constables, DPS, mutual aid), officers and shift, and requests to the state with their request number. The page sets the officers the open points and posts need against those assigned and lists the gaps.</li>
+        <li>Typed names are not verified: the page records what you type. <b>Status</b> writes the picture in plain words for the briefing. Every change goes on the incident log. Exercise records stay in their exercise.</li>
+      </ol>
+    </details>
+  </aside>
+  <div class="evmap"><div id="map"></div><div class="evlegend" id="legend"></div><div class="placing hidden" id="placing">Click the map to place it. <button class="small" id="bPlaceCancel">Cancel</button></div></div>
+</main>
+<datalist id="dirNames"></datalist>
+<datalist id="agNames"></datalist>
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="vendor/maplibre-gl.js"></script>
+<script type="module" src="js/safety.js"></script>
+</body>
+</html>

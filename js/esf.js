@@ -46,6 +46,7 @@ export const TOOLS = {
   hazmat: { label: 'Oil & Hazmat', href: 'hazmat.html', icon: '☣', esf: [10], inc: true },
   ag: { label: 'Agriculture & Animals', href: 'ag.html', icon: '🌾', esf: [11], inc: true },
   energy: { label: 'Energy', href: 'energy.html', icon: '⚡', esf: [12], inc: true },
+  safety: { label: 'Public Safety', href: 'safety.html', icon: '🛡', esf: [13], inc: true },
   jic: { label: 'Joint Information Center', href: 'jic.html', icon: '📣', esf: [15], inc: true },
   comms: { label: 'Communications', href: 'comms.html', icon: '📡', esf: [2], inc: true },
   messages: { label: 'Messages', href: 'messages.html', icon: '✉', esf: [2] },
@@ -65,6 +66,7 @@ const STEP = {
   release: { title: 'Track the release and notifications', esf: 10, tool: 'hazmat', why: 'Containment, the regulatory calls with report numbers, air monitoring against the limits, hot zone entries on air, and decon.', done: (i) => has('hzreleases', i) },
   animals: { title: 'Pets, livestock and agriculture', esf: 11, tool: 'ag', why: 'Pet shelters next to people shelters, livestock holding, animal calls, and crop and livestock losses for the USDA reports.', done: (i) => has('agsites', i) || has('agcalls', i) || has('agdamage', i) },
   power: { title: 'Power, generators and fuel', esf: 12, tool: 'energy', why: 'Customers out by utility, critical facilities without power or low on generator fuel, the restoration priority list, generators and fuel, and the ERCOT grid.', done: (i) => has('enoutages', i) || has('enfacs', i) || has('engens', i) },
+  security: { title: 'Traffic control, security and law enforcement', esf: 13, tool: 'safety', why: 'Traffic and access control points staffed and relieved, re-entry counts, security at shelters and damaged areas, the curfew, and officers on duty against what the posts need.', done: (i) => has('pspoints', i) || has('psunits', i) },
   sizeFire: { title: 'Size up the fire', esf: 4, tool: 'wildland', why: 'Fire behavior, spread and the perimeter. Draw what is threatened as an area.', done: (i) => has('areas', i, a => a.source === 'wildfire') },
   inform: { title: 'Keep the public and media informed', esf: 15, tool: 'jic', why: 'The PIO drafts updates, the Policy Group approves and delivers them; media inquiries, rumor control and the briefing schedule.', done: (i) => has('jicmsgs', i, m => m.status === 'released') },
   fireres: { title: 'Fire departments and mutual aid', esf: 4, tool: 'fire', why: 'Which units are committed and which are free, gaps in coverage, mutual aid and TIFMAS requests in and out, water supply and the burn ban.', done: (i) => has('firestatus', i) || has('firemutual', i) },
@@ -86,14 +88,14 @@ const STEP = {
 };
 /** Incident types (the Incident Log's list), each with its first steps and lead ESFs. */
 export const PLAYBOOKS = {
-  Hazmat: { lead: [10, 13, 6, 15], steps: ['sizeHaz', 'release', 'protect', 'medical', 'evac', 'warn', 'inform', 'resources', 'plan'] },
-  'Wildland fire': { lead: [4, 13, 6, 15], steps: ['sizeFire', 'fireres', 'protect', 'evac', 'warn', 'inform', 'resources', 'plan'] },
-  Tornado: { lead: [9, 3, 6, 5], steps: ['sizeDamage', 'sar', 'medical', 'power', 'shelter', 'animals', 'warn', 'inform', 'debris', 'resources', 'plan'] },
-  'Severe weather': { lead: [3, 9, 6, 5], steps: ['sizeDamage', 'sar', 'medical', 'power', 'shelter', 'animals', 'warn', 'inform', 'debris', 'resources', 'plan'] },
-  Flood: { lead: [3, 9, 13, 6], steps: ['sizeFlood', 'roads', 'protect', 'evac', 'transport', 'warn', 'inform', 'sar', 'medical', 'animals', 'debris', 'resources', 'plan'] },
+  Hazmat: { lead: [10, 13, 6, 15], steps: ['sizeHaz', 'release', 'protect', 'medical', 'evac', 'security', 'warn', 'inform', 'resources', 'plan'] },
+  'Wildland fire': { lead: [4, 13, 6, 15], steps: ['sizeFire', 'fireres', 'protect', 'evac', 'security', 'warn', 'inform', 'resources', 'plan'] },
+  Tornado: { lead: [9, 3, 6, 5], steps: ['sizeDamage', 'sar', 'medical', 'power', 'shelter', 'animals', 'security', 'warn', 'inform', 'debris', 'resources', 'plan'] },
+  'Severe weather': { lead: [3, 9, 6, 5], steps: ['sizeDamage', 'sar', 'medical', 'power', 'shelter', 'animals', 'security', 'warn', 'inform', 'debris', 'resources', 'plan'] },
+  Flood: { lead: [3, 9, 13, 6], steps: ['sizeFlood', 'roads', 'protect', 'evac', 'security', 'transport', 'warn', 'inform', 'sar', 'medical', 'animals', 'debris', 'resources', 'plan'] },
   'Winter storm': { lead: [12, 3, 6, 8], steps: ['sizeGen', 'roads', 'shelter', 'power', 'animals', 'medical', 'warn', 'inform', 'resources', 'plan'] },
-  'Hurricane / tropical': { lead: [5, 13, 6, 1], steps: ['sizeGen', 'protect', 'evac', 'transport', 'medical', 'power', 'animals', 'warn', 'inform', 'roads', 'comms', 'debris', 'resources', 'plan'] },
-  Earthquake: { lead: [9, 3, 6, 8], steps: ['sizeDamage', 'sar', 'medical', 'power', 'shelter', 'animals', 'comms', 'warn', 'inform', 'debris', 'resources', 'plan'] },
+  'Hurricane / tropical': { lead: [5, 13, 6, 1], steps: ['sizeGen', 'protect', 'evac', 'security', 'transport', 'medical', 'power', 'animals', 'warn', 'inform', 'roads', 'comms', 'debris', 'resources', 'plan'] },
+  Earthquake: { lead: [9, 3, 6, 8], steps: ['sizeDamage', 'sar', 'medical', 'power', 'shelter', 'animals', 'security', 'comms', 'warn', 'inform', 'debris', 'resources', 'plan'] },
   Other: { lead: [5], steps: ['sizeGen', 'protect', 'warn', 'inform', 'resources', 'plan'] },
 };
 export const playbookOf = (type) => PLAYBOOKS[type] || PLAYBOOKS.Other;
