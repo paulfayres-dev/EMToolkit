@@ -145,3 +145,34 @@ export function barcodeSvg(text, h = 50) {
 
 const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
 export const csv = (rows) => rows.map(r => r.map(q).join(',')).join('\n');
+
+// ── funding, disposition and custody ────────────────────────────────────
+/** Why an item left the inventory. A disposed item leaves active lists but its record stays. */
+export const DISPOSITIONS = { transferred: 'Transferred', sold: 'Sold', scrapped: 'Scrapped', lost: 'Lost or stolen', returned: 'Returned to owner' };
+export const isDisposed = (r) => !!r?.disposition;
+/** Who holds an item now: the latest custody row for it, if that row is a check-out. */
+export function currentHolder(rows = [], resourceId) {
+  const mine = rows.filter(x => x.resource_id === resourceId && !x.deleted_at).sort((a, b) => ms(b.at) - ms(a.at) || String(b.created_at || '').localeCompare(String(a.created_at || '')));
+  const last = mine[0];
+  return last && last.action === 'out' ? { holder: last.holder, person_id: last.person_id || null, since: last.at, incident: last.incident || '', row: last } : null;
+}
+/** Items out longer than `days`, oldest first. */
+export function overdueOut(rows = [], resources = [], now = Date.now(), days = 14) {
+  const out = [];
+  for (const r of resources) { const h = currentHolder(rows, r.id); if (h && (ms(now) - ms(h.since)) / DAY > days) out.push({ resource: r, ...h, daysOut: Math.floor((ms(now) - ms(h.since)) / DAY) }); }
+  return out.sort((a, b) => b.daysOut - a.daysOut);
+}
+/** Check in only what is out; check out only what is in. Returns an error message or ''. */
+export function custodyProblem(rows, resourceId, action, holder) {
+  const h = currentHolder(rows, resourceId);
+  if (action === 'out' && h) return `Already checked out to ${h.holder}. Check it in first.`;
+  if (action === 'out' && !String(holder || '').trim()) return 'Say who has it.';
+  if (action === 'in' && !h) return 'It is not checked out.';
+  return '';
+}
+/** Custody log as CSV rows, newest first. nameOf(resource_id) gives the item name. */
+export function custodyRows(rows = [], nameOf = (id) => id) {
+  const out = [['When', 'Item', 'Action', 'Holder', 'Incident', 'Note']];
+  for (const x of [...rows].filter(r => !r.deleted_at).sort((a, b) => ms(b.at) - ms(a.at))) out.push([x.at, nameOf(x.resource_id), x.action === 'out' ? 'Checked out' : 'Checked in', x.holder, x.incident, x.note]);
+  return out;
+}

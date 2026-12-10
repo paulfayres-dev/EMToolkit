@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="css/publicworks.css">
 <link rel="stylesheet" href="css/cloud.css">
 <link rel="stylesheet" href="css/readiness.css">
+<link rel="stylesheet" href="css/volunteers.css">
 </head>
 <body class="clx">
 <header class="topbar"><a class="brand" href="./"></a></header>
@@ -24,6 +25,7 @@
   <h1>Readiness</h1>
   <div class="clnote" id="note"></div>
   <div id="who"></div>
+  <div id="checkin"></div>
   <div id="mine"></div>
   <div class="pwtabs cltabs" role="tablist">
     <button role="tab" data-tab="today" class="on">Today <span id="tnToday"></span></button>
@@ -38,7 +40,7 @@
     <div class="evh"><h2>People and qualifications</h2><span class="btns" id="peopleBtns"></span></div>
     <p class="hzhint">Names, phone numbers and email addresses stay inside your agency. A person's email is how they answer callouts: when they sign in with that email, the callouts sent to them appear at the top of this page.</p>
     <section class="cform hidden" id="f-person"></section>
-    <div class="clfilters"><label>Group<select id="pGrp"><option value="">All</option></select></label><label>Show<select id="pShow"><option value="">Everyone</option><option value="alerts">Expired or due soon</option><option value="missing">Missing a required qualification</option></select></label></div>
+    <div class="clfilters"><label>Kind<select id="pKind"><option value="">Everyone</option><option value="staff">Staff</option><option value="volunteer">Volunteers</option></select></label><label>Group<select id="pGrp"><option value="">All</option></select></label><label>Show<select id="pShow"><option value="">Everyone</option><option value="alerts">Expired or due soon</option><option value="missing">Missing a required qualification</option></select></label></div>
     <div id="people"></div>
     <details class="clsec rdset" id="setup"><summary><b>Qualification rules and minimum staffing</b></summary><div id="setupBody"></div></details>
   </section>
@@ -72,15 +74,20 @@
       <li><b>Required qualifications:</b> say which group must hold which qualification (for example, everyone in Swiftwater holds SWT). People missing one are flagged.</li>
       <li><b>On call and minimum staffing:</b> add shifts, one-off or repeating daily or weekly. Minimum rules count who is on call (team-wide, by group, or by qualification). The page checks the next seven days at every shift change and lists each gap.</li>
       <li><b>Training and exercises:</b> plan a session, invite people, mark who attended and their hours. Approving a session gives attendees the qualification it carries, dated that day. The hours table and CSV cover any date range.</li>
+      <li><b>Check-in:</b> each session has a check-in QR code. A member who scans it and signs in with the email on their roster record checks themselves in, from 2 hours before the start to 2 hours after the end. That is their own claim: staff still approve attendance. The printable sign-in sheet lists everyone invited, with blank lines for walk-ins.</li>
       <li><b>Callouts:</b> pick groups, qualifications, people, or who is on call. The page records who it went to and their answers, and lists who has not answered once the escalation time passes. <b>It does not send text messages or place calls by itself.</b> It gives you text, email and call links that open your own phone or mail app. Sending real SMS or voice alerts automatically needs a paid service such as Twilio, with its own account and key.</li>
+      <li><b>Staff and volunteers:</b> each person is staff or a volunteer. Volunteers count toward groups and callouts like anyone else; their status, background check and hours are kept on the Volunteers page.</li>
       <li><b>Exercises:</b> mark a callout or session as an exercise and it is tagged EX everywhere and its text starts with EXERCISE.</li>
       <li><b>Records:</b> every change is stamped with who made it and when, and kept in the agency's audit log. Phone numbers and email addresses are kept out of that log.</li>
     </ol>
   </details>
 </main>
+<div id="qrbox" class="vqrbox hidden"></div>
+<div id="sheet" class="vsheet"></div>
 <div id="toast" class="toast hidden" role="status"></div>
 <script src="vendor/supabase.js"></script>
 <script src="vendor/maplibre-gl.js"></script>
+<script src="vendor/qrcode.js"></script>
 <script type="module" src="js/readiness.js"></script>
 </body>
 </html>

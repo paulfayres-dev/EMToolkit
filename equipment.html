@@ -36,7 +36,7 @@
   <section class="pwtab hidden" id="tab-items">
     <div class="evh"><h2>Items and kits</h2><span class="btns" id="itemBtns"></span></div>
     <p class="hzhint">These are your agency's items from the <a href="inventory.html">Resource Inventory</a>. Add new ones there; here you give each a scan code, put it in a kit or vehicle, and keep its warranty date and history.</p>
-    <div class="clfilters"><label>Find<input id="iFind" placeholder="Name, kind or code"></label></div>
+    <div class="clfilters"><label>Find<input id="iFind" placeholder="Name, kind, code or funding"></label><label>Show<select id="iShow"><option value="">Active items</option><option value="out">Checked out</option><option value="gone">Disposed</option></select></label></div>
     <div id="items"></div>
   </section>
   <section class="pwtab hidden" id="tab-plans">
@@ -75,6 +75,8 @@
       <li><b>Kits:</b> put an item inside a kit or vehicle. The kit shows what it holds; moving the kit does not move its records.</li>
       <li><b>Supplies:</b> each lot has a quantity, a minimum and an expiry date. Every change is a move with a reason and, when used on a response, the incident, so you can show what each incident used.</li>
       <li><b>Scanning:</b> a code can be printed as a barcode label, come from a QR code, or be written to an NFC tag. The camera needs a browser with barcode detection (Chrome on Android and some others); NFC needs Chrome on Android. Elsewhere, type the code or use a handheld scanner.</li>
+      <li><b>Custody:</b> check an item out to a person, crew or agency, with the incident, and check it in when it comes back. The item shows who has it and since when, the Due tab lists everything out and flags anything out longer than 14 days, and Custody CSV gives the full log.</li>
+      <li><b>Funding and disposal:</b> record the funding source (for example a grant) and any use restrictions on each item. When an item is sold, transferred, scrapped, lost or returned, record the disposition and date: it leaves the active lists but its record stays under Show: Disposed. Check the grant terms before disposing of grant-funded equipment.</li>
       <li><b>Records:</b> every change is stamped with who and when, and kept in the agency's audit log. Only your agency sees this page.</li>
     </ol>
   </details>

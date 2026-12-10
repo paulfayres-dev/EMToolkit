@@ -299,3 +299,57 @@ export function guessSource(s) {
   return SOURCES.find(o => o.id === x || o.label.toLowerCase() === x)?.id
     || (/ham|ares|races|amateur/.test(x) ? 'ham' : /spotter|skywarn/.test(x) ? 'skywarn' : /fire|ems/.test(x) ? 'fire' : /police|sheriff|law|pd|so\b/.test(x) ? 'le' : /public|citizen/.test(x) ? 'public' : '911');
 }
+
+// ── assessment areas and the damage roll-up ─────────────────────────────
+// An assessment area is a polygon a team is assigned to: { id, name, team,
+// color, ring: [[lon, lat], ...] } (ring open or closed). Reports inside it
+// count toward it; a report in two overlapping areas counts for the first.
+
+/** True when (lon, lat) is inside the ring (ray casting). A point exactly on an edge may fall either way, which is fine for field reports. */
+export function pointInRing(lon, lat, ring) {
+  if (!Array.isArray(ring) || ring.length < 3) return false;
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+/** The first area that holds the report, or null. */
+export function areaFor(r, areas) {
+  if (r?.lat == null || r?.lon == null) return null;
+  return (areas || []).find(a => pointInRing(r.lon, r.lat, a.ring)) || null;
+}
+/** Close a ring for GeoJSON. */
+export const closeRing = (ring) => (ring.length && (ring[0][0] !== ring.at(-1)[0] || ring[0][1] !== ring.at(-1)[1]) ? [...ring, ring[0]] : ring);
+
+/** Reports that belong in a damage roll-up: they count, and they are a damage type or carry a damage level. */
+export const isDamageReport = (r) => counts(r) && (!!typeOf(r.type).damage || !!r.damage);
+
+const DMG_KEYS = ['affected', 'minor', 'major', 'destroyed', ''];
+/**
+ * Damage roll-up by assessment area. Returns rows for each area (in the given
+ * order), then "No area" when any report falls outside every area, then a
+ * total. Each row: { id, name, team, n: {affected, minor, major, destroyed, '': notAssessed}, total, injured, trapped, fatalities }.
+ */
+export function damageRollup(reports, areas = []) {
+  const blank = () => ({ n: Object.fromEntries(DMG_KEYS.map(k => [k, 0])), total: 0, injured: 0, trapped: 0, fatalities: 0 });
+  const rows = new Map(areas.map(a => [a.id, { id: a.id, name: a.name, team: a.team || '', ...blank() }]));
+  const none = { id: null, name: 'No area', team: '', ...blank() }, total = { id: 'total', name: 'Total', team: '', ...blank() };
+  const add = (row, r) => { const k = DMG_KEYS.includes(r.damage || '') ? (r.damage || '') : ''; row.n[k]++; row.total++; row.injured += +r.injured || 0; row.trapped += +r.trapped || 0; row.fatalities += +r.fatalities || 0; };
+  for (const r of reports) {
+    if (!isDamageReport(r)) continue;
+    const a = areaFor(r, areas);
+    add(a ? rows.get(a.id) : none, r); add(total, r);
+  }
+  return { rows: [...rows.values(), ...(none.total ? [none] : [])], total };
+}
+/** The roll-up as CSV. */
+export function rollupCSV(roll, { title = '', exercise = false } = {}) {
+  const head = ['Area', 'Team', 'Affected', 'Minor', 'Major', 'Destroyed', 'Not assessed', 'Total', 'Injured', 'Trapped', 'Fatalities'];
+  const line = (r) => [r.name, r.team, r.n.affected, r.n.minor, r.n.major, r.n.destroyed, r.n[''], r.total, r.injured, r.trapped, r.fatalities].map(csvCell).join(',');
+  return [
+    ...(title ? [csvCell(`${exercise ? 'EXERCISE: ' : ''}${title}`)] : []),
+    head.join(','), ...roll.rows.map(line), line(roll.total),
+  ].join('\r\n') + '\r\n';
+}

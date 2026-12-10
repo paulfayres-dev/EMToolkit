@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plans &amp; Reviews · EM Toolkit</title>
+<meta name="description" content="The plan library on the shared server: EOP, annexes, continuity, building plans and SOPs with owners, approval, version history and review dates; continuity details with essential functions, recovery times, alternate sites, succession and delegations; and committee meetings with minutes and follow-up actions.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M6 5h7v22H6zM15 5h7v22h-7zM24 7l4 1-4 19-4-1z' fill='none' stroke='%232ee6a6' stroke-width='2.2' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/esf1.css">
+<link rel="stylesheet" href="css/evacuation.css">
+<link rel="stylesheet" href="css/hazmat.css">
+<link rel="stylesheet" href="css/sar.css">
+<link rel="stylesheet" href="css/publicworks.css">
+<link rel="stylesheet" href="css/cloud.css">
+<link rel="stylesheet" href="css/readiness.css">
+<link rel="stylesheet" href="css/plans.css">
+</head>
+<body class="clx">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="clwrap">
+  <h1>Plans and reviews</h1>
+  <div class="clnote" id="note"></div>
+  <div id="who"></div>
+  <div id="dash"></div>
+  <div class="pwtabs cltabs" role="tablist">
+    <button role="tab" data-tab="plans" class="on">Plans <span id="tnPlans"></span></button>
+    <button role="tab" data-tab="coop">Continuity <span id="tnCoop"></span></button>
+    <button role="tab" data-tab="meetings">Meetings <span id="tnMeet"></span></button>
+  </div>
+  <section class="pwtab" id="tab-plans">
+    <div class="evh"><h2>Plan library</h2><span class="btns" id="planBtns"></span></div>
+    <p class="hzhint">This page keeps the record about each plan: who owns it, which version is approved, and when it is next reviewed. The documents themselves stay where the county keeps them; give a link to each one.</p>
+    <section class="cform hidden" id="f-plan"></section>
+    <div class="clfilters"><label>Kind<select id="fKind"><option value="">All</option></select></label><label>Show<select id="fState"><option value="">All</option><option value="due">Overdue or due soon</option><option value="never">Never reviewed</option><option value="actions">With open actions</option></select></label></div>
+    <div id="plans"></div>
+  </section>
+  <section class="pwtab hidden" id="tab-coop">
+    <div class="evh"><h2>Continuity of operations</h2><span class="btns" id="coopBtns"></span></div>
+    <div class="clwho" id="coopPick"></div>
+    <div id="coop"></div>
+  </section>
+  <section class="pwtab hidden" id="tab-meetings">
+    <div class="evh"><h2>Committee meetings</h2><span class="btns" id="meetBtns"></span></div>
+    <section class="cform hidden" id="f-meet"></section>
+    <div class="clfilters"><label>Show<select id="mShow"><option value="up">Coming up</option><option value="past">Past</option><option value="all">All</option></select></label></div>
+    <div id="meetings"></div>
+  </section>
+  <div id="print" class="plprintout"></div>
+  <details class="rhow"><summary>How this works</summary>
+    <ol>
+      <li><b>Plans:</b> list each plan with its owner, the approved version, the approval date and how often it is reviewed (every six months unless you change it). An annex can belong to an EOP. The page works out the next review date and flags plans overdue, due within 30 days, or never reviewed.</li>
+      <li><b>Reviews and versions:</b> "Mark reviewed" records today's review and sets the next one. "New version" adds a line to the plan's history with the version number, date, who and what changed. The documents themselves are not stored here; the link points to where the county keeps them.</li>
+      <li><b>Corrective actions:</b> actions from after-action reports, meetings or the plan itself that change a plan show on that plan, with owners and due dates. Overdue ones are flagged on the dashboard.</li>
+      <li><b>Continuity:</b> for each continuity plan, list the essential functions with their recovery time objective (RTO), the position that leads each one, what it depends on and where it moves to; the alternate sites; orders of succession; delegations of authority; and vital records. Readiness is the share of essential functions with an RTO, an alternate site, at least one dependency, and a successor or delegation for the lead position. The method is shown, not a black box.</li>
+      <li><b>Meetings:</b> LEPC, EM committee and similar meetings with agenda, attendees, minutes and follow-up actions with owners and due dates. Print the minutes for the record.</li>
+      <li><b>Records:</b> stored on the shared server and seen only by your own agency. Every change is stamped with who signed in and made it, and kept in the agency's audit log. Use CSV to keep a copy.</li>
+    </ol>
+  </details>
+</main>
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="vendor/supabase.js"></script>
+<script type="module" src="js/plans.js"></script>
+</body>
+</html>

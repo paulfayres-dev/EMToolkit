@@ -103,7 +103,18 @@ const MODULES = [
   { id: 'tasks', esf: [], icon: '☑', title: 'Tasks', href: 'tasks.html', phases: [], text: 'Give, receive, delegate and follow up: Policy Group to EOC Director, Director to sections, chiefs to their people, as many levels as needed. Search the board; the level above is told when each is done.' },
   { id: 'costs', esf: [5, 7], icon: '💲', title: 'Costs & Grants', href: 'costs.html', phases: ['respond', 'recover', 'prepare'], text: 'Incident costs by FEMA Public Assistance category: force account labor and equipment hours with rates, materials, contracts and mutual aid, by Operational Period, with the federal and local shares; resource requests with a cost brought in once each. Grant awards with spending, local match, time used and reports due, with warnings when spending or match falls behind.' },
   { id: 'shelterops', esf: [6], icon: '🏠', title: 'Shelter operations', href: null, phases: ['respond', 'recover'], text: 'Live shelter population, capacity, pets and access-and-functional-needs counts.' },
-  { id: 'hira', esf: [5], icon: '📋', title: 'Hazard analysis (HIRA)', href: null, phases: ['prevent', 'protect', 'prepare'], text: 'Hazard and risk assessment worksheet feeding exercise scenarios.' },
+  { id: 'hira', esf: [5], icon: '⚖', title: 'Hazard Analysis (HIRA)', href: 'hira.html', phases: ['prevent', 'protect', 'prepare'],
+    text: 'Score each hazard for probability, impact on people, property and operations, and how ready the county is, with the relative risk and the method shown. The county\'s own incident counts by hazard and year sit next to each score; the top hazards point to the plays and exercise scenarios to practice.' },
+  { id: 'plans', esf: [5], icon: '📚', title: 'Plans & Reviews', href: 'plans.html', phases: ['prepare', 'protect', 'recover'],
+    text: 'Shared within your agency, with sign-in: the EOP, annexes, continuity plans, building plans and SOPs, each with an owner, approval, version history and a review date (every six months unless you change it); continuity details with essential functions, recovery times, alternate sites, succession and delegations; committee and LEPC meetings with agenda, attendance, minutes and follow-up actions.' },
+  { id: 'aar', esf: [5], icon: '📝', title: 'After-Action & Improvement', href: 'aar.html', phases: ['recover', 'prepare'],
+    text: 'Shared within your agency, with sign-in: an after-action report for an incident or exercise with its timeline built from the Incident Log, messages, requests, tasks and decisions; strengths and areas for improvement by core capability; and an improvement plan of corrective actions with owners, due dates and the plan each one changes, with overdue items flagged.' },
+  { id: 'daily', esf: [5], icon: '☀', title: 'Daily Operations', href: 'daily.html', phases: ['prepare', 'respond'],
+    text: 'The EOC on a normal day: weather and hazard levels, equipment checks due, the EOC sign-in sheet, the county event calendar and the daily log, with one button that turns a daily item into an incident and carries its log entries over.' },
+  { id: 'volunteers', esf: [6, 7, 15], icon: '🙋', title: 'Volunteers & CERT', href: 'volunteers.html', phases: ['prepare', 'respond', 'recover'],
+    text: 'Shared within your agency, with sign-in: CERT and other volunteers with their status, background check and credentials, training from Readiness, deployment by callout, and hours by day and incident that approve into donated-resource value for Costs & Grants.' },
+  { id: 'partner', esf: [5, 7], icon: '🔗', title: 'Partner View', href: 'partner.html', phases: ['respond', 'recover'],
+    text: 'For partner organizations, with sign-in: what the EOC chooses to publish (situation summary, map points and links) and a place to send requests. Partners see nothing else; the EOC answers requests and copies them into Resource Requests.' },
 ];
 
 /** One incident row: name to the Incident log, counts, and the next step in its ESF workflow. */
@@ -161,13 +172,13 @@ const ORG = [
   { g: 'Policy Group', items: [
     { k: 'pg', icon: '🏛', t: 'Policy Group', d: 'Elected and appointed officials: declarations, priorities, policy decisions, approving public messages and spending.', tools: ['policy', 'jic'] }] },
   { g: 'Command Staff', items: [
-    { k: 'dir', icon: '⭐', t: 'EOC Director', d: 'Runs the EOC: sets objectives, the schedule and staffing, approves the plan and briefs the Policy Group.', tools: ['control', 'planningp', 'sitrep', 'policy', 'forms'] },
+    { k: 'dir', icon: '⭐', t: 'EOC Director', d: 'Runs the EOC: sets objectives, the schedule and staffing, approves the plan and briefs the Policy Group.', tools: ['control', 'planningp', 'sitrep', 'policy', 'forms', 'daily', 'aar'] },
     { k: 'pio', icon: '📢', t: 'Public Information', d: 'One voice to the public and the media: warnings, updates and rumor control. ESF 15 supports this position.', tools: ['jic', 'affairs', 'warn', 'evac'] },
     { k: 'safety', icon: '🦺', t: 'Safety', d: 'Watches for hazards to EOC and field staff and can stop unsafe work.', tools: ['field', 'plume'] },
-    { k: 'liaison', icon: '🤝', t: 'Liaison', d: 'Point of contact for agency representatives, partners, volunteer groups and mutual aid.', tools: ['staging', 'requests'] }] },
+    { k: 'liaison', icon: '🤝', t: 'Liaison', d: 'Point of contact for agency representatives, partners, volunteer groups and mutual aid.', tools: ['staging', 'requests', 'volunteers', 'partner'] }] },
   { g: 'Sections', items: [
     { k: 'ops', icon: '🚒', t: 'Operations', d: 'Directs the ESFs that do the work: field resources, assignments, protective actions.', tools: ['assign', 'field', 'staging', 'publicworks', 'fire', 'health', 'sar', 'hazmat', 'ag', 'energy', 'safety'], esfs: [1, 3, 4, 6, 8, 9, 10, 11, 12, 13, 15] },
-    { k: 'plan', icon: '🅿', t: 'Planning', d: 'Situation and resource status, the planning cycle, the Incident Action Plan and documentation.', tools: ['planningp', 'sitrep', 'boards', 'forms', 'field', 'pda', 'business'], esfs: [5, 14] },
+    { k: 'plan', icon: '🅿', t: 'Planning', d: 'Situation and resource status, the planning cycle, the Incident Action Plan and documentation.', tools: ['planningp', 'sitrep', 'boards', 'forms', 'field', 'pda', 'business', 'aar', 'plans'], esfs: [5, 14] },
     { k: 'log', icon: '📦', t: 'Logistics', d: 'Orders, staff, supplies, facilities and communications for the response.', tools: ['requests', 'staging', 'inventory', 'equipment', 'readiness', 'comms'], esfs: [2, 7] },
     { k: 'fin', icon: '💲', t: 'Finance & Admin', d: 'Time, costs, procurement and claims: the records that drive reimbursement.', tools: ['costs'], esfs: [] }] },
 ];

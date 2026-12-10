@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>After-Action &amp; Improvement · EM Toolkit</title>
+<meta name="description" content="After-action reports for incidents and exercises in the HSEEP format: a timeline built from the Incident Log, messages, requests, tasks and decisions, capability ratings with strengths and areas for improvement, and an improvement plan of corrective actions with owners, due dates and the plan each one changes.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='6' y='4' width='20' height='24' rx='3' fill='none' stroke='%232ee6a6' stroke-width='2.5'/%3E%3Cpath d='M11 12h10M11 17h10M11 22l2.5 2.5L19 19' fill='none' stroke='%232ee6a6' stroke-width='2.2'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/esf1.css">
+<link rel="stylesheet" href="css/evacuation.css">
+<link rel="stylesheet" href="css/hazmat.css">
+<link rel="stylesheet" href="css/sar.css">
+<link rel="stylesheet" href="css/publicworks.css">
+<link rel="stylesheet" href="css/cloud.css">
+<link rel="stylesheet" href="css/readiness.css">
+<link rel="stylesheet" href="css/aar.css">
+</head>
+<body class="clx">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="clwrap">
+  <h1>After-action and improvement</h1>
+  <div class="clnote" id="note"></div>
+  <div id="who"></div>
+  <div class="pwtabs cltabs" role="tablist">
+    <button role="tab" data-tab="reports" class="on">Reports <span id="tnReports"></span></button>
+    <button role="tab" data-tab="actions">Improvement plan <span id="tnActions"></span></button>
+  </div>
+  <section class="cform hidden" id="f-main"></section>
+  <section class="pwtab" id="tab-reports">
+    <div id="repList">
+      <div class="evh"><h2>After-action reports</h2><span class="btns" id="repBtns"></span></div>
+      <div id="reports"></div>
+    </div>
+    <div id="repView" class="hidden"></div>
+  </section>
+  <section class="pwtab hidden" id="tab-actions">
+    <div class="evh"><h2>Improvement plan</h2><span class="btns" id="actBtns"></span></div>
+    <div id="actSum"></div>
+    <div class="clfilters"><label>Status<select id="aStatus"><option value="live">Open and in progress</option><option value="">All</option><option value="open">Open</option><option value="doing">In progress</option><option value="done">Done</option><option value="dropped">Dropped</option></select></label>
+      <label>Show<select id="aShow"><option value="">Everything</option><option value="overdue">Overdue</option><option value="soon">Due within 14 days</option></select></label>
+      <label>Source<select id="aSrc"><option value="">All</option></select></label>
+      <label>Owner<select id="aOwner"><option value="">Anyone</option></select></label></div>
+    <div id="actions"></div>
+  </section>
+  <details class="rhow"><summary>How this works</summary>
+    <ol>
+      <li><b>Reports:</b> start a report for an incident or exercise. Exercise reports carry the EX tag, and their corrective actions are tagged too, so they never read as a real response.</li>
+      <li><b>Timeline:</b> "Build the timeline" reads this device's Incident Log (decisions, resource request and task actions are tagged), message subjects and Operational Period starts for the incident, and saves a copy in the report. Entries made on other computers are not included unless they are in this browser. Field reports, shelter and reunification records are never read, so resident and caller details stay out of the report. You can add or remove entries by hand.</li>
+      <li><b>Capabilities:</b> pick the core capabilities the incident or exercise tested (the 32 in the National Preparedness Goal), rate each one P, S, M or U as in HSEEP, and record strengths and areas for improvement with the analysis behind them.</li>
+      <li><b>Improvement plan:</b> each area for improvement can become a corrective action with an owner, a due date and the plan it changes. The Improvement plan tab also holds actions from plan reviews and meetings. Overdue actions are flagged; the page does not send reminders.</li>
+      <li><b>Final:</b> mark the report final when it is approved. Set it back to draft to change it. Print gives the AAR/IP; CSV gives the timeline, observations and the improvement plan.</li>
+      <li><b>Who sees it:</b> stored on the shared server for your agency's members. Admins and editors change it; viewers read it. Every change is in the agency's audit log under the signed-in account.</li>
+    </ol>
+  </details>
+</main>
+<div id="printArea" class="aarprint-only"></div>
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="vendor/supabase.js"></script>
+<script type="module" src="js/aar.js"></script>
+</body>
+</html>

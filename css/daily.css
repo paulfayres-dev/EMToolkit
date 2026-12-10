@@ -1,0 +1,19 @@
+/* Daily Operations page. */
+.dyhz { border-left: 3px solid var(--c); padding: 2px 8px; margin: 6px 0; }
+.dylog { display: grid; grid-template-columns: auto 64px 1fr; gap: 8px; align-items: start; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.dylog .clcheck { margin: 0; }
+.dylog .tm { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted); padding-top: 2px; }
+.dylog.struck div { text-decoration: line-through; opacity: .6; }
+.dyadd { display: grid; grid-template-columns: 150px 1fr auto; gap: 8px; margin-top: 10px; }
+.dyadd select, .dyadd input { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; color: var(--text); font: inherit; min-width: 0; }
+tr.dyin td:first-child { box-shadow: inset 3px 0 0 #2ee6a6; }
+.clx .ccard > .meta { padding: 0 10px; }
+.dyprintarea { display: none; }
+@media (max-width: 640px) { .dyadd { grid-template-columns: 1fr; } .dylog { grid-template-columns: auto 56px 1fr; } }
+@media print {
+  body.dyprint * { visibility: hidden; }
+  body.dyprint .dyprintarea, body.dyprint .dyprintarea * { visibility: visible; color: #000; }
+  body.dyprint .dyprintarea { display: block; position: absolute; left: 0; top: 0; width: 100%; }
+  body.dyprint .dyprintarea table { border-collapse: collapse; width: 100%; font-size: 12px; }
+  body.dyprint .dyprintarea td, body.dyprint .dyprintarea th { border: 1px solid #666; padding: 6px; text-align: left; }
+}

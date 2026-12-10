@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Volunteers &amp; CERT · EM Toolkit</title>
+<meta name="description" content="CERT and other volunteers on the shared server: status, groups, credentials with expiry, background check age, training from Readiness, deployment by callout, and hours by day and incident that approve into donated-resource value for Costs and Grants.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='9' r='5' fill='none' stroke='%234cc9f0' stroke-width='2.5'/%3E%3Cpath d='M6 28c1-7 5-11 10-11s9 4 10 11' fill='none' stroke='%234cc9f0' stroke-width='2.5'/%3E%3Cpath d='M23 4l2-2M26 7l3-1' stroke='%234cc9f0' stroke-width='2'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/esf1.css">
+<link rel="stylesheet" href="css/evacuation.css">
+<link rel="stylesheet" href="css/hazmat.css">
+<link rel="stylesheet" href="css/sar.css">
+<link rel="stylesheet" href="css/publicworks.css">
+<link rel="stylesheet" href="css/cloud.css">
+<link rel="stylesheet" href="css/readiness.css">
+<link rel="stylesheet" href="css/volunteers.css">
+</head>
+<body class="clx">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="clwrap">
+  <h1>Volunteers and CERT</h1>
+  <div class="clnote" id="note"></div>
+  <div id="who"></div>
+  <div id="sum"></div>
+  <div class="pwtabs cltabs" role="tablist">
+    <button role="tab" data-tab="roster" class="on">Roster <span id="tnRoster"></span></button>
+    <button role="tab" data-tab="hours">Hours <span id="tnHours"></span></button>
+  </div>
+  <section class="pwtab" id="tab-roster">
+    <div class="evh"><h2>Roster</h2><span class="btns" id="rosterBtns"></span></div>
+    <section class="cform hidden" id="f-vol"></section>
+    <div class="clfilters"><label>Status<select id="vSt"><option value="">All</option></select></label><label>Group<select id="vGrp"><option value="">All</option></select></label><label>Show<select id="vShow"><option value="">Everyone</option><option value="cred">Credential expired or due soon</option><option value="bg">Background check due or missing</option></select></label></div>
+    <div id="vols"></div>
+    <div class="clsec"><h2>Deploy</h2><p class="hint">Starts a callout on the Readiness page with the group filled in. You check who it goes to and record it there; the page does not send texts or place calls by itself.</p><div class="vdeploy" id="deploy"></div></div>
+    <div class="clsec"><h2>Training</h2><p class="hint">Plan CERT classes and drills, invite volunteers, take attendance with a check-in QR code and a printable sign-in sheet on <a href="readiness.html?tab=training">Readiness, Training and exercises</a>. Approving a session gives attendees the qualification it carries.</p></div>
+    <details class="clsec"><summary><b>Background check period</b></summary><p class="hint">Warn when a volunteer's last background check is older than this. Saved in this browser only, so set it on each computer.</p><label>Months <input type="number" id="bgMonths" min="1" max="120" step="1" style="width:80px"></label></details>
+  </section>
+  <section class="pwtab hidden" id="tab-hours">
+    <div class="evh"><h2>Hours</h2><span class="btns" id="hoursBtns"></span></div>
+    <p class="hzhint">Staff enter volunteer hours from the sign-in sheets; volunteers do not enter their own here. Hours count once an admin or editor approves them.</p>
+    <section class="cform hidden" id="f-hours"></section>
+    <div class="clfilters"><label>Volunteer<select id="hP"><option value="">All</option></select></label><label>Month<input type="month" id="hM"></label><label>Incident<select id="hI"><option value="">All</option></select></label></div>
+    <div id="hours"></div>
+    <div id="totals"></div>
+    <div class="clsec vcost" id="toCosts"></div>
+  </section>
+  <details class="rhow"><summary>How this works</summary>
+    <ol>
+      <li><b>Who is here:</b> volunteers are people on your agency's shared roster marked as volunteers. They also appear on Readiness, where shifts, callouts and training work the same as for staff.</li>
+      <li><b>Status:</b> applied, active or inactive. Only active volunteers count in the warnings at the top.</li>
+      <li><b>Credentials:</b> qualification dates and expiry follow the qualification rules set on Readiness. Expired and due-soon credentials are flagged.</li>
+      <li><b>Background checks:</b> record the date of the last check. The page warns when it is older than the period you set, or missing.</li>
+      <li><b>Deploy:</b> opens a callout on Readiness for a group, such as a CERT team. Answers are recorded there.</li>
+      <li><b>Hours:</b> enter hours by day, task and incident; an admin or editor approves them. Totals by volunteer, month and incident, and CSV.</li>
+      <li><b>Costs and Grants:</b> approved hours for an incident can be sent, once each, to that incident on the Costs and Grants page as donated resources, at a rate you enter. Use the volunteer rate FEMA accepts for the work done; FEMA decides what counts. Keep the signed sign-in sheets.</li>
+      <li><b>Privacy:</b> names, phone numbers and email addresses stay inside your agency on the shared server. Nothing here is published. Changes are stamped with who made them; phone and email are kept out of the audit log.</li>
+    </ol>
+  </details>
+</main>
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="vendor/supabase.js"></script>
+<script type="module" src="js/volunteers.js"></script>
+</body>
+</html>

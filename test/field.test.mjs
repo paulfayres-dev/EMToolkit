@@ -1,5 +1,5 @@
 // Field-report analysis checks: node test/field.test.mjs
-import { damageAreas, duplicates, lsrText, parseReportsCSV, reportsCSV } from '../js/fieldlib.js';
+import { damageAreas, duplicates, lsrText, parseReportsCSV, reportsCSV, pointInRing, areaFor, damageRollup, rollupCSV, isDamageReport, closeRing } from '../js/fieldlib.js';
 import { toUSNG, parseUSNG } from '../js/usng.js';
 let fail = 0;
 const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); if (!c) fail++; };
@@ -48,5 +48,35 @@ ok(u.startsWith('18S UJ 2348') && u.includes(' 0648'), `USNG for Washington Monu
 const p = parseUSNG(u);
 ok(Math.abs(p.lat - 38.8895) < 2e-5 && Math.abs(p.lon + 77.0352) < 2e-5, 'USNG round trip within 2 m');
 ok(parseUSNG('hello') === null, 'non-USNG text rejected');
+
+// Assessment areas and the damage roll-up
+{
+  const sq = [[-96.50, 32.58], [-96.47, 32.58], [-96.47, 32.61], [-96.50, 32.61]];
+  const notch = [[0, 0], [4, 0], [4, 4], [2, 1], [0, 4]];   // concave: a V cut into the top
+  ok(pointInRing(-96.49, 32.59, sq) && !pointInRing(-96.45, 32.59, sq), 'point in square area, point outside');
+  ok(pointInRing(1, 0.5, notch) && !pointInRing(2, 3, notch) && pointInRing(3.5, 3, notch), 'concave area: inside the arms, outside the notch');
+  ok(!pointInRing(0, 0, [[0, 0], [1, 1]]), 'fewer than three corners is not an area');
+  ok(closeRing(sq).length === 5 && closeRing(closeRing(sq)).length === 5, 'ring closed once');
+  const areas = [{ id: 'A', name: 'North', team: 'Team 1', ring: sq }, { id: 'B', name: 'East', team: 'Team 2', ring: [[-96.47, 32.58], [-96.44, 32.58], [-96.44, 32.61], [-96.47, 32.61]] }];
+  const R = [
+    { id: 'r1', type: 'structure', damage: 'major', lat: 32.59, lon: -96.49, status: 'confirmed', injured: 2 },
+    { id: 'r2', type: 'structure', damage: 'destroyed', lat: 32.595, lon: -96.485, status: 'unverified', trapped: 1 },
+    { id: 'r3', type: 'structure', damage: 'minor', lat: 32.59, lon: -96.45, status: 'unverified' },
+    { id: 'r4', type: 'structure', damage: 'affected', lat: 32.70, lon: -96.30, status: 'unverified' },
+    { id: 'r5', type: 'structure', damage: 'major', lat: 32.59, lon: -96.49, status: 'duplicate' },
+    { id: 'r6', type: 'hail', lat: 32.59, lon: -96.49, status: 'unverified' },
+    { id: 'r7', type: 'trees', lat: 32.59, lon: -96.455, status: 'unverified' },
+  ];
+  ok(areaFor(R[0], areas)?.id === 'A' && areaFor(R[2], areas)?.id === 'B' && areaFor(R[3], areas) === null && areaFor({ lat: null }, areas) === null, 'each report finds its area');
+  ok(isDamageReport(R[0]) && !isDamageReport(R[4]) && !isDamageReport(R[5]) && isDamageReport(R[6]), 'duplicates and hail stay out of the roll-up; trees count');
+  const roll = damageRollup(R, areas);
+  const [a, b, none] = roll.rows;
+  ok(a.n.major === 1 && a.n.destroyed === 1 && a.total === 2 && a.injured === 2 && a.trapped === 1, `area North: 1 major, 1 destroyed (got ${JSON.stringify(a.n)})`);
+  ok(b.n.minor === 1 && b.n[''] === 1 && b.total === 2, 'area East: 1 minor and 1 not assessed (trees)');
+  ok(none?.name === 'No area' && none.n.affected === 1 && roll.total.total === 5, 'No area row and total of 5');
+  ok(damageRollup(R.slice(0, 1), areas).rows.length === 2, 'no "No area" row when every report is in an area');
+  const c = rollupCSV(roll, { title: 'Test, May 20', exercise: true }).split('\r\n');
+  ok(c[0] === '"EXERCISE: Test, May 20"' && c[1].startsWith('Area,Team,Affected') && c[2].startsWith('North,Team 1,0,0,1,1,0,2,2,1,0') && /^Total,/.test(c.at(-2)), 'roll-up CSV with exercise title, rows and total');
+}
 console.log(fail ? `${fail} FAILED` : 'ALL PASS');
 process.exit(fail ? 1 : 0);

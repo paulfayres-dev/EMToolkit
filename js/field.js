@@ -14,7 +14,10 @@ import { loadFacilities, facilityIconImages, catOf, publicName } from './facilit
 import {
   TYPES, TYPE, typeOf, SOURCES, SOURCE, DAMAGE, DAMAGE_W, STATUS, INCIDENT_TYPES, weight, counts, tOf,
   duplicates, damageAreas, reportsCSV, reportsGeoJSON, reportsKML, lsrText, parseReportsCSV, guessType,
+  areaFor, damageRollup, rollupCSV, closeRing,
 } from './fieldlib.js';
+import { shrink, addPhoto, listPhotos, photoCounts, deletePhoto, deleteForReports, PHOTO_NOTE } from './photos.js';
+import { enableOffline, disableOffline, OFFLINE_NOTE } from './offline.js';
 import { addBoundaries, BOUNDARY_GROUPS, layerPanel } from './maplayers.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -27,6 +30,7 @@ const GROUP_COLOR = Object.fromEntries(GROUPS.map(g => [g, TYPES.find(t => t.gro
 const S = {
   incId: null, inc: null, reports: [], editing: null, type: null, loc: null, needsTouched: false,
   picking: false, tSel: null, win: 0, playing: null, selId: null, theme: 'dark', marker: null, popup: null, areas: [],
+  pending: [], formPhotos: [], drawing: null, tAreas: [], areaForm: null, photoN: new Map(), viewer: null,
 };
 
 // ── helpers ──────────────────────────────────────────────────────────────
@@ -91,14 +95,17 @@ function saveIncident() {
     office: $('#inc_office').value.trim().toUpperCase(), exercise: $('#inc_ex').checked, notes: $('#inc_notes').value.trim() };
   const saved = store.put('incidents', rec);
   // Exercise flag follows the incident onto every report.
-  if (!isNew) { const ex = saved.exercise; const rs = store.list('reports', r => r.incidentId === saved.id && !!r.exercise !== ex); if (rs.length) store.putMany('reports', rs.map(r => ({ id: r.id, exercise: ex }))); }
+  if (!isNew) { const ex = saved.exercise; const rs = store.list('reports', r => r.incidentId === saved.id && !!r.exercise !== ex); if (rs.length) store.putMany('reports', rs.map(r => ({ id: r.id, exercise: ex })));
+    const as = store.list('fieldareas', a => a.incidentId === saved.id && !!a.exercise !== ex); if (as.length) store.putMany('fieldareas', as.map(a => ({ id: a.id, exercise: ex }))); }
   $('#incModal').classList.add('hidden');
   selectIncident(saved.id);
 }
 function deleteIncident() {
   const n = S.reports.length;
   if (!confirm(`Delete "${S.inc.name}" and its ${n} report${n === 1 ? '' : 's'} from this device? Download a backup first if you may need them.`)) return;
+  deleteForReports(S.reports.map(r => r.id)).catch(() => {});
   store.removeWhere('reports', r => r.incidentId === S.incId);
+  store.removeWhere('fieldareas', a => a.incidentId === S.incId);
   store.remove('incidents', S.incId);
   $('#incModal').classList.add('hidden');
   const next = incidents()[0];
@@ -115,10 +122,12 @@ function nextSeq() {
 // ── reports ──────────────────────────────────────────────────────────────
 function loadReports(fit) {
   S.reports = S.incId ? store.list('reports', r => r.incidentId === S.incId) : [];
+  S.tAreas = loadAreas();
   renderAll();
+  refreshPhotoCounts();
   if (fit) fitReports(true);
 }
-function renderAll() { refreshMap(); renderLog(); renderTrends(); renderNeeds(); renderTimeLabel(); checkDup(); }
+function renderAll() { refreshMap(); refreshTeamMap(); renderLog(); renderTrends(); renderNeeds(); renderAreas(); renderTimeLabel(); checkDup(); }
 
 // ── entry form ───────────────────────────────────────────────────────────
 function buildForm() {
@@ -235,7 +244,8 @@ function save(e) {
   if (!S.incId) { openIncModal(true); return; }
   if (!S.type) { toast('Pick what was reported.', true); return; }
   if (!S.loc) { toast('Set a location: search, pick on the map, right-click the map, or use My location.', true); return; }
-  const d = draft();
+  if (S.shrinking) { toast('Photos are still being prepared. Save again in a moment.', true); return; }
+  const d = draft(), pend = S.pending.splice(0);
   if (S.dupOf) { d.status = 'duplicate'; d.duplicateOf = S.dupOf; }
   let saved;
   try {
@@ -243,7 +253,8 @@ function save(e) {
     else saved = store.put('reports', { ...d, seq: nextSeq(), receivedAt: new Date().toISOString(), resolved: false });
   } catch (err) { toast(esc(err.message), true, 8000); return; }
   store.saveSettings({ operator: d.enteredBy, lastSource: d.source, lastDetail: d.sourceDetail });
-  toast(`${S.editing ? 'Updated' : 'Saved'} report <b>#${saved.seq}</b> · ${esc(typeOf(saved.type).label)}`);
+  toast(`${S.editing ? 'Updated' : 'Saved'} report <b>#${saved.seq}</b> · ${esc(typeOf(saved.type).label)}${pend.length ? ` with ${pend.length} photo${pend.length > 1 ? 's' : ''}` : ''}`);
+  if (pend.length) (async () => { try { for (const p of pend) { await addPhoto(saved.id, p, { incidentId: S.incId }); URL.revokeObjectURL(p.url); } } catch (err) { toast(`Report saved, but a photo was not: ${esc(err.message)}`, true, 8000); } refreshPhotoCounts(); })();
   const wasEdit = !!S.editing;
   cancelEdit();
   S.reports = store.list('reports', r => r.incidentId === S.incId);
@@ -259,6 +270,8 @@ function resetForm() {
   $('#observedAt').value = localInput(Date.now());
   $('#magRow').hidden = true; $('#dmgRow').hidden = true;
   $('#geoResults').classList.add('hidden');
+  for (const p of S.pending) URL.revokeObjectURL(p.url);
+  S.pending = []; S.formPhotos = []; renderFormThumbs();
   clearLoc(); checkDup();
 }
 function editReport(id) {
@@ -276,6 +289,7 @@ function editReport(id) {
   $('#enteredBy').value = r.enteredBy || $('#enteredBy').value;
   $('#formTitle').textContent = `Edit report #${r.seq}`; $('#btnSave').textContent = 'Save changes';
   $('#btnCancelEdit').classList.remove('hidden');
+  listPhotos(id).then(a => { if (S.editing === id) { S.formPhotos = a; renderFormThumbs(); } }).catch(() => {});
   S.popup?.remove();
   setMob('entry');
   checkDup();
@@ -295,7 +309,8 @@ function patchReport(id, patch, msg) {
 }
 function deleteReport(id) {
   const r = S.reports.find(x => x.id === id);
-  if (!r || !confirm(`Delete report #${r.seq}? If it was simply wrong, "False / unfounded" keeps a record instead.`)) return;
+  if (!r || !confirm(`Delete report #${r.seq}${S.photoN.get(id) ? ` and its ${S.photoN.get(id)} photo${S.photoN.get(id) > 1 ? 's' : ''}` : ''}? If it was simply wrong, "False / unfounded" keeps a record instead.`)) return;
+  deleteForReports([id]).then(refreshPhotoCounts).catch(() => {});
   store.remove('reports', id);
   S.popup?.remove();
   if (S.editing === id) cancelEdit();
@@ -368,6 +383,7 @@ function installLayers() {
   if (!LP) LP = layerPanel(map, { key: 'field', inline: $('#layerBox'), groups: BOUNDARY_GROUPS.map(g => ({ ...g, section: '' })) }); else LP.apply();
 }
 map.on('style.load', installLayers);
+map.on('style.load', installTeamLayers);
 
 function timeRange() {
   const ts = S.reports.map(tOf).filter(Boolean);
@@ -413,6 +429,7 @@ function applyLayerToggles() {
   vis(['area-fill', 'area-line', 'area-label'], $('#lyAreas').checked);
   vis(['track-casing', 'track-line', 'track-arrows'], $('#lyTracks').checked);
   vis(['fac-icons'], $('#lyFac').checked);
+  vis(['ta-fill', 'ta-line', 'ta-label'], $('#lyTeam').checked);
 }
 function fitReports(quiet) {
   const pts = S.reports.filter(r => r.lat != null);
@@ -434,6 +451,8 @@ function openPopup(id) {
     <div class="m">${esc(src?.label || r.source)}${r.sourceDetail ? ` · ${esc(r.sourceDetail)}` : ''}${r.enteredBy ? ` · entered by ${esc(r.enteredBy)}` : ''}</div>
     ${magText(r) || r.damage || people(r) ? `<div>${[magText(r), r.damage ? `Damage: ${DAMAGE.find(d => d.id === r.damage)?.label}` : '', people(r)].filter(Boolean).map(esc).join(' · ')}</div>` : ''}
     ${r.narrative ? `<p style="margin:6px 0 0">${esc(r.narrative)}</p>` : ''}
+    ${(() => { const a = areaFor(r, S.tAreas); return a ? `<div class="m">Assessment area: ${esc(a.name)}${a.team ? ` (${esc(a.team)})` : ''}</div>` : ''; })()}
+    <div class="thumbs" data-pthumbs="${id}"></div>
     <div style="margin-top:6px"><span class="pill ${r.status}">${STATUS.find(s => s.id === r.status)?.label || r.status}</span>${r.needsResponse && !r.resolved ? '<span class="pill needs">needs response</span>' : ''}${r.resolved ? '<span class="pill">resolved</span>' : ''}${r.exercise ? '<span class="pill ex">EXERCISE</span>' : ''}</div>
     <div class="btns">
       <button data-a="edit">Edit</button>
@@ -442,6 +461,8 @@ function openPopup(id) {
       ${r.status !== 'false' ? '<button data-a="false">False</button>' : ''}
       ${r.needsResponse && !r.resolved ? '<button data-a="resolve">Resolved</button>' : ''}
       <button data-a="ics">ICS-213</button>
+      <label class="filebtn" style="font-size:11.5px;padding:3px 8px">Add photo<input type="file" accept="image/*" multiple hidden data-addph="${id}"></label>
+      ${S.photoN.get(id) ? '<button data-a="dlph">Download photos</button>' : ''}
       <button data-a="del">Delete</button>
     </div></div>`;
   S.popupId = id;
@@ -455,8 +476,17 @@ function openPopup(id) {
     else if (a === 'false') patchReport(id, { status: 'false' }, 'marked false / unfounded');
     else if (a === 'resolve') patchReport(id, { resolved: true, resolvedAt: new Date().toISOString() }, 'resolved');
     else if (a === 'ics') ics213([r]);
+    else if (a === 'dlph') downloadPhotos(r);
     else if (a === 'del') deleteReport(id);
   });
+  S.popup.getElement().addEventListener('change', async (e) => {
+    const inp = e.target.closest('[data-addph]'); if (!inp) return;
+    const files = [...inp.files]; inp.value = ''; if (!files.length) return;
+    try { for (const f of files) await addPhoto(id, await shrink(f), { incidentId: S.incId }); toast(`${files.length} photo${files.length > 1 ? 's' : ''} added to #${r.seq}.`); }
+    catch (err) { toast(esc(err.message), true, 8000); }
+    await refreshPhotoCounts(); if (S.popupId === id && S.popup?.isOpen()) openPopup(id);
+  });
+  fillThumbs(S.popup.getElement().querySelector(`[data-pthumbs="${id}"]`), id);
 }
 function selectReport(id, fly = true) {
   S.selId = id;
@@ -469,6 +499,7 @@ function selectReport(id, fly = true) {
   }
 }
 map.on('click', (e) => {
+  if (S.drawing) { S.drawing.push([+e.lngLat.lng.toFixed(6), +e.lngLat.lat.toFixed(6)]); drawUpdate(); return; }
   if (S.picking) { setPicking(false); setLoc(e.lngLat.lat, e.lngLat.lng, null, 'map'); if (matchMedia('(max-width: 900px)').matches) setMob('entry'); return; }
   const f = map.getLayer('rep-halo') ? map.queryRenderedFeatures(e.point, { layers: ['rep-halo', 'rep-icon'] })[0] : null;
   if (f) selectReport(f.properties.id, false);
@@ -525,7 +556,7 @@ function renderLog() {
     const t = typeOf(r.type), life = typeOf(r.type).life || r.trapped || r.injured || r.fatalities;
     return `<div class="lrow ${counts(r) ? '' : 'faded'} ${r.id === S.selId ? 'sel' : ''}" data-id="${r.id}">
       <div class="li">${t.icon}</div>
-      <div class="lt"><span class="seq">#${r.seq}</span>${esc(t.label)}${r.status === 'confirmed' ? '<span class="pill confirmed">confirmed</span>' : r.status !== 'unverified' ? `<span class="pill ${r.status}">${r.status}</span>` : ''}${life ? '<span class="pill life">life</span>' : ''}${r.needsResponse && !r.resolved ? '<span class="pill needs">needs</span>' : ''}</div>
+      <div class="lt"><span class="seq">#${r.seq}</span>${esc(t.label)}${S.photoN.get(r.id) ? `<span class="lphoto" title="Photos">📷${S.photoN.get(r.id)}</span>` : ''}${r.status === 'confirmed' ? '<span class="pill confirmed">confirmed</span>' : r.status !== 'unverified' ? `<span class="pill ${r.status}">${r.status}</span>` : ''}${life ? '<span class="pill life">life</span>' : ''}${r.needsResponse && !r.resolved ? '<span class="pill needs">needs</span>' : ''}</div>
       <div class="ltime">${fmtT(tOf(r))}</div>
       <div class="lsub">${esc([r.location, magText(r), people(r), SOURCE[r.source]?.label + (r.sourceDetail ? ` ${r.sourceDetail}` : ''), r.narrative].filter(Boolean).join(' · '))}</div>
     </div>`;
@@ -621,6 +652,236 @@ function renderNeeds() {
       ${asg ? `<div class="asgline">A${asg.n} · ${ASL[asg.status] || asg.status}</div>` : ''}
       <div class="nb"><button class="small" data-show="${r.id}">Show</button>${asg ? '' : `<a class="small btnlink" href="ops.html?incident=${encodeURIComponent(r.incidentId)}&assign=${encodeURIComponent(r.id)}">Assign</a>`}<button class="small" data-resolve="${r.id}">Resolved</button><button class="small" data-edit="${r.id}">Edit</button></div></div>`;
   }).join('') : '<div class="emptyhint">Nothing waiting. Reports ticked "Needs a response" show here until resolved.</div>';
+}
+
+// ── photos ───────────────────────────────────────────────────────────────
+async function refreshPhotoCounts() {
+  try { S.photoN = await photoCounts(); } catch { S.photoN = new Map(); }
+  renderLog();
+}
+function thumbHTML(url, attrs, removable) {
+  return `<span class="thumb" role="button" tabindex="0" ${attrs}><img src="${url}" alt="Photo">${removable ? '<button type="button" class="x" title="Remove" data-rm>×</button>' : ''}</span>`;
+}
+const blobUrls = new Set();
+const urlFor = (blob) => { const u = URL.createObjectURL(blob); blobUrls.add(u); return u; };
+function renderFormThumbs() {
+  const el = $('#formThumbs'); if (!el) return;
+  el.innerHTML = S.formPhotos.map(p => thumbHTML(urlFor(p.blob), `data-fphoto="${p.id}"`, true)).join('')
+    + S.pending.map((p, i) => thumbHTML(p.url, `data-pend="${i}"`, true)).join('');
+  const n = S.formPhotos.length + S.pending.length;
+  if (S.shrinking) { $('#photoNote').textContent = `Preparing ${S.shrinking} photo${S.shrinking > 1 ? 's' : ''}...`; return; }
+  $('#photoNote').textContent = n ? `${n} photo${n > 1 ? 's' : ''}${S.pending.length ? `, ${S.pending.length} saved with the report` : ''}. ${PHOTO_NOTE}` : PHOTO_NOTE;
+}
+async function fillThumbs(el, reportId) {
+  if (!el) return;
+  try {
+    const a = await listPhotos(reportId);
+    el.innerHTML = a.map(p => thumbHTML(urlFor(p.blob), `data-vphoto="${p.id}" data-rep="${reportId}"`, false)).join('');
+    el.onclick = (e) => { const t = e.target.closest('[data-vphoto]'); if (t) { const p = a.find(x => x.id === t.dataset.vphoto); if (p) openViewer(p); } };
+  } catch { el.innerHTML = ''; }
+}
+async function addFormPhotos(files) {
+  const forId = S.editing;
+  S.shrinking = (S.shrinking || 0) + files.length; renderFormThumbs();
+  for (const f of files) {
+    try { const s = await shrink(f); if (S.editing === forId) S.pending.push({ ...s, url: URL.createObjectURL(s.blob) }); }
+    catch (err) { toast(esc(err.message), true, 6000); }
+    finally { S.shrinking--; renderFormThumbs(); }
+  }
+}
+function openViewer(p) {
+  S.viewer = p;
+  $('#photoBig').src = urlFor(p.blob);
+  const r = S.reports.find(x => x.id === p.reportId);
+  $('#photoCap').textContent = `${r ? `Report #${r.seq} · ` : ''}${p.w} x ${p.h} px · ${Math.round(p.size / 1024)} KB · added ${fmtT(Date.parse(p.at), true)}`;
+  $('#photoModal').classList.remove('hidden');
+}
+function photoName(r, i, n) { return `${fileBase()}_report${r?.seq ?? ''}${n > 1 ? `_${i + 1}` : ''}.jpg`; }
+async function downloadPhotos(r) {
+  const a = await listPhotos(r.id);
+  if (!a.length) { toast('No photos on this report.'); return; }
+  a.forEach((p, i) => setTimeout(() => download(photoName(r, i, a.length), p.blob, 'image/jpeg'), i * 400));
+  toast(`Downloading ${a.length} photo${a.length > 1 ? 's' : ''}. Your browser may ask to allow several downloads.`);
+}
+
+// ── assessment areas ─────────────────────────────────────────────────────
+const AREA_COLORS = ['#4cc9f0', '#ff9f1c', '#2ee6a6', '#c77dff', '#ffd60a', '#ff5d8f'];
+function loadAreas() { return S.incId ? store.list('fieldareas', a => a.incidentId === S.incId).sort((a, b) => a.createdAt.localeCompare(b.createdAt)) : []; }
+function installTeamLayers() {
+  if (map.getSource('teamareas')) return;
+  map.addSource('teamareas', { type: 'geojson', data: EMPTY });
+  map.addSource('draw', { type: 'geojson', data: EMPTY });
+  const before = map.getLayer('rep-life') ? 'rep-life' : undefined;
+  map.addLayer({ id: 'ta-fill', type: 'fill', source: 'teamareas', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.13 } }, before);
+  map.addLayer({ id: 'ta-line', type: 'line', source: 'teamareas', paint: { 'line-color': ['get', 'color'], 'line-width': 2.5 } }, before);
+  map.addLayer({ id: 'ta-label', type: 'symbol', source: 'teamareas',
+    layout: { 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': 12.5, 'text-allow-overlap': false },
+    paint: { 'text-color': ['get', 'color'], 'text-halo-color': '#05080c', 'text-halo-width': 1.8 } }, before);
+  map.addLayer({ id: 'draw-fill', type: 'fill', source: 'draw', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#4cc9f0', 'fill-opacity': 0.15 } });
+  map.addLayer({ id: 'draw-line', type: 'line', source: 'draw', filter: ['==', ['geometry-type'], 'LineString'], paint: { 'line-color': '#4cc9f0', 'line-width': 2.5, 'line-dasharray': [2, 1] } });
+  map.addLayer({ id: 'draw-pts', type: 'circle', source: 'draw', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 5, 'circle-color': '#fff', 'circle-stroke-color': '#4cc9f0', 'circle-stroke-width': 2 } });
+  refreshTeamMap(); drawUpdate(); applyLayerToggles();
+}
+function refreshTeamMap() {
+  if (!map.getSource('teamareas')) return;
+  const roll = damageRollup(S.reports, S.tAreas), byId = new Map(roll.rows.map(r => [r.id, r]));
+  map.getSource('teamareas').setData({ type: 'FeatureCollection', features: S.tAreas.filter(a => a.ring?.length >= 3).map(a => ({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [closeRing(a.ring)] },
+    properties: { color: a.color || AREA_COLORS[0], label: `${a.name}${a.team ? ` · ${a.team}` : ''}\n${byId.get(a.id)?.total || 0} damage reports` } })) });
+  $('#nAreas').textContent = S.tAreas.length;
+}
+function drawUpdate() {
+  const src = map.getSource('draw'); if (!src) return;
+  const v = S.drawing || [];
+  const feats = v.map(c => ({ type: 'Feature', geometry: { type: 'Point', coordinates: c }, properties: {} }));
+  if (v.length >= 2) feats.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: v.length >= 3 ? [...v, v[0]] : v }, properties: {} });
+  if (v.length >= 3) feats.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [closeRing(v)] }, properties: {} });
+  src.setData({ type: 'FeatureCollection', features: feats });
+  if (S.drawing) $('#drawMsg').textContent = v.length < 3 ? `Click the map to add corners of the area (${v.length} of at least 3).` : `${v.length} corners. Keep clicking to add more, or Finish.`;
+}
+function startDraw(areaId = null) {
+  if (!S.incId) { openIncModal(true); return; }
+  setPicking(false); S.popup?.remove();
+  S.drawing = []; S.drawFor = areaId; S.areaForm = null;
+  document.body.classList.add('drawing'); $('#drawBar').classList.remove('hidden');
+  if (matchMedia('(max-width: 900px)').matches) setMob('map');
+  drawUpdate(); renderAreas();
+}
+function endDraw() { S.drawing = null; document.body.classList.remove('drawing'); $('#drawBar').classList.add('hidden'); drawUpdate(); }
+function finishDraw() {
+  const v = S.drawing || [];
+  if (v.length < 3) { toast('An area needs at least 3 corners.', true); return; }
+  const old = S.drawFor ? S.tAreas.find(a => a.id === S.drawFor) : null;
+  endDraw();
+  if (old) { store.put('fieldareas', { id: old.id, ring: v }); toast(`New shape saved for ${esc(old.name)}.`); S.tAreas = loadAreas(); renderAll(); }
+  else S.areaForm = { ring: v, name: `Area ${S.tAreas.length + 1}`, team: '', color: AREA_COLORS[S.tAreas.length % AREA_COLORS.length] };
+  setTab('areas'); if (matchMedia('(max-width: 900px)').matches) setMob('areas');
+  renderAreas(); setTimeout(() => $('#a_name')?.select(), 30);
+}
+function cancelDraw() { endDraw(); }
+function areaFormHTML() {
+  const f = S.areaForm;
+  return `<div class="aform"><b>${f.id ? 'Edit area' : 'New assessment area'}</b>
+    <div class="row two"><label>Name<input id="a_name" value="${esc(f.name || '')}" placeholder="North Crandall"></label><label>Team<input id="a_team" value="${esc(f.team || '')}" placeholder="PDA Team 1"></label></div>
+    <div class="swatches" role="radiogroup" aria-label="Color">${AREA_COLORS.map(c => `<button type="button" role="radio" aria-checked="${c === f.color}" aria-label="Color ${c}" class="${c === f.color ? 'on' : ''}" style="--sw:${c}" data-acolor="${c}"></button>`).join('')}</div>
+    <div class="nb" style="display:flex;gap:6px;flex-wrap:wrap"><button class="small primary" type="button" data-asave>Save area</button>${f.id ? `<button class="small" type="button" data-aredraw="${f.id}">Redraw shape</button>` : ''}<button class="small" type="button" data-acancel>Cancel</button></div></div>`;
+}
+function saveAreaForm() {
+  const f = S.areaForm; if (!f) return;
+  const name = $('#a_name').value.trim(), team = $('#a_team').value.trim();
+  if (!name) { toast('Give the area a name.', true); return; }
+  store.put('fieldareas', f.id ? { id: f.id, name, team, color: f.color } : { incidentId: S.incId, exercise: !!S.inc?.exercise, ring: f.ring, name, team, color: f.color, by: $('#enteredBy').value.trim() });
+  S.areaForm = null; S.tAreas = loadAreas(); refreshTeamMap(); renderAreas();
+  toast(`Area ${esc(name)} saved.`);
+}
+const DMG_COLS = [['affected', 'Affected'], ['minor', 'Minor'], ['major', 'Major'], ['destroyed', 'Destroyed'], ['', 'Not assessed']];
+const SHORT = { affected: 'Aff', minor: 'Min', major: 'Maj', destroyed: 'Dest', '': 'N/A' };
+function rollTable(roll, full = false) {
+  const people = (r) => full ? `<td>${r.injured || ''}</td><td>${r.trapped || ''}</td><td>${r.fatalities || ''}</td>` : '';
+  const row = (r, cls = '') => `<tr class="${cls}"><td>${esc(r.name)}${r.team ? `<br><small>${esc(r.team)}</small>` : ''}</td>${DMG_COLS.map(([k]) => `<td>${r.n[k] || ''}</td>`).join('')}<td><b>${r.total}</b></td>${people(r)}</tr>`;
+  const head = DMG_COLS.map(([k, l]) => full ? `<th>${l}</th>` : `<th><abbr title="${l}">${SHORT[k]}</abbr></th>`).join('');
+  return `<table class="roll"><thead><tr><th>Area</th>${head}<th>Total</th>${full ? '<th>Injured</th><th>Trapped</th><th>Dead</th>' : ''}</tr></thead>
+    <tbody>${roll.rows.map(r => row(r)).join('')}${row(roll.total, 'tot')}</tbody></table>`;
+}
+const ROLL_NOTE = 'Counts damage reports that are not marked duplicate or false, by the FEMA PDA level entered. This is the county\'s working count from field reports, not an inspection of every structure. Official damage numbers go to the state through its own damage reporting system.';
+function renderAreas() {
+  const el = $('#tab-areas'); if (!el) return;
+  if (S.areaForm && $('#a_name')) { S.areaForm.name = $('#a_name').value; S.areaForm.team = $('#a_team').value; }
+  if (!S.incId) { el.innerHTML = '<div class="emptyhint">Start an incident to draw assessment areas.</div>'; return; }
+  const roll = damageRollup(S.reports, S.tAreas), byId = new Map(roll.rows.map(r => [r.id, r]));
+  const sum = (r) => r ? DMG_COLS.filter(([k]) => r.n[k]).map(([k, l]) => `${r.n[k]} ${l.toLowerCase()}`).join(', ') || 'no damage reports yet' : 'no damage reports yet';
+  el.innerHTML = `${S.inc?.exercise ? '<p class="hint"><span class="pill ex">EXERCISE</span> Areas and counts here belong to the exercise.</p>' : ''}
+    <div class="ahead"><h3>Assessment areas</h3><button class="small primary" type="button" data-adraw>+ Draw area</button></div>
+    <p class="hint">Draw the area each damage assessment team covers. Reports inside it count toward it.</p>
+    ${S.areaForm ? areaFormHTML() : ''}
+    ${S.tAreas.map(a => { const r = byId.get(a.id); return `<div class="acard" style="--ac:${esc(a.color || AREA_COLORS[0])}"><b>${esc(a.name)}</b>${a.team ? ` <span class="muted">· ${esc(a.team)}</span>` : ''}
+      <div class="m">${r?.total || 0} damage report${r?.total === 1 ? '' : 's'}: ${esc(sum(r))}</div>
+      <div class="nb"><button class="small" type="button" data-azoom="${a.id}">Zoom</button><button class="small" type="button" data-aedit="${a.id}">Edit</button><button class="small" type="button" data-adel="${a.id}">Remove</button></div></div>`; }).join('') || (S.areaForm ? '' : '<div class="emptyhint">No areas yet.</div>')}
+    <div class="tsec2"><div class="ahead"><h3>Damage roll-up (FEMA PDA levels)</h3><span class="nb" style="display:flex;gap:6px"><button class="small" type="button" data-rcsv>CSV</button><button class="small" type="button" data-rprint>Print</button></span></div>
+      ${roll.total.total ? `<div class="rollwrap">${rollTable(roll)}</div><p class="hint">Aff = Affected, Min = Minor, Maj = Major, Dest = Destroyed, N/A = not assessed. Print and CSV add injured, trapped and dead.</p>` : '<div class="emptyhint">No damage reports yet.</div>'}
+      <p class="hint">${ROLL_NOTE}</p></div>`;
+}
+function rollupFile() {
+  const roll = damageRollup(S.reports, S.tAreas);
+  download(`${fileBase()}_damage_rollup.csv`, rollupCSV(roll, { title: `${S.inc?.name || 'Incident'} damage roll-up, ${new Date().toLocaleString('en-US')}`, exercise: !!S.inc?.exercise }), 'text/csv');
+}
+function printRollup() {
+  const w = window.open('', '_blank');
+  if (!w) { toast('Allow pop-ups for this site to print the roll-up.', true); return; }
+  const roll = damageRollup(S.reports, S.tAreas);
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(incTitle())} damage roll-up</title><style>
+    body{font:12px/1.45 Arial,sans-serif;color:#111;margin:20px}h1{font-size:18px;margin:0 0 4px}table{border-collapse:collapse;width:100%;margin:12px 0}
+    th,td{border-bottom:1px solid #ccc;padding:4px 6px;text-align:right}th:first-child,td:first-child{text-align:left}tr.tot td{font-weight:bold;border-top:2px solid #666}
+    small{color:#555}.ex{background:#ffd60a;font-weight:bold;text-align:center;padding:4px;margin-bottom:8px}.np{margin:10px 0}@media print{.np{display:none}}</style></head><body>
+    ${S.inc?.exercise ? '<div class="ex">EXERCISE · NOT A REAL EVENT</div>' : ''}
+    <h1>${esc(S.inc?.name || 'Incident')} · Damage roll-up by assessment area</h1>
+    <div style="color:#555">${esc([S.inc?.county && `${S.inc.county} County`, S.inc?.state].filter(Boolean).join(' '))} · prepared ${fmtT(Date.now(), true)}${$('#enteredBy').value ? ` by ${esc($('#enteredBy').value)}` : ''}</div>
+    <div class="np"><button onclick="print()">Print / save PDF</button></div>
+    ${rollTable(roll, true)}<p style="color:#555">Aff = Affected, N/A = not assessed. ${esc(ROLL_NOTE)}</p></body></html>`);
+  w.document.close();
+}
+
+// ── connection and offline copy ──────────────────────────────────────────
+function netPill() {
+  const on = navigator.onLine, el = $('#netPill');
+  el.textContent = on ? 'Online' : 'Offline'; el.className = `netpill ${on ? 'on' : 'off'}`;
+  el.title = on ? 'Connected' : 'No connection: reports and photos still save on this device';
+}
+async function setupOffline() {
+  const note = $('#offNote');
+  if (S.offlineOff) { note.innerHTML = 'Offline copy is off. <a href="#" data-offon>Turn it on</a>.'; return; }
+  const st = await enableOffline();
+  if (st === 'on') note.innerHTML = `${esc(OFFLINE_NOTE)} <a href="#" data-offoff>Turn off the offline copy</a>.`;
+  else note.textContent = st === 'unsupported' ? 'This browser cannot keep an offline copy of this page.' : `Offline copy not set up: ${st}`;
+}
+function wireExtras() {
+  for (const id of ['#photoCam', '#photoPick']) $(id).addEventListener('change', (e) => { const f = [...e.target.files]; e.target.value = ''; if (f.length) addFormPhotos(f); });
+  $('#formThumbs').addEventListener('click', async (e) => {
+    const rm = e.target.closest('[data-rm]'), th = e.target.closest('.thumb'); if (!th) return;
+    if (th.dataset.pend != null) {
+      const i = +th.dataset.pend;
+      if (rm) { URL.revokeObjectURL(S.pending[i].url); S.pending.splice(i, 1); renderFormThumbs(); }
+      else openViewer({ ...S.pending[i], reportId: S.editing, at: new Date().toISOString(), size: S.pending[i].blob.size, pending: true });
+      return;
+    }
+    const p = S.formPhotos.find(x => x.id === th.dataset.fphoto); if (!p) return;
+    if (rm) { if (!confirm('Remove this photo from the report?')) return; await deletePhoto(p.id); S.formPhotos = S.formPhotos.filter(x => x !== p); renderFormThumbs(); refreshPhotoCounts(); }
+    else openViewer(p);
+  });
+  $('#photoClose').addEventListener('click', () => $('#photoModal').classList.add('hidden'));
+  $('#photoModal').addEventListener('click', (e) => { if (e.target.id === 'photoModal') $('#photoModal').classList.add('hidden'); });
+  $('#photoDl').addEventListener('click', () => { const p = S.viewer; if (!p) return; const r = S.reports.find(x => x.id === p.reportId); download(photoName(r, 0, 1).replace('.jpg', `_${(p.id || 'new').slice(0, 6)}.jpg`), p.blob, 'image/jpeg'); });
+  $('#photoDel').addEventListener('click', async () => {
+    const p = S.viewer; if (!p) return;
+    if (p.pending) { const i = S.pending.findIndex(x => x.blob === p.blob); if (i >= 0) { URL.revokeObjectURL(S.pending[i].url); S.pending.splice(i, 1); renderFormThumbs(); } }
+    else { if (!confirm('Remove this photo?')) return; await deletePhoto(p.id); S.formPhotos = S.formPhotos.filter(x => x.id !== p.id); renderFormThumbs(); await refreshPhotoCounts(); if (S.popup?.isOpen() && S.popupId === p.reportId) openPopup(p.reportId); }
+    $('#photoModal').classList.add('hidden');
+  });
+  $('#drawDone').addEventListener('click', finishDraw);
+  $('#drawCancel').addEventListener('click', cancelDraw);
+  $('#drawUndo').addEventListener('click', () => { S.drawing?.pop(); drawUpdate(); });
+  document.addEventListener('keydown', (e) => { if (!S.drawing) return; if (e.key === 'Escape') cancelDraw(); if (e.key === 'Enter') finishDraw(); });
+  $('#lyTeam').addEventListener('change', applyLayerToggles);
+  $('#tab-areas').addEventListener('click', (e) => {
+    const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
+    if (d.adraw != null) startDraw();
+    else if (d.acolor) { S.areaForm = { ...S.areaForm, name: $('#a_name').value, team: $('#a_team').value, color: d.acolor }; renderAreas(); }
+    else if (d.asave != null) saveAreaForm();
+    else if (d.acancel != null) { S.areaForm = null; renderAreas(); }
+    else if (d.aredraw) { S.areaForm = null; startDraw(d.aredraw); }
+    else if (d.aedit) { const a = S.tAreas.find(x => x.id === d.aedit); S.areaForm = { id: a.id, name: a.name, team: a.team, color: a.color || AREA_COLORS[0] }; renderAreas(); setTimeout(() => $('#a_name')?.focus(), 30); }
+    else if (d.adel) { const a = S.tAreas.find(x => x.id === d.adel); if (a && confirm(`Remove area ${a.name}? Reports stay; they just stop counting toward it.`)) { store.remove('fieldareas', a.id); S.tAreas = loadAreas(); refreshTeamMap(); renderAreas(); } }
+    else if (d.azoom) { const a = S.tAreas.find(x => x.id === d.azoom); if (!a) return; const b = new maplibregl.LngLatBounds(); a.ring.forEach(p => b.extend(p)); map.fitBounds(b, { padding: 60, maxZoom: 16 }); if (matchMedia('(max-width: 900px)').matches) setMob('map'); }
+    else if (d.rcsv != null) rollupFile();
+    else if (d.rprint != null) printRollup();
+  });
+  addEventListener('online', netPill); addEventListener('offline', netPill); netPill();
+  $('#offNote').addEventListener('click', async (e) => {
+    if (e.target.closest('[data-offoff]')) { e.preventDefault(); S.offlineOff = true; try { localStorage.setItem('emt:fieldOffline', 'off'); } catch { /* none */ } await disableOffline(); setupOffline(); toast('Offline copy turned off and its saved files deleted. Your reports are not affected.'); }
+    if (e.target.closest('[data-offon]')) { e.preventDefault(); S.offlineOff = false; try { localStorage.removeItem('emt:fieldOffline'); } catch { /* none */ } setupOffline(); toast('Offline copy turned on.'); }
+  });
+  try { S.offlineOff = localStorage.getItem('emt:fieldOffline') === 'off'; } catch { S.offlineOff = false; }
+  addEventListener('load', () => setTimeout(setupOffline, 1500));
+  renderFormThumbs();
 }
 
 // ── exports ──────────────────────────────────────────────────────────────
@@ -757,13 +1018,13 @@ async function importFile(file) {
 // ── layout (phone tabs, side tabs) ───────────────────────────────────────
 function setTab(t) {
   $$('.ftabs [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-  for (const p of ['log', 'trends', 'needs']) $(`#tab-${p}`).classList.toggle('hidden', p !== t);
+  for (const p of ['log', 'trends', 'needs', 'areas']) $(`#tab-${p}`).classList.toggle('hidden', p !== t);
 }
 function setMob(m) {
-  document.body.classList.remove('mob-entry', 'mob-map', 'mob-log', 'mob-trends');
+  document.body.classList.remove('mob-entry', 'mob-map', 'mob-log', 'mob-trends', 'mob-areas');
   document.body.classList.add(`mob-${m}`);
   $$('.mobtabs [data-mob]').forEach(b => b.classList.toggle('on', b.dataset.mob === m));
-  if (m === 'log') setTab('log'); if (m === 'trends') setTab('trends');
+  if (m === 'log') setTab('log'); if (m === 'trends') setTab('trends'); if (m === 'areas') setTab('areas');
   if (m === 'map') setTimeout(() => map.resize(), 30);
 }
 
@@ -839,6 +1100,8 @@ function wire() {
     }
   });
   // Another tab (or the hub) changed the data: reload.
+  wireExtras();
+  store.on('fieldareas', () => { S.tAreas = loadAreas(); refreshTeamMap(); renderAreas(); });
   store.on('reports', () => { S.reports = S.incId ? store.list('reports', r => r.incidentId === S.incId) : []; renderAll(); });
   store.on('incidents', () => { renderIncSel(); });
   store.on('assignments', () => renderNeeds());

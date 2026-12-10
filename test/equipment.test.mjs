@@ -74,4 +74,22 @@ ok(w.slice(30, 36) === w.slice(6, 12), 'check character worked out (37, the same
 ok(/^<svg[\s\S]*<rect x="10"/.test(L.barcodeSvg('EQ-1')), 'barcode SVG');
 threw = false; try { L.code128('café'); } catch { threw = true; } ok(threw, 'characters a barcode cannot hold are refused');
 ok(L.PLAN_TEMPLATES.every(t => t.steps.length && t.every_days > 0), 'templates are complete');
+
+// funding, disposition and custody
+const cu = [
+  { resource_id: 'e1', action: 'out', holder: 'Crew 2', at: iso(t0 - 20 * D) },
+  { resource_id: 'e1', action: 'in', holder: 'Crew 2', at: iso(t0 - 10 * D) },
+  { resource_id: 'e1', action: 'out', holder: 'Shelter team', incident: 'Flood', at: iso(t0 - 2 * D) },
+  { resource_id: 'g1', action: 'out', holder: 'Public works', at: iso(t0 - 30 * D) },
+  { resource_id: 'k1', action: 'out', holder: 'X', at: iso(t0 - 40 * D), deleted_at: iso(t0) },
+];
+const h1 = L.currentHolder(cu, 'e1');
+ok(h1?.holder === 'Shelter team' && h1.incident === 'Flood' && L.currentHolder(cu, 'e2') === null && L.currentHolder(cu, 'k1') === null, 'current holder is the latest check-out; removed rows ignored');
+ok(L.currentHolder(cu.slice(0, 2), 'e1') === null, 'checked back in: no holder');
+const od = L.overdueOut(cu, res, t0, 14);
+ok(od.length === 1 && od[0].resource.id === 'g1' && od[0].daysOut === 30, 'out longer than 14 days is flagged');
+ok(/Already checked out to Shelter team/.test(L.custodyProblem(cu, 'e1', 'out', 'Y')) && L.custodyProblem(cu, 'e2', 'out', '') === 'Say who has it.' && L.custodyProblem(cu, 'e2', 'in') === 'It is not checked out.' && L.custodyProblem(cu, 'e1', 'in') === '' && L.custodyProblem(cu, 'e2', 'out', 'Z') === '', 'check out and in only when it makes sense');
+const cr = L.custodyRows(cu, (id) => id.toUpperCase());
+ok(cr.length === 5 && cr[1][1] === 'E1' && cr[1][2] === 'Checked out' && cr[1][3] === 'Shelter team' && /Item/.test(cr[0][1]), 'custody CSV rows, newest first, without removed rows');
+ok(L.isDisposed({ disposition: 'sold' }) && !L.isDisposed({ disposition: '' }) && Object.keys(L.DISPOSITIONS).length === 5, 'disposition labels and test');
 if (fail) { console.log(`${fail} FAILED`); process.exit(1); } else console.log('ALL PASS');

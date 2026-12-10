@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/shell.css">
 <link rel="stylesheet" href="css/field.css">
+<link rel="stylesheet" href="css/fieldplus.css">
 </head>
 <body class="field mob-entry">
 <header class="topbar">
@@ -24,6 +25,7 @@
     <select id="incSel" title="Incident these reports belong to"></select>
     <button class="ghost" id="btnEditInc" title="Incident name, county, exercise flag">Edit</button>
     <button class="ghost" id="btnNewInc">+ Incident</button>
+    <span class="netpill" id="netPill" title="Connection"></span>
   </div>
   <div class="top-actions">
     <div class="seg" role="group" aria-label="Basemap"><button data-style="dark" class="on">Dark</button><button data-style="light">Light</button><button data-style="satellite">Satellite</button></div>
@@ -114,6 +116,16 @@
         <label>What they said <textarea id="narrative" rows="3" placeholder="Plain words, as reported. e.g. Roof off a two-story home, family out and safe."></textarea></label>
       </div>
 
+      <div class="fsec" id="photoSec">
+        <div class="flabel">Photos <span class="hint">optional</span></div>
+        <div class="btnline">
+          <label class="small filebtn">📷 Take photo<input type="file" id="photoCam" accept="image/*" capture="environment" hidden></label>
+          <label class="small filebtn">🖼 Choose photos<input type="file" id="photoPick" accept="image/*" multiple hidden></label>
+        </div>
+        <div class="thumbs" id="formThumbs"></div>
+        <div class="hint" id="photoNote"></div>
+      </div>
+
       <div class="fsec">
         <div class="row two">
           <label>Status<select id="status"></select></label>
@@ -129,6 +141,7 @@
         <span class="hint">Ctrl+Enter saves. Source stays set for the next report.</span>
       </div>
       <p class="privacy">Avoid caller names and phone numbers unless responders need them. Reports are stored on this device only.</p>
+      <p class="privacy" id="offNote"></p>
     </form>
   </aside>
 
@@ -138,11 +151,13 @@
     <div class="maplayers" id="layerBox">
       <label><input type="checkbox" id="lyPoints" checked> Reports</label>
       <label><input type="checkbox" id="lyHeat"> Density</label>
-      <label><input type="checkbox" id="lyAreas" checked> Damage areas</label>
+      <label><input type="checkbox" id="lyTeam" checked> Assessment areas</label>
+      <label><input type="checkbox" id="lyAreas" checked> Damage clusters</label>
       <label><input type="checkbox" id="lyTracks" checked> Estimated tracks</label>
       <label><input type="checkbox" id="lyFac"> Critical facilities</label>
       <button class="small" id="btnFit" type="button">Fit reports</button>
     </div>
+    <div class="drawbar hidden" id="drawBar"><span id="drawMsg">Click the map to add corners of the area.</span><span class="btns"><button class="small" type="button" id="drawUndo">Undo</button><button class="small primary" type="button" id="drawDone">Finish</button><button class="small" type="button" id="drawCancel">Cancel</button></span></div>
     <div class="pickhint hidden" id="pickHint">Click the map to set the report location · Esc to cancel</div>
     <div class="timebar" id="timeBar">
       <button class="small" id="btnPlay" title="Play the reports in time order">▶</button>
@@ -160,6 +175,7 @@
       <button data-tab="log" class="on">Log <span class="badge" id="nLog">0</span></button>
       <button data-tab="trends">Trends</button>
       <button data-tab="needs">Needs <span class="badge red" id="nNeeds">0</span></button>
+      <button data-tab="areas">Areas <span class="badge" id="nAreas">0</span></button>
     </div>
     <div class="tabpane" id="tab-log">
       <div class="filters">
@@ -174,11 +190,12 @@
     </div>
     <div class="tabpane hidden" id="tab-trends"></div>
     <div class="tabpane hidden" id="tab-needs"></div>
+    <div class="tabpane hidden" id="tab-areas"></div>
   </aside>
 </main>
 
 <nav class="mobtabs" aria-label="Sections">
-  <button data-mob="entry" class="on">＋ Report</button><button data-mob="map">Map</button><button data-mob="log">Log</button><button data-mob="trends">Trends</button>
+  <button data-mob="entry" class="on">＋ Report</button><button data-mob="map">Map</button><button data-mob="log">Log</button><button data-mob="trends">Trends</button><button data-mob="areas">Areas</button>
 </nav>
 
 <!-- Incident editor -->
@@ -213,6 +230,15 @@
     <input type="file" id="impFile" accept=".csv,.txt,.json,.geojson">
     <div id="impOut" class="impout"></div>
     <div class="row btns"><button id="imp_close">Close</button></div>
+  </div>
+</div>
+
+<!-- Photo viewer -->
+<div class="modal hidden" id="photoModal" role="dialog" aria-modal="true" aria-label="Photo">
+  <div class="modal-card photocard">
+    <img id="photoBig" alt="Report photo">
+    <div class="hint" id="photoCap"></div>
+    <div class="row btns"><button id="photoDl">Download</button><button id="photoDel" class="danger">Remove photo</button><button id="photoClose">Close</button></div>
   </div>
 </div>
 

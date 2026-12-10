@@ -48,7 +48,7 @@ function renderMine() {
   const act = S.list.filter(m => m.status === 'active'), pend = S.list.filter(m => m.status === 'pending');
   const can = S.agencies.filter(a => a.status === 'active' && !S.list.some(m => m.agency_id === a.id && m.status !== 'removed'));
   box.innerHTML = `<h2>Your agencies</h2>
-    ${act.length ? `<div class="clwho">${act.length > 1 ? `<label>Working as<select id="curAg">${act.map(m => `<option value="${m.agency_id}"${m.agency_id === S.cur?.agency_id ? ' selected' : ''}>${esc(m.agency.name)}</option>`).join('')}</select></label>` : `<b>${esc(S.cur.agency.name)}</b>`}<span class="meta">${esc(C.ROLES[S.cur.role])}</span><a class="small btnlink" href="inventory.html">Open the resource inventory</a></div>` : '<p class="hint">You are not in an agency yet. If your agency admin invited you, sign in with the invited email. Otherwise ask to join below.</p>'}
+    ${act.length ? `<div class="clwho">${act.length > 1 ? `<label>Working as<select id="curAg">${act.map(m => `<option value="${m.agency_id}"${m.agency_id === S.cur?.agency_id ? ' selected' : ''}>${esc(m.agency.name)}</option>`).join('')}</select></label>` : `<b>${esc(S.cur.agency.name)}</b>`}<span class="meta">${esc(C.ROLES[S.cur.role])}</span>${S.cur.role === 'partner' ? '<a class="small btnlink" href="partner.html">Open Partner View</a></div><p class="hint">As a partner you see what this agency publishes to partners and can send it requests. Its people, inventory and other records are not shown to partners.</p>' : '<a class="small btnlink" href="inventory.html">Open the resource inventory</a></div>'}` : '<p class="hint">You are not in an agency yet. If your agency admin invited you, sign in with the invited email. Otherwise ask to join below.</p>'}
     ${pend.length ? `<p class="meta">Waiting for approval: ${pend.map(m => esc(m.agency.name)).join(', ')}</p>` : ''}
     ${can.length ? `<details class="clgrp"><summary class="meta">Ask to join an agency</summary><div class="clwho" style="margin-top:6px"><select id="joinAg">${can.map(a => `<option value="${a.id}">${esc(a.name)}${a.county ? ` (${esc(a.county)})` : ''}</option>`).join('')}</select><button class="small" id="bJoin">Ask to join</button></div><p class="hint">An admin of that agency approves you and sets your role.</p></details>` : ''}`;
 }
@@ -77,7 +77,7 @@ const AG_STATUS = { proposed: ['#ffd166', 'Waiting for signature'], active: ['#2
 const sig = (g, s) => g[`${s}_signed_at`] ? `<p class="clsig">Signed for <b>${esc(agName(g[`agency_${s}`]))}</b> by <b>${esc(g[`${s}_signer_name`])}</b>${g[`${s}_signer_title`] ? `, ${esc(g[`${s}_signer_title`])}` : ''} (${esc(g[`${s}_signer_email`] || '')}), ${esc(new Date(g[`${s}_signed_at`]).toLocaleString('en-US'))}</p>` : `<p class="clsig">Not yet signed for <b>${esc(agName(g[`agency_${s}`]))}</b></p>`;
 async function renderAgreements() {
   const box = $('#agreements');
-  if (!S.cur) { box.classList.add('hidden'); return; }
+  if (!S.cur || S.cur.role === 'partner') { box.classList.add('hidden'); return; }
   box.classList.remove('hidden');
   const me = S.cur.agency_id;
   const G = (await C.select('agreements', q => q.or(`agency_a.eq.${me},agency_b.eq.${me}`).order('created_at', { ascending: false })));

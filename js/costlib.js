@@ -17,6 +17,7 @@ export const KINDS = {
   contract: { label: 'Contract', fields: ['amount'] },
   mutualaid: { label: 'Mutual aid', fields: ['amount'] },
   other: { label: 'Other', fields: ['amount'] },
+  donated: { label: 'Donated resources (volunteer labor, donated equipment or materials)', fields: ['hours', 'rate', 'amount'], donated: true },
 };
 export const PROGRAMS = ['EMPG', 'HMGP', 'BRIC', 'FMA', 'SHSP', 'UASI', 'HSGP', 'PA', 'State', 'Local', 'Private', 'Other'];
 
@@ -28,6 +29,7 @@ export function lineAmount(l) {
     case 'labor': return r2(n(l.hours) * n(l.rate) + n(l.otHours) * n(l.otRate || n(l.rate) * 1.5));
     case 'equipment': return r2(n(l.hours) * n(l.rate));
     case 'material': return r2(n(l.qty) * n(l.unitCost));
+    case 'donated': return r2(n(l.hours) * n(l.rate) + n(l.amount));
     default: return r2(n(l.amount));
   }
 }
@@ -40,9 +42,15 @@ export function lineProblem(l) {
   if (lineAmount(l) <= 0) return 'The amount works out to zero.';
   return '';
 }
-/** Totals by category, kind and Operational Period, and the shares at the federal percent. */
+/**
+ * Totals by category, kind and Operational Period, and the shares at the federal percent.
+ * Donated resources are not money the county paid: they stay out of the total and are
+ * reported as a credit that can offset the local (non-federal) share, never below zero.
+ * FEMA decides what counts as donated value for a given declaration.
+ */
 export function costTotals(lines, fedPct = 75) {
-  const live = lines.filter(l => !l.deletedAt), out = { total: 0, byCat: {}, byKind: {}, byPeriod: {}, count: live.length };
+  const all = lines.filter(l => !l.deletedAt), live = all.filter(l => l.kind !== 'donated'), don = all.filter(l => l.kind === 'donated');
+  const out = { total: 0, byCat: {}, byKind: {}, byPeriod: {}, count: live.length };
   for (const l of live) {
     const a = lineAmount(l);
     out.total += a; out.byCat[l.cat] = r2((out.byCat[l.cat] || 0) + a); out.byKind[l.kind] = r2((out.byKind[l.kind] || 0) + a);
@@ -51,7 +59,19 @@ export function costTotals(lines, fedPct = 75) {
   out.total = r2(out.total); out.federal = r2(out.total * n(fedPct) / 100); out.local = r2(out.total - out.federal);
   out.hours = r2(live.filter(l => l.kind === 'labor').reduce((s, l) => s + n(l.hours) + n(l.otHours), 0));
   out.equipHours = r2(live.filter(l => l.kind === 'equipment').reduce((s, l) => s + n(l.hours), 0));
+  out.donated = r2(don.reduce((s, l) => s + lineAmount(l), 0)); out.donatedCount = don.length;
+  out.donatedHours = r2(don.reduce((s, l) => s + n(l.hours), 0));
+  out.credit = r2(Math.min(out.donated, out.local)); out.localAfter = r2(out.local - out.credit);
   return out;
+}
+/**
+ * Approved volunteer hours as donated-resource lines not yet brought in (src 'vh:<id>').
+ * The rate is what the user enters: use the volunteer rate FEMA accepts for the work done.
+ */
+export function linesFromVolunteerHours(hours, existing, { rate, cat = 'B', nameOf = () => 'Volunteer' } = {}) {
+  const have = new Set(existing.filter(l => !l.deletedAt).map(l => l.src).filter(Boolean));
+  return hours.filter(h => !h.deleted_at && !h.deletedAt && h.approved_at && n(h.hours) > 0 && !have.has(`vh:${h.id}`))
+    .map(h => ({ src: `vh:${h.id}`, kind: 'donated', cat, hours: n(h.hours), rate: n(rate), date: String(h.day || '').slice(0, 10), who: nameOf(h.person_id), desc: `Volunteer labor${h.task ? `: ${h.task}` : ''}`, exercise: !!h.exercise }));
 }
 /** Resource requests with a cost, as lines not yet brought in. */
 export function linesFromRequests(requests, existing) {

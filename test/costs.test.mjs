@@ -28,4 +28,14 @@ const s2 = L.grantStatus({ ...g, end: '2027-01-31', spend: [{ amount: 101000 }, 
 ok(s2.flags.includes('over') && s2.flags.includes('match') && s2.flags.includes('reportSoon') && !s2.flags.includes('ending'), 'overspent, match behind, report soon; not ending with money left');
 ok(L.grantStatus({ ...g, end: '2027-01-31', spend: [{ amount: 60000 }, { amount: 30000, match: true }], reports: [] }, now).flags.includes('ending'), 'ends within 90 days with money left');
 ok(L.money(1234.5) === '$1,234.50' && L.csv([['a', 'b"']]) === '"a","b"""', 'money and CSV');
+// donated resources
+const DL = [{ kind: 'labor', cat: 'B', hours: 10, rate: 40 }, { kind: 'donated', cat: 'B', hours: 20, rate: 30 }, { kind: 'donated', cat: 'B', amount: 50 }];
+const DT = L.costTotals(DL, 75);
+ok(DT.total === 400 && DT.federal === 300 && DT.local === 100 && DT.donated === 650 && DT.donatedHours === 20 && DT.credit === 100 && DT.localAfter === 0 && DT.count === 1 && !DT.byKind.donated, 'donated value stays out of the total and offsets the local share, never below zero');
+const DT2 = L.costTotals([{ kind: 'labor', cat: 'B', hours: 100, rate: 40 }, { kind: 'donated', cat: 'B', hours: 10, rate: 30 }], 75);
+ok(DT2.local === 1000 && DT2.credit === 300 && DT2.localAfter === 700, 'credit smaller than the local share');
+ok(L.lineProblem({ kind: 'donated', cat: 'B', desc: 'CERT sandbagging', hours: 5, rate: 30 }) === '' && /zero/.test(L.lineProblem({ kind: 'donated', cat: 'B', desc: 'x', hours: 5 })), 'donated line checks');
+const VH = [{ id: 'h1', person_id: 'p1', day: '2026-12-08', hours: 4, task: 'Sandbags', approved_at: 'x' }, { id: 'h2', person_id: 'p1', day: '2026-12-08', hours: 3 }, { id: 'h3', person_id: 'p2', day: '2026-12-09', hours: 2, approved_at: 'x', exercise: true }];
+const vl = L.linesFromVolunteerHours(VH, [{ src: 'vh:h3' }], { rate: 30, nameOf: (id) => id === 'p1' ? 'Ann' : '?' });
+ok(vl.length === 1 && vl[0].src === 'vh:h1' && vl[0].kind === 'donated' && L.lineAmount(vl[0]) === 120 && vl[0].who === 'Ann' && /Sandbags/.test(vl[0].desc), 'approved volunteer hours brought in once, unapproved left out');
 if (fail) { console.log(`${fail} FAILED`); process.exit(1); } else console.log('ALL PASS');

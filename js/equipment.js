@@ -11,12 +11,14 @@ import { STATUS, label } from './invlib.js';
 import {
   DAY, PLAN_TEMPLATES, covers, outcomeOf, dueList, autoOutOfService, repairSummary, statusAfterRepairs, kitTree, makesLoop, warrantyAlerts,
   supplyAlerts, applyMove, usageByIncident, normalizeCode, findCode, nextCode, barcodeSvg, csv,
+  DISPOSITIONS, currentHolder, overdueOut, custodyProblem, custodyRows,
 } from './equiplib.js';
 
 mountShell({ module: 'equipment' });
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-const S = { user: null, list: [], cur: null, me: null, res: [], plans: [], insp: [], repairs: [], supplies: [], moves: [], tab: 'due', form: null, edit: null, ctx: null, open: null, busy: false, steps: [] };
+const OUT_DAYS = 14;
+const S = { user: null, list: [], cur: null, me: null, all: [], gone: [], custody: [], people: [], res: [], plans: [], insp: [], repairs: [], supplies: [], moves: [], tab: 'due', form: null, edit: null, ctx: null, open: null, busy: false, steps: [] };
 function toast(msg, err, ms = 5000) { const t = $('#toast'); t.textContent = msg; t.classList.toggle('err', !!err); t.classList.remove('hidden'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), ms); }
 const canEdit = () => ['admin', 'editor'].includes(S.cur?.role);
 const mineId = () => S.cur?.agency_id;
@@ -25,7 +27,7 @@ const stamp = () => new Date().toISOString();
 const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 const dd = (t) => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 const nm = (r) => r ? (r.name || label(r)) : 'Removed item';
-const rname = (id) => nm(S.res.find(r => r.id === id));
+const rname = (id) => nm(S.all.find(r => r.id === id));
 const money = (n) => `$${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const N = (n) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const STATE = { overdue: ['#ff3b5c', 'Overdue'], never: ['#ff9f1c', 'Never inspected'], soon: ['#ffd23f', 'Due soon'], ok: ['#2ee6a6', 'Current'] };
@@ -41,14 +43,15 @@ async function load() {
     S.user = await C.user();
     if (!S.user) return renderWho();
     S.list = await C.myAgencies(); S.cur = C.pickAgency(S.list);
-    if (!S.cur) return renderWho();
+    if (!S.cur || S.cur.role === 'partner') return renderWho();
     const a = mineId(), live = (x) => x.eq('agency_id', a).is('deleted_at', null);
-    const [res, plans, insp, repairs, supplies, moves, me] = await Promise.all([
+    const [res, plans, insp, repairs, supplies, moves, me, custody, people] = await Promise.all([
       C.select('resources', x => live(x).neq('kind', 'staffing')), C.select('inspect_plans', x => live(x).order('name')), C.select('inspections', x => live(x).order('at', { ascending: false }).limit(2000)),
       C.select('repairs', x => live(x).order('created_at', { ascending: false })), C.select('supplies', x => live(x).order('name')), C.select('supply_moves', x => live(x).order('at', { ascending: false }).limit(2000)),
-      C.rpc('my_person').catch(() => []),
+      C.rpc('my_person').catch(() => []), C.select('custody', x => live(x).order('at', { ascending: false }).limit(3000)), C.select('people', x => live(x).order('name')),
     ]);
-    Object.assign(S, { res, plans, insp, repairs, supplies, moves, me: (me || []).find(p => p.agency_id === a) || null });
+    const all = res; S.custody = custody; S.people = people;
+    Object.assign(S, { all, res: all.filter(r => !r.disposition), gone: all.filter(r => r.disposition), plans, insp, repairs, supplies, moves, me: (me || []).find(p => p.agency_id === a) || null });
   } catch (e) { $('#who').innerHTML = `<p class="cloff">Cannot reach the shared server: ${esc(e.message)}. This page needs the connection.</p>`; hideTabs(); return; }
   render();
   const h = location.hash.match(/code=([^&]+)/); if (h) { setTab('scan'); $('#scanIn').value = decodeURIComponent(h[1]); lookup(); history.replaceState(null, '', location.pathname); }
@@ -56,6 +59,7 @@ async function load() {
 function renderWho() {
   if (!S.user) { $('#who').innerHTML = '<div class="clsec"><p>Sign in on the <a href="agencies.html">Agencies</a> page to use Equipment and supplies.</p></div>'; hideTabs(); return; }
   if (!S.cur) { $('#who').innerHTML = `<div class="clsec"><p>You are signed in as ${esc(S.user.email)} but not active in an agency yet.</p></div>`; hideTabs(); return; }
+  if (S.cur.role === 'partner') { $('#who').innerHTML = `<div class="clsec"><p>You are a partner of ${esc(S.cur.agency.name)}. Partners see only what the EOC publishes on <a href="partner.html">Partner View</a>; equipment records are not shared with partners.</p></div>`; hideTabs(); return; }
   const act = S.list.filter(m => m.status === 'active');
   $('#who').innerHTML = `<div class="clwho" style="margin:0 0 10px">${act.length > 1 ? `<label>Working as<select id="curAg">${act.map(m => `<option value="${m.agency_id}"${m.agency_id === mineId() ? ' selected' : ''}>${esc(m.agency.name)}</option>`).join('')}</select></label>` : `<b>${esc(S.cur.agency.name)}</b>`}<span class="meta">${esc(S.cur.role)} · ${esc(S.user.email)}</span><button class="small ghost" id="bReload">Refresh</button></div>`;
   $('.cltabs').classList.remove('hidden');
@@ -79,6 +83,7 @@ function renderDue() {
       ${A.expired.map(s => `<p>${pill('#ff3b5c', 'Expired')} <b>${esc(s.name)}</b> <span class="meta">${N(s.qty)} ${esc(s.unit)} · lot ${esc(s.lot || 'not given')} · ${esc(s.expires)}</span></p>`).join('')}
       ${A.expiring.map(s => `<p>${pill('#ffd23f', `${s.daysLeft} days`)} <b>${esc(s.name)}</b> <span class="meta">${N(s.qty)} ${esc(s.unit)} · expires ${esc(s.expires)}</span></p>`).join('')}
       ${!A.low.length && !A.expired.length && !A.expiring.length ? '<p class="hint">Nothing low or expiring in 30 days.</p>' : ''}</div>
+    <div class="clsec"><h2>Checked out <span class="meta">${S.res.filter(r => currentHolder(S.custody, r.id)).length}</span></h2>${(() => { const O = overdueOut(S.custody, S.res, now, OUT_DAYS), L = S.res.map(r => ({ r, h: currentHolder(S.custody, r.id) })).filter(x => x.h); return L.slice(0, 15).map(({ r, h }) => { const late = O.find(o => o.resource.id === r.id); return `<p>${late ? pill('#ff9f1c', `${late.daysOut} days out`) : ''} <b>${esc(nm(r))}</b> <span class="meta">${esc(h.holder)} since ${esc(dd(h.since))}${h.incident ? ` · ${esc(h.incident)}` : ''}</span></p>`; }).join('') || '<p class="hint">Nothing checked out.</p>'; })()}</div>
     <div class="clsec"><h2>Warranty <span class="meta">${W.length}</span></h2>${W.map(w => `<p>${pill(w.daysLeft < 0 ? '#6b7a8c' : '#ffd23f', w.daysLeft < 0 ? 'Ended' : `${w.daysLeft} days`)} <b>${esc(nm(w.resource))}</b> <span class="meta">${esc(w.resource.warranty_ends)}</span></p>`).join('') || '<p class="hint">No warranty ending in 60 days.</p>'}</div>
   </div>`;
 }
@@ -86,24 +91,29 @@ function renderDue() {
 // ── items and kits ────────────────────────────────────────────────────
 function itemCard(r, depth = 0) {
   const on = S.open === r.id, st = STATUS[r.status] || STATUS.in_service, ed = canEdit(), { kids } = kitTree(S.res);
-  const hist = on ? [...S.insp.filter(i => i.resource_id === r.id).map(i => ({ at: i.at, t: `Inspection ${i.outcome === 'fail' ? 'FAILED' : 'passed'}${i.by_name ? ` by ${i.by_name}` : ''}${S.plans.find(p => p.id === i.plan_id) ? ` (${S.plans.find(p => p.id === i.plan_id).name})` : ''}${i.notes ? `: ${i.notes}` : ''}`, fail: i.outcome === 'fail' })), ...S.repairs.filter(x => x.resource_id === r.id).map(x => ({ at: x.created_at, t: `Repair ${x.status}: ${x.problem}${x.cost != null ? `, ${money(x.cost)}` : ''}` }))].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 15) : [];
-  return `<div class="ccard${on ? ' on' : ''}" style="--c:${st.color}" data-open="${r.id}"><div class="ch"><div class="am"><b>${esc(nm(r))}${r.critical ? '<span class="cltag">critical</span>' : ''}</b><span>${esc(label(r))}${r.qty > 1 ? ` · qty ${r.qty}` : ''}${r.station ? ` · ${esc(r.station)}` : ''}${r.code ? ` · <code>${esc(r.code)}</code>` : ''}${kids.get(r.id)?.length ? ` · holds ${kids.get(r.id).length}` : ''}${r.warranty_ends ? ` · warranty to ${esc(r.warranty_ends)}` : ''}</span></div>${pill(st.color, st.label)}</div>
-    ${on ? `<div class="cd">${hist.length ? hist.map(h => `<p class="meta${h.fail ? ' warnl' : ''}">${esc(dd(h.at))}: ${esc(h.t)}</p>`).join('') : '<p class="meta">No inspections or repairs yet.</p>'}
-      ${ed ? `<div class="btns"><button class="small" data-iedit="${r.id}">Code, kit, warranty</button><button class="small" data-inspect="${r.id}">Inspect</button><button class="small" data-addrep="${r.id}">Report a problem</button></div>` : ''}</div>` : ''}</div>
+  const hold = currentHolder(S.custody, r.id);
+  const hist = on ? [...S.custody.filter(c => c.resource_id === r.id).map(c => ({ at: c.at, t: `${c.action === 'out' ? `Checked out to ${c.holder}` : `Checked in from ${c.holder}`}${c.incident ? ` (${c.incident})` : ''}${c.note ? `: ${c.note}` : ''}` })), ...S.insp.filter(i => i.resource_id === r.id).map(i => ({ at: i.at, t: `Inspection ${i.outcome === 'fail' ? 'FAILED' : 'passed'}${i.by_name ? ` by ${i.by_name}` : ''}${S.plans.find(p => p.id === i.plan_id) ? ` (${S.plans.find(p => p.id === i.plan_id).name})` : ''}${i.notes ? `: ${i.notes}` : ''}`, fail: i.outcome === 'fail' })), ...S.repairs.filter(x => x.resource_id === r.id).map(x => ({ at: x.created_at, t: `Repair ${x.status}: ${x.problem}${x.cost != null ? `, ${money(x.cost)}` : ''}` }))].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 15) : [];
+  return `<div class="ccard${on ? ' on' : ''}" style="--c:${st.color}" data-open="${r.id}"><div class="ch"><div class="am"><b>${esc(nm(r))}${r.critical ? '<span class="cltag">critical</span>' : ''}</b><span>${esc(label(r))}${r.qty > 1 ? ` · qty ${r.qty}` : ''}${r.station ? ` · ${esc(r.station)}` : ''}${r.code ? ` · <code>${esc(r.code)}</code>` : ''}${kids.get(r.id)?.length ? ` · holds ${kids.get(r.id).length}` : ''}${r.warranty_ends ? ` · warranty to ${esc(r.warranty_ends)}` : ''}${hold ? ` · out to ${esc(hold.holder)} since ${esc(dd(hold.since))}` : ''}</span></div>${r.disposition ? pill('#6b7a8c', DISPOSITIONS[r.disposition] || r.disposition) : `${hold ? pill('#c77dff', 'Checked out') : ''}${pill(st.color, st.label)}`}</div>
+    ${on ? `<div class="cd">${r.funding_source || r.use_restriction ? `<p class="meta">${r.funding_source ? `Funded by ${esc(r.funding_source)}` : ''}${r.funding_source && r.use_restriction ? ' · ' : ''}${r.use_restriction ? `Use: ${esc(r.use_restriction)}` : ''}</p>` : ''}${r.disposition ? `<p class="meta">${esc(DISPOSITIONS[r.disposition] || r.disposition)}${r.disposed_on ? ` on ${esc(r.disposed_on)}` : ''}${r.disposed_note ? `: ${esc(r.disposed_note)}` : ''}</p>` : ''}${hist.length ? hist.map(h => `<p class="meta${h.fail ? ' warnl' : ''}">${esc(dd(h.at))}: ${esc(h.t)}</p>`).join('') : '<p class="meta">No inspections or repairs yet.</p>'}
+      ${ed ? `<div class="btns"><button class="small" data-iedit="${r.id}">Code, kit, funding, disposal</button>${r.disposition ? '' : `${hold ? `<button class="small primary" data-cin="${r.id}">Check in</button>` : `<button class="small" data-cout="${r.id}">Check out</button>`}<button class="small" data-inspect="${r.id}">Inspect</button><button class="small" data-addrep="${r.id}">Report a problem</button>`}</div>` : ''}</div>` : ''}</div>
     ${kids.get(r.id)?.length ? `<div class="eqkit">${kids.get(r.id).map(k => itemCard(k, depth + 1)).join('')}</div>` : ''}`;
 }
 function renderItems() {
-  const f = $('#iFind').value.trim().toLowerCase(), { top } = kitTree(S.res);
+  const f = $('#iFind').value.trim().toLowerCase(), show = $('#iShow').value, { top } = kitTree(S.res);
   $('#tnItems').textContent = S.res.length ? `(${S.res.length})` : '';
-  $('#itemBtns').innerHTML = '<button class="small" data-csv="items">CSV</button>';
-  const L = f ? S.res.filter(r => `${nm(r)} ${label(r)} ${r.code} ${r.station}`.toLowerCase().includes(f)) : top;
-  $('#items').innerHTML = L.map(r => f ? itemCard({ ...r }, 0).replace(/<div class="eqkit">[\s\S]*$/, '') : itemCard(r)).join('') || `<p class="hint">${S.res.length ? 'Nothing matches.' : 'No items yet. Add apparatus and equipment on the Resource Inventory page.'}</p>`;
+  $('#itemBtns').innerHTML = '<button class="small" data-csv="items">CSV</button><button class="small" data-csv="custody">Custody CSV</button>';
+  const flat = f || show;
+  const base = show === 'gone' ? S.gone : show === 'out' ? S.res.filter(r => currentHolder(S.custody, r.id)) : S.res;
+  const L = flat ? base.filter(r => !f || `${nm(r)} ${label(r)} ${r.code} ${r.station} ${r.funding_source || ''}`.toLowerCase().includes(f)) : top;
+  $('#items').innerHTML = L.map(r => flat ? itemCard({ ...r }, 0).replace(/<div class="eqkit">[\s\S]*$/, '') : itemCard(r)).join('') || `<p class="hint">${show === 'gone' ? 'Nothing has been disposed of.' : show === 'out' ? 'Nothing is checked out.' : S.res.length ? 'Nothing matches.' : 'No items yet. Add apparatus and equipment on the Resource Inventory page.'}</p>`;
 }
 function openItem(r) {
   closeForm(); S.form = 'item'; S.edit = r.id;
   const others = S.res.filter(x => x.id !== r.id && !makesLoop(r.id, x.id, S.res));
   $('#f-main').innerHTML = `<h3>${esc(nm(r))}</h3><div class="row" style="grid-template-columns:1fr 1.4fr 1fr"><label>Scan code<input id="i_code" value="${esc(r.code || '')}" placeholder="${esc(nextCode('EQ', S.res.map(x => x.code).concat(S.supplies.map(x => x.code))))}"></label><label>Inside kit or vehicle<select id="i_parent"><option value="">Not in a kit</option>${others.map(x => `<option value="${x.id}"${x.id === r.parent_id ? ' selected' : ''}>${esc(nm(x))}</option>`).join('')}</select></label><label>Warranty ends<input id="i_war" type="date" value="${esc(r.warranty_ends || '')}"></label></div>
-    <label class="clcheck"><input type="checkbox" id="i_crit"${r.critical ? ' checked' : ''}> Critical: flag it when it is out of service</label>${saveBtns('Save')}`;
+    <div class="row" style="grid-template-columns:1fr 1.4fr"><label>Funding source<input id="i_fund" value="${esc(r.funding_source || '')}" placeholder="SHSP FY2024, county general fund"></label><label>Use restrictions<input id="i_use" value="${esc(r.use_restriction || '')}" placeholder="Grant-funded: keep for its purpose 5 years"></label></div>
+    <label class="clcheck"><input type="checkbox" id="i_crit"${r.critical ? ' checked' : ''}> Critical: flag it when it is out of service</label>
+    <details class="rdpick"${r.disposition ? ' open' : ''}><summary>Disposal</summary><div class="row" style="grid-template-columns:1fr 1fr 2fr"><label>Disposition<select id="i_disp"><option value="">Still in use</option>${Object.entries(DISPOSITIONS).map(([k, v]) => `<option value="${k}"${k === r.disposition ? ' selected' : ''}>${v}</option>`).join('')}</select></label><label>Date<input id="i_dispd" type="date" value="${esc(r.disposed_on || '')}"></label><label>Note<input id="i_dispn" value="${esc(r.disposed_note || '')}" placeholder="Sold at auction, transferred to the city"></label></div><p class="hint">Equipment bought with federal grant money usually needs the grantor's approval before it is sold, transferred or scrapped. A disposed item leaves the active lists; its record stays under Show: Disposed.</p></details>${saveBtns('Save')}`;
   showForm();
 }
 
@@ -192,7 +202,7 @@ function openMove(id, dir) {
 
 // ── scan and labels ───────────────────────────────────────────────────
 function lookup(raw) {
-  const code = normalizeCode(raw ?? $('#scanIn').value), hit = findCode(code, { resources: S.res, supplies: S.supplies }), ed = canEdit();
+  const code = normalizeCode(raw ?? $('#scanIn').value), hit = findCode(code, { resources: S.all, supplies: S.supplies }), ed = canEdit();
   if (!code) return;
   if (!hit) { $('#scanOut').innerHTML = `<p class="rdgap">No item or supply has the code <code>${esc(code)}</code>.${ed ? ' Give it to one from Items and kits or Supplies.' : ''}</p>`; return; }
   S.open = hit.item.id;
@@ -229,18 +239,36 @@ function renderLabels() {
   $('#labels').innerHTML = withCode.map(x => { let svg = ''; try { svg = barcodeSvg(x.code); } catch { svg = '<p>Code has characters a barcode cannot hold</p>'; } return `<div class="eqlabel">${svg}<span>${esc(x.code)}</span><b>${esc(x.name || nm(x))}</b>${canEdit() && 'NDEFReader' in window ? `<button class="small" data-nfcw="${esc(x.code)}">Write to NFC tag</button>` : ''}</div>`; }).join('') || `<p class="hint">Nothing has a code yet. ${canEdit() ? 'Use Give codes to those without.' : ''}</p>`;
 }
 
+// ── custody ───────────────────────────────────────────────────────────
+function openCustody(id, action) {
+  const r = S.all.find(x => x.id === id), h = currentHolder(S.custody, id); closeForm(); S.form = 'custody'; S.ctx = { id, action };
+  $('#f-main').innerHTML = `<h3>${action === 'out' ? 'Check out' : 'Check in'}: ${esc(nm(r))}</h3>${h ? `<p class="meta">Out to ${esc(h.holder)} since ${esc(dd(h.since))}${h.incident ? ` for ${esc(h.incident)}` : ''}</p>` : ''}
+    <div class="row" style="grid-template-columns:1.3fr 1fr 1.4fr">${action === 'out' ? '<label>Who has it<input id="cu_who" list="dlWho" placeholder="Person, crew or agency"></label>' : ''}<label>Incident<input id="cu_inc" list="dlInc" value="${esc(h?.incident || '')}" placeholder="Optional"></label><label>Note<input id="cu_note" placeholder="${action === 'out' ? 'Condition when issued' : 'Condition when returned'}"></label></div>
+    <datalist id="dlWho">${S.people.map(p => `<option value="${esc(p.name)}">`).join('')}</datalist><datalist id="dlInc">${incidents().map(i => `<option value="${esc(i)}">`).join('')}</datalist>${saveBtns(action === 'out' ? 'Check out' : 'Check in')}`;
+  showForm();
+}
+
 // ── forms ─────────────────────────────────────────────────────────────
 const saveBtns = (t) => `<div class="btns"><button class="primary" data-save>${t}</button><button class="ghost" data-cancel>Cancel</button></div>`;
 function showForm() { const f = $('#f-main'); f.classList.remove('hidden'); f.scrollIntoView({ block: 'nearest' }); f.querySelector('input:not([disabled]), select, textarea')?.focus(); }
 function closeForm() { $('#f-main').classList.add('hidden'); $('#f-main').innerHTML = ''; S.form = null; S.edit = null; S.ctx = null; }
-const codeTaken = (code, selfId) => code && [...S.res, ...S.supplies].some(x => x.id !== selfId && normalizeCode(x.code) === normalizeCode(code));
+const codeTaken = (code, selfId) => code && [...S.all, ...S.supplies].some(x => x.id !== selfId && normalizeCode(x.code) === normalizeCode(code));
 function saveForm() {
   const val = (id) => $(`#${id}`)?.value.trim() ?? '';
   if (S.form === 'item') {
     const code = normalizeCode(val('i_code'));
     if (codeTaken(code, S.edit)) return toast('Another item or supply already has that code.', true);
     try { if (code) barcodeSvg(code); } catch (e) { return toast(e.message, true); }
-    return run(() => C.update('resources', { id: S.edit }, { code, parent_id: val('i_parent') || null, warranty_ends: val('i_war') || null, critical: $('#i_crit').checked }), 'Saved.');
+    const disp = val('i_disp');
+    if (disp && !val('i_dispd')) return toast('Give the date it was disposed of.', true);
+    if (disp && currentHolder(S.custody, S.edit)) return toast('Check it in before disposing of it.', true);
+    return run(() => C.update('resources', { id: S.edit }, { code, parent_id: val('i_parent') || null, warranty_ends: val('i_war') || null, critical: $('#i_crit').checked, funding_source: val('i_fund'), use_restriction: val('i_use'), disposition: disp, disposed_on: disp ? val('i_dispd') : null, disposed_note: disp ? val('i_dispn') : '' }), disp ? 'Saved. The item is now under Disposed.' : 'Saved.');
+  }
+  if (S.form === 'custody') {
+    const { id, action } = S.ctx, holder = action === 'out' ? val('cu_who') : currentHolder(S.custody, id)?.holder || '';
+    const err = custodyProblem(S.custody, id, action, holder); if (err) return toast(err, true);
+    const pid = S.people.find(p => p.name.toLowerCase() === holder.toLowerCase())?.id || null;
+    return run(() => C.insert('custody', { agency_id: mineId(), resource_id: id, action, holder, person_id: action === 'out' ? pid : currentHolder(S.custody, id)?.person_id || null, incident: val('cu_inc'), note: val('cu_note'), at: stamp() }), action === 'out' ? `Checked out to ${holder}.` : 'Checked in.');
   }
   if (S.form === 'plan') {
     const rec = { name: val('pl_name'), every_days: Math.max(1, Math.round(+val('pl_every') || 1)), remind_days: Math.max(0, Math.round(+val('pl_rem') || 0)), steps: val('pl_steps').split('\n').map(x => x.trim()).filter(Boolean), kind: val('pl_kind'), category: val('pl_cat'), resource_ids: $$('[data-plr]').filter(x => x.checked).map(x => x.dataset.plr), auto_oos: $('#pl_oos').checked };
@@ -288,10 +316,11 @@ function saveForm() {
 // ── CSV ───────────────────────────────────────────────────────────────
 function exportCsv(which) {
   const ag = (S.cur.agency.name || 'agency').replace(/[^\w-]+/g, '_'); let rows;
-  if (which === 'items') { const D = dueList(S.res, S.plans, S.insp); rows = [['Item', 'Kind', 'Status', 'Code', 'In kit', 'Warranty ends', 'Critical', 'Checklist', 'Last inspected', 'Last result', 'Next due', 'Inspection state']]; for (const r of S.res) { const ds = D.filter(d => d.resource.id === r.id); if (!ds.length) rows.push([nm(r), label(r), STATUS[r.status]?.label, r.code, r.parent_id ? rname(r.parent_id) : '', r.warranty_ends || '', r.critical ? 'yes' : '', '', '', '', '', '']); for (const d of ds) rows.push([nm(r), label(r), STATUS[r.status]?.label, r.code, r.parent_id ? rname(r.parent_id) : '', r.warranty_ends || '', r.critical ? 'yes' : '', d.plan.name, d.last?.at || '', d.last?.outcome || '', new Date(d.due).toISOString().slice(0, 10), d.state]); } }
+  if (which === 'items') { const D = dueList(S.res, S.plans, S.insp); rows = [['Item', 'Kind', 'Status', 'Code', 'In kit', 'Warranty ends', 'Critical', 'Funding source', 'Use restrictions', 'Disposition', 'Disposed on', 'Checked out to', 'Checklist', 'Last inspected', 'Last result', 'Next due', 'Inspection state']]; const ex = (r) => [r.funding_source || '', r.use_restriction || '', DISPOSITIONS[r.disposition] || '', r.disposed_on || '', currentHolder(S.custody, r.id)?.holder || '']; for (const r of S.all) { const ds = D.filter(d => d.resource.id === r.id); if (!ds.length) rows.push([nm(r), label(r), STATUS[r.status]?.label, r.code, r.parent_id ? rname(r.parent_id) : '', r.warranty_ends || '', r.critical ? 'yes' : '', ...ex(r), '', '', '', '', '']); for (const d of ds) rows.push([nm(r), label(r), STATUS[r.status]?.label, r.code, r.parent_id ? rname(r.parent_id) : '', r.warranty_ends || '', r.critical ? 'yes' : '', ...ex(r), d.plan.name, d.last?.at || '', d.last?.outcome || '', new Date(d.due).toISOString().slice(0, 10), d.state]); } }
   if (which === 'repairs') { rows = [['Item', 'Problem', 'Cause', 'Assigned', 'Due', 'Cost', 'Out of service', 'Status', 'Opened', 'Done']]; for (const r of S.repairs) rows.push([rname(r.resource_id), r.problem, r.cause, r.assignee, r.due || '', r.cost ?? '', r.out_of_service ? 'yes' : 'no', r.status, r.created_at, r.done_at || '']); }
   if (which === 'supplies') { rows = [['Name', 'Unit', 'Quantity', 'Minimum', 'Location', 'Lot', 'Expires', 'Code', 'Notes']]; for (const s of S.supplies) rows.push([s.name, s.unit, s.qty, s.min_qty, s.location, s.lot, s.expires || '', s.code, s.notes]); }
   if (which === 'moves') { rows = [['When', 'Supply', 'Unit', 'Change', 'Reason', 'Incident']]; for (const m of S.moves) { const s = S.supplies.find(x => x.id === m.supply_id); rows.push([m.at, s?.name || 'Removed supply', s?.unit || '', m.delta, m.reason, m.incident]); } }
+  if (which === 'custody') rows = custodyRows(S.custody, rname);
   download(`${ag}_${which}.csv`, csv(rows));
 }
 
@@ -309,7 +338,9 @@ document.addEventListener('click', async (e) => {
   if (t.id === 'bAllPass') { S.steps.forEach((s, i) => { s.result = 'pass'; $$(`[data-step="${i}"]`).forEach(b => b.classList.toggle('on', b.dataset.r === 'pass')); }); return; }
   if (d.inspect) return openInspect(d.inspect, d.plan);
   if (d.addrep != null) return openRepair(d.addrep);
-  if (d.iedit) return openItem(S.res.find(r => r.id === d.iedit));
+  if (d.iedit) return openItem(S.all.find(r => r.id === d.iedit));
+  if (d.cout) return openCustody(d.cout, 'out');
+  if (d.cin) return openCustody(d.cin, 'in');
   if (d.pledit) return openPlan(S.plans.find(p => p.id === d.pledit));
   if (d.plpause) { const p = S.plans.find(x => x.id === d.plpause); return run(() => C.update('inspect_plans', { id: p.id }, { paused: !p.paused }), p.paused ? 'Resumed.' : 'Paused.', true); }
   if (d.pldel) { if (!confirm('Remove this checklist? Past inspections stay.')) return; return run(() => C.update('inspect_plans', { id: d.pldel }, { deleted_at: stamp() }), 'Removed.', true); }
@@ -333,6 +364,7 @@ document.addEventListener('change', (e) => {
   const t = e.target;
   if (t.id === 'curAg') { C.setAgency(t.value); load(); return; }
   if (t.id === 'rShow') return renderRepairs();
+  if (t.id === 'iShow') return renderItems();
   if (t.id === 'sShow') return renderSupplies();
   if (t.id === 'lWhich') return renderLabels();
   if (t.id === 'tplPick' && t.value !== '') { const tp = PLAN_TEMPLATES[+t.value]; t.value = ''; return openPlan(null, tp); }

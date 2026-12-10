@@ -12,9 +12,12 @@ import { buildStyle } from './mapview.js';
 import {
   DAY, SEVERITY, TRAIN_KINDS, ATTEND, OPTION_SETS, qualState, qualAlerts, missingRequired, occurrences, onCallAt, coverageAt, staffingGaps, ruleLabel,
   trainHours, hoursByPerson, attendSummary, grantsFromTraining, recipients, calloutStatus, calloutText, phoneDigits, smsLink, mailLink, locAge, locStale, miles, shouldSend, csv,
+  readParams, sheetRows,
 } from './readinesslib.js';
 
 mountShell({ module: 'readiness' });
+/* global qrcode */
+const ASK = readParams(location.search);
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const S = { user: null, list: [], cur: null, people: [], defs: [], rules: [], shifts: [], trainings: [], callouts: [], locs: [], me: null, tab: 'today', form: null, edit: null, open: null, offline: false, busy: false };
@@ -56,11 +59,12 @@ async function load() {
     Object.assign(S, { people, defs, rules, shifts, trainings, callouts, locs, me: (me || []).find(p => p.agency_id === a) || null, offline: false });
   } catch (e) { $('#who').innerHTML = `<p class="cloff">Cannot reach the shared server: ${esc(e.message)}. Readiness needs the connection; nothing here is kept offline.</p>`; hideTabs(); return; }
   render();
+  await handleAsk();
   const h = location.hash.match(/callout=([\w-]+)/); if (h && S.callouts.some(c => c.id === h[1])) { S.open = h[1]; setTab('callouts'); renderCallouts(); history.replaceState(null, '', location.pathname); }
 }
 
 function renderWho() {
-  if (!S.user) { $('#who').innerHTML = '<div class="clsec"><p>Sign in on the <a href="agencies.html">Agencies</a> page to use Readiness.</p></div>'; hideTabs(); return; }
+  if (!S.user) { $('#who').innerHTML = `<div class="clsec"><p>Sign in on the <a href="agencies.html">Agencies</a> page to use Readiness.${ASK.checkin ? ' Then scan the check-in code again.' : ''}</p></div>`; hideTabs(); return; }
   if (!S.cur) { $('#who').innerHTML = `<div class="clsec"><p>You are signed in as ${esc(S.user.email)} but not active in an agency yet. Ask to join on the <a href="agencies.html">Agencies</a> page.</p></div>`; hideTabs(); return; }
   const act = S.list.filter(m => m.status === 'active');
   $('#who').innerHTML = `<div class="clwho" style="margin:0 0 10px">${act.length > 1 ? `<label>Working as<select id="curAg">${act.map(m => `<option value="${m.agency_id}"${m.agency_id === mineId() ? ' selected' : ''}>${esc(m.agency.name)}</option>`).join('')}</select></label>` : `<b>${esc(S.cur.agency.name)}</b>`}<span class="meta">${esc(S.cur.role)} · ${esc(S.user.email)}${S.me ? ` · you are ${esc(S.me.name)} on the roster` : ' · no person on the roster has your email'}</span><button class="small ghost" id="bReload">Refresh</button></div>`;
@@ -102,14 +106,14 @@ function renderToday() {
 
 // ── people ─────────────────────────────────────────────────────────────
 function renderPeople() {
-  const ed = canEdit(), now = Date.now(), fg = $('#pGrp').value, show = $('#pShow').value;
+  const ed = canEdit(), now = Date.now(), fg = $('#pGrp').value, show = $('#pShow').value, fk = $('#pKind').value;
   const alertIds = new Set(qualAlerts(S.people, S.defs, now).filter(a => a.state !== 'nodate').map(a => a.person.id)), missIds = new Set(missingRequired(S.people, S.rules, S.defs, now).map(m => m.person.id));
   $('#tnPeople').textContent = S.people.length ? `(${S.people.length})` : '';
   $('#peopleBtns').innerHTML = `${ed ? '<button class="small primary" data-add="person">+ Person</button>' : ''}<button class="small" data-csv="people">CSV</button>`;
   $('#pGrp').innerHTML = `<option value="">All</option>${allGroups().map(g => `<option${g === fg ? ' selected' : ''}>${esc(g)}</option>`).join('')}`;
-  const L = S.people.filter(p => (!fg || (p.groups || []).includes(fg)) && (!show || (show === 'alerts' ? alertIds.has(p.id) : missIds.has(p.id))));
+  const L = S.people.filter(p => (!fk || (p.kind || 'staff') === fk) && (!fg || (p.groups || []).includes(fg)) && (!show || (show === 'alerts' ? alertIds.has(p.id) : missIds.has(p.id))));
   $('#people').innerHTML = L.map(p => { const on = S.open === p.id, st = (p.quals || []).map(k => qualState(p, k, S.defs, now)), worst = st.find(s => s.state === 'expired') ? 'expired' : st.find(s => s.state === 'soon') ? 'soon' : 'ok';
-    return `<div class="ccard${on ? ' on' : ''}" style="--c:${missIds.has(p.id) ? '#ff9f1c' : STATE_C[worst]}" data-open="${p.id}"><div class="ch"><div class="am"><b>${esc(p.name)}</b><span class="chips">${(p.groups || []).map(g => `<span class="chip g">${esc(g)}</span>`).join('')}${st.map(s => `<span class="chip" style="border-color:${STATE_C[s.state]}" title="${esc(qualLabel(s.code))}${s.expires ? ` · expires ${esc(s.expires)}` : ''}">${esc(s.code)}</span>`).join('')}</span></div>${pill('#6b7a8c', PERSON_STATUS[p.status] || p.status)}</div>
+    return `<div class="ccard${on ? ' on' : ''}" style="--c:${missIds.has(p.id) ? '#ff9f1c' : STATE_C[worst]}" data-open="${p.id}"><div class="ch"><div class="am"><b>${esc(p.name)}${p.kind === 'volunteer' ? ' <span class="chip vk">Volunteer</span>' : ''}</b><span class="chips">${(p.groups || []).map(g => `<span class="chip g">${esc(g)}</span>`).join('')}${st.map(s => `<span class="chip" style="border-color:${STATE_C[s.state]}" title="${esc(qualLabel(s.code))}${s.expires ? ` · expires ${esc(s.expires)}` : ''}">${esc(s.code)}</span>`).join('')}</span></div>${pill('#6b7a8c', PERSON_STATUS[p.status] || p.status)}</div>
       ${on ? `<div class="cd">${p.phone ? `<p class="meta">Phone: <a href="tel:${esc(phoneDigits(p.phone) || p.phone)}">${esc(p.phone)}</a></p>` : ''}${p.email ? `<p class="meta">Email: ${esc(p.email)}</p>` : '<p class="meta">No email: this person cannot answer callouts in the app.</p>'}
         ${st.length ? `<table class="cltab rdq"><tr><th>Qualification</th><th>Issued</th><th>Expires</th><th>State</th></tr>${st.map(s => `<tr><td><b>${esc(s.code)}</b> <span class="meta">${esc(qualLabel(s.code))}</span></td><td>${ed ? `<input type="date" data-qd="${p.id}" data-code="${esc(s.code)}" data-f="issued" value="${esc(s.issued)}">` : esc(s.issued)}</td><td>${ed ? `<input type="date" data-qd="${p.id}" data-code="${esc(s.code)}" data-f="expires" value="${esc(p.qual_dates?.[s.code]?.expires || '')}" placeholder="${esc(s.expires)}">` : esc(s.expires)}${ed && s.expires && !p.qual_dates?.[s.code]?.expires ? `<span class="meta"> ${esc(s.expires)} from the issue date</span>` : ''}</td><td>${pill(STATE_C[s.state], s.state === 'ok' ? 'Current' : s.state === 'soon' ? `${s.daysLeft} days left` : s.state === 'expired' ? 'Expired' : 'Needs a date')}</td></tr>`).join('')}</table>` : ''}
         ${p.notes ? `<p class="meta">${esc(p.notes)}</p>` : ''}${ed ? `<div class="btns"><button class="small" data-pedit="${p.id}">Edit</button><button class="small ghost danger" data-pdel="${p.id}">Remove</button></div>` : ''}</div>` : ''}</div>`; }).join('') || `<p class="hint">${S.people.length ? 'No one matches.' : 'No people yet. Add them here or on the Resource Inventory page.'}</p>`;
@@ -119,6 +123,7 @@ function openPerson(p = null) {
   const f = $('#f-person'), v = (k) => esc(p?.[k] ?? '');
   f.innerHTML = `<h3>${p ? `Edit ${esc(p.name)}` : 'Person'}</h3>
     <div class="row" style="grid-template-columns:1.4fr 1fr 1.4fr 1fr"><label>Name<input id="p_name" value="${v('name')}" autocomplete="off"></label><label>Phone<input id="p_phone" type="tel" value="${v('phone')}"></label><label>Email (to answer callouts)<input id="p_email" type="email" value="${v('email')}" autocomplete="off"></label><label>Status<select id="p_st">${opts(PERSON_STATUS, p?.status || 'available')}</select></label></div>
+    <div class="row" style="grid-template-columns:1fr 3fr"><label>Kind<select id="p_kind">${opts({ staff: 'Staff', volunteer: 'Volunteer' }, p?.kind || 'staff')}</select></label><p class="hint" style="align-self:end">Volunteers also show on the <a href="volunteers.html">Volunteers</a> page, with their status, background check and hours.</p></div>
     <div class="row" style="grid-template-columns:1fr 1.5fr"><label>Groups (commas)<input id="p_grp" list="dlGrp" value="${esc((p?.groups || []).join(', '))}" placeholder="Swiftwater, EOC, Engine 1"></label><label>Qualifications (commas)<input id="p_q" list="dlQual" value="${esc((p?.quals || []).join(', '))}" placeholder="EMT, SWT, FFT2"></label></div>
     <datalist id="dlGrp">${allGroups().map(g => `<option value="${esc(g)}">`).join('')}</datalist><datalist id="dlQual">${allQuals().map(g => `<option value="${esc(g)}">${esc(qualLabel(g))}</option>`).join('')}</datalist>
     <label>Notes<input id="p_notes" value="${v('notes')}"></label><p class="hint">Dates for each qualification go on the person's card once saved.</p>${saveBtns(p ? 'Save' : 'Add person')}`;
@@ -173,10 +178,10 @@ function renderTrainings() {
   $('#trainings').innerHTML = L.map(t => { const on = S.open === t.id, c = attendSummary(t), past = Date.parse(t.ends) < now;
     return `<div class="ccard${on ? ' on' : ''}" style="--c:${t.kind === 'exercise' ? '#b98cff' : past ? '#6b7a8c' : '#4ea8ff'}" data-open="${t.id}"><div class="ch"><div class="am"><b>${t.kind === 'exercise' ? EX : ''}${esc(t.title)}</b><span>${esc(TRAIN_KINDS[t.kind])} · ${esc(dt(t.starts))} to ${esc(tm(t.ends))} · ${trainHours(t)} h${t.location ? ` · ${esc(t.location)}` : ''}${t.qual ? ` · earns ${esc(t.qual)}` : ''}</span></div>${t.approved_at ? pill('#2ee6a6', 'Approved') : pill('#6b7a8c', `${c.attended} attended · ${c.invited + c.attending} invited`)}</div>
       ${on ? `<div class="cd">${t.notes ? `<p class="meta">${esc(t.notes)}</p>` : ''}
-        <table class="cltab"><tr><th>Person</th><th>Status</th><th class="num">Hours</th>${ed ? '<th></th>' : ''}</tr>${(t.attendance || []).map((a, i) => `<tr><td>${esc(pname(a.person_id))}</td><td>${ed && !t.approved_at ? `<select data-att="${t.id}" data-i="${i}">${opts(ATTEND, a.status)}</select>` : esc(ATTEND[a.status])}</td><td class="num">${ed && !t.approved_at ? `<input type="number" min="0" step="0.25" data-atth="${t.id}" data-i="${i}" value="${esc(a.hours ?? '')}" placeholder="${trainHours(t)}">` : esc(a.hours ?? (a.status === 'attended' ? trainHours(t) : ''))}</td>${ed && !t.approved_at ? `<td><button class="small ghost danger" data-attdel="${t.id}" data-i="${i}">Remove</button></td>` : ''}</tr>`).join('')}</table>
+        <table class="cltab"><tr><th>Person</th><th>Status</th><th class="num">Hours</th>${ed ? '<th></th>' : ''}</tr>${(t.attendance || []).map((a, i) => `<tr><td>${esc(pname(a.person_id))}${a.via === 'self' ? ` <span class="meta" title="Checked in themselves ${esc(when(a.at))}">(checked in)</span>` : ''}</td><td>${ed && !t.approved_at ? `<select data-att="${t.id}" data-i="${i}">${opts(ATTEND, a.status)}</select>` : esc(ATTEND[a.status])}</td><td class="num">${ed && !t.approved_at ? `<input type="number" min="0" step="0.25" data-atth="${t.id}" data-i="${i}" value="${esc(a.hours ?? '')}" placeholder="${trainHours(t)}">` : esc(a.hours ?? (a.status === 'attended' ? trainHours(t) : ''))}</td>${ed && !t.approved_at ? `<td><button class="small ghost danger" data-attdel="${t.id}" data-i="${i}">Remove</button></td>` : ''}</tr>`).join('')}</table>
         ${ed && !t.approved_at ? `<div class="clfilters"><label>Invite<select id="inv-${t.id}"><option value="">Person or group</option><optgroup label="Groups">${allGroups().map(g => `<option value="g:${esc(g)}">${esc(g)}</option>`).join('')}<option value="g:*">Everyone</option></optgroup><optgroup label="People">${S.people.filter(p => !(t.attendance || []).some(a => a.person_id === p.id)).map(p => `<option value="p:${p.id}">${esc(p.name)}</option>`).join('')}</optgroup></select></label><button class="small" data-invite="${t.id}">Add</button><button class="small" data-allatt="${t.id}">Mark all attended</button></div>` : ''}
         ${t.approved_at ? `<p class="meta">Approved ${esc(when(t.approved_at))}${t.qual ? `; attendees were given ${esc(t.qual)}` : ''}.</p>` : ''}
-        ${ed ? `<div class="btns">${!t.approved_at ? `<button class="small primary" data-approve="${t.id}">Approve attendance${t.qual ? ` and give ${esc(t.qual)}` : ''}</button><button class="small" data-tedit="${t.id}">Edit</button>` : ''}<button class="small" data-tcsv="${t.id}">Sign-in sheet CSV</button><button class="small ghost danger" data-tdel="${t.id}">Remove</button></div>` : `<div class="btns"><button class="small" data-tcsv="${t.id}">Sign-in sheet CSV</button></div>`}</div>` : ''}</div>`; }).join('') || '<p class="hint">Nothing to show.</p>';
+        ${ed ? `<div class="btns">${!t.approved_at ? `<button class="small primary" data-approve="${t.id}">Approve attendance${t.qual ? ` and give ${esc(t.qual)}` : ''}</button><button class="small" data-tedit="${t.id}">Edit</button>` : ''}<button class="small" data-tqr="${t.id}">Check-in QR</button><button class="small" data-tsheet="${t.id}">Print sign-in sheet</button><button class="small" data-tcsv="${t.id}">Attendance CSV</button><button class="small ghost danger" data-tdel="${t.id}">Remove</button></div>` : `<div class="btns"><button class="small" data-tqr="${t.id}">Check-in QR</button><button class="small" data-tsheet="${t.id}">Print sign-in sheet</button><button class="small" data-tcsv="${t.id}">Attendance CSV</button></div>`}</div>` : ''}</div>`; }).join('') || '<p class="hint">Nothing to show.</p>';
 }
 function openTraining(kind = 'training', t = null) {
   closeForm(); setTab('training'); S.form = 'training'; S.edit = t?.id || null;
@@ -271,13 +276,56 @@ async function stopLoc() {
   renderLocs();
 }
 
+// ── check-in QR, sign-in sheet and links from other pages ───────────────
+const checkinUrl = (id) => `${location.origin}${location.pathname}?checkin=${encodeURIComponent(id)}`;
+function qrSvg(text) { if (!globalThis.qrcode) return '<p class="hint">The QR code library did not load.</p>'; const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag(6, 4); }
+function showQr(id) {
+  const t = S.trainings.find(x => x.id === id); if (!t) return;
+  $('#qrbox').innerHTML = `<div class="vqrcard" role="dialog" aria-modal="true" aria-label="Check-in QR code"><h2>${t.kind === 'exercise' ? EX : ''}${esc(t.title)}</h2><p class="meta">${esc(dt(t.starts))} to ${esc(tm(t.ends))}${t.location ? ` · ${esc(t.location)}` : ''}</p>
+    <div class="vqr">${qrSvg(checkinUrl(id))}</div><p class="vqrhow">Scan with your phone camera and sign in with the email on your roster record to check yourself in. Opens 2 hours before the start and closes 2 hours after the end.</p>
+    <p class="meta vqrurl">${esc(checkinUrl(id))}</p><div class="btns"><button class="small" id="bPrintQr">Print</button><button class="small ghost" data-qrclose>Close</button></div>
+    <p class="hint">A check-in is the person's own claim that they came. Staff still approve attendance before hours and qualifications count.</p></div>`;
+  $('#qrbox').classList.remove('hidden');
+}
+function printSheet(id) {
+  const t = S.trainings.find(x => x.id === id); if (!t) return;
+  const rows = sheetRows(t, pname, 12);
+  $('#sheet').innerHTML = `<h1>${t.kind === 'exercise' ? 'EXERCISE ' : ''}Sign-in sheet</h1><p><b>${esc(t.title)}</b> · ${esc(TRAIN_KINDS[t.kind])}</p><p>${esc(new Date(t.starts).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }))}, ${esc(tm(t.starts))} to ${esc(tm(t.ends))}${t.location ? ` · ${esc(t.location)}` : ''}</p><p>${esc(S.cur.agency.name)}</p>
+    <table><tr><th>#</th><th>Name</th><th>Agency or team</th><th>Time in</th><th>Time out</th><th>Signature</th></tr>${rows.map((n, i) => `<tr><td>${i + 1}</td><td>${esc(n)}</td><td></td><td></td><td></td><td></td></tr>`).join('')}</table>
+    <p class="meta">Printed ${esc(new Date().toLocaleString('en-US'))}. Keep the signed sheet with the training or reimbursement file.</p>`;
+  document.body.classList.add('rdprintsheet'); window.print(); setTimeout(() => document.body.classList.remove('rdprintsheet'), 500);
+}
+let asked = false;
+async function handleAsk() {
+  if (asked) return; asked = true;
+  const clear = () => history.replaceState(null, '', location.pathname + location.hash);
+  if (ASK.tab && ['today', 'people', 'oncall', 'training', 'callouts', 'map'].includes(ASK.tab)) setTab(ASK.tab);
+  if (ASK.checkin) {
+    clear();
+    try { const r = await C.rpc('checkin_training', { tid: ASK.checkin }); $('#checkin').innerHTML = `<div class="clsec vckin ok"><b>Checked in</b> to ${esc(r.title)} as ${esc(r.name)}, ${esc(tm(Date.now()))}. Staff approve attendance afterwards.</div>`; await load(); }
+    catch (e) { $('#checkin').innerHTML = `<div class="clsec vckin bad"><b>Not checked in.</b> ${esc(e.message)}</div>`; }
+    return;
+  }
+  if (ASK.callout) {
+    clear(); const a = ASK.callout;
+    if (!canEdit()) { toast('Only admins and editors record callouts. Ask one of them to start it.', true, 8000); return; }
+    openCallout();
+    $('#c_title').value = a.title; $('#c_inc').value = a.incident; $('#c_ex').checked = a.exercise;
+    const missing = [];
+    for (const g of a.groups) { const box = $$('[data-cg]').find(x => x.dataset.cg.toLowerCase() === g.toLowerCase()); if (box) box.checked = true; else missing.push(g); }
+    countCallout();
+    toast(`Callout filled in${missing.length ? `. No one is in ${missing.join(', ')} yet, so pick who it goes to` : '. Check who it goes to'}, then record it.`, !!missing.length, 9000);
+  }
+}
+
 // ── forms ──────────────────────────────────────────────────────────────
 function closeForm() { for (const id of ['#f-person', '#f-shift', '#f-train', '#f-callout']) { $(id).classList.add('hidden'); $(id).innerHTML = ''; } S.form = null; S.edit = null; }
 function saveForm() {
   const val = (id) => $(`#${id}`)?.value.trim() ?? '';
   if (S.form === 'person') {
     const quals = splitList(val('p_q')), prev = S.people.find(p => p.id === S.edit);
-    const rec = { name: val('p_name'), phone: val('p_phone'), email: val('p_email').toLowerCase(), status: val('p_st'), groups: splitList(val('p_grp')), quals, notes: val('p_notes') };
+    const rec = { name: val('p_name'), phone: val('p_phone'), email: val('p_email').toLowerCase(), status: val('p_st'), kind: val('p_kind') || 'staff', groups: splitList(val('p_grp')), quals, notes: val('p_notes') };
+    if (rec.kind === 'volunteer' && !prev?.vol_status) rec.vol_status = 'active';
     if (rec.name.length < 2) return toast('Give the name.', true);
     if (rec.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(rec.email)) return toast('That email does not look right.', true);
     if (prev) rec.qual_dates = Object.fromEntries(Object.entries(prev.qual_dates || {}).filter(([k]) => quals.includes(k)));
@@ -312,7 +360,7 @@ async function editAttendance(id, fn) { const t = S.trainings.find(x => x.id ===
 // ── CSV ────────────────────────────────────────────────────────────────
 function exportCsv(which, id) {
   const ag = (S.cur.agency.name || 'agency').replace(/[^\w-]+/g, '_');
-  if (which === 'people') { const rows = [['Name', 'Phone', 'Email', 'Status', 'Groups', 'Qualification', 'Issued', 'Expires', 'State']]; for (const p of S.people) { const st = (p.quals || []).map(k => qualState(p, k, S.defs)); if (!st.length) rows.push([p.name, p.phone, p.email, p.status, (p.groups || []).join(' '), '', '', '', '']); for (const s of st) rows.push([p.name, p.phone, p.email, p.status, (p.groups || []).join(' '), s.code, s.issued, s.expires, s.state]); } return download(`${ag}_readiness_people.csv`, csv(rows)); }
+  if (which === 'people') { const rows = [['Name', 'Kind', 'Phone', 'Email', 'Status', 'Groups', 'Qualification', 'Issued', 'Expires', 'State']]; for (const p of S.people) { const st = (p.quals || []).map(k => qualState(p, k, S.defs)), k0 = p.kind === 'volunteer' ? 'Volunteer' : 'Staff'; if (!st.length) rows.push([p.name, k0, p.phone, p.email, p.status, (p.groups || []).join(' '), '', '', '', '']); for (const s of st) rows.push([p.name, k0, p.phone, p.email, p.status, (p.groups || []).join(' '), s.code, s.issued, s.expires, s.state]); } return download(`${ag}_readiness_people.csv`, csv(rows)); }
   if (which === 'shifts') { const f = new Date(); f.setHours(0, 0, 0, 0); const rows = [['Person', 'Starts', 'Ends', 'Repeats', 'Until', 'Note']]; for (const o of S.shifts.flatMap(s => occurrences(s, f.getTime(), f.getTime() + 28 * DAY)).sort((a, b) => a.starts - b.starts)) rows.push([pname(o.shift.person_id), new Date(o.starts).toISOString(), new Date(o.ends).toISOString(), o.shift.repeat, o.shift.repeat_until || '', o.shift.note]); return download(`${ag}_on_call_4_weeks.csv`, csv(rows)); }
   if (which === 'hours') { const { H, kinds, rows: R } = renderHours(); const rows = [['Person', ...kinds.map(k => TRAIN_KINDS[k]), 'Sessions', 'Total hours', 'From', 'To']]; for (const [pid, h] of R) rows.push([pname(pid), ...kinds.map(k => h.byKind[k] || 0), h.count, h.total, $('#hFrom').value, $('#hTo').value]); void H; return download(`${ag}_hours.csv`, csv(rows)); }
   if (which === 'training') { const t = S.trainings.find(x => x.id === id); const rows = [['Session', 'Kind', 'Starts', 'Ends', 'Location', 'Person', 'Status', 'Hours', 'Signature']]; for (const a of t.attendance || []) rows.push([t.title, TRAIN_KINDS[t.kind], t.starts, t.ends, t.location, pname(a.person_id), ATTEND[a.status], a.hours ?? (a.status === 'attended' ? trainHours(t) : ''), '']); return download(`${ag}_${t.title.replace(/[^\w-]+/g, '_')}_attendance.csv`, csv(rows)); }
@@ -343,6 +391,10 @@ document.addEventListener('click', async (e) => {
   if (d.tedit) { const x = S.trainings.find(y => y.id === d.tedit); return openTraining(x.kind, x); }
   if (d.tdel) { if (!confirm('Remove this session and its attendance?')) return; return run(() => C.update('trainings', { id: d.tdel }, { deleted_at: stamp() }), 'Removed.'); }
   if (d.tcsv) return exportCsv('training', d.tcsv);
+  if (d.tqr) return showQr(d.tqr);
+  if (d.tsheet) return printSheet(d.tsheet);
+  if (t.closest('[data-qrclose]')) { $('#qrbox').classList.add('hidden'); $('#qrbox').innerHTML = ''; return; }
+  if (t.id === 'bPrintQr') { document.body.classList.add('rdprintqr'); window.print(); document.body.classList.remove('rdprintqr'); return; }
   if (d.invite) { const v = $(`#inv-${d.invite}`).value; if (!v) return; const ids = v.startsWith('p:') ? [v.slice(2)] : S.people.filter(p => v === 'g:*' || (p.groups || []).includes(v.slice(2))).map(p => p.id); return editAttendance(d.invite, (att) => { for (const id of ids) if (!att.some(a => a.person_id === id)) att.push({ person_id: id, status: 'invited' }); return att; }); }
   if (d.allatt) return editAttendance(d.allatt, (att) => att.map(a => a.status === 'absent' ? a : { ...a, status: 'attended' }));
   if (d.attdel) return editAttendance(d.attdel, (att) => att.filter((_, i) => i !== +d.i));
@@ -363,7 +415,7 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('change', async (e) => {
   const t = e.target, d = t.dataset;
   if (t.id === 'curAg') { C.setAgency(t.value); load(); return; }
-  if (t.id === 'pGrp' || t.id === 'pShow') return renderPeople();
+  if (t.id === 'pGrp' || t.id === 'pShow' || t.id === 'pKind') return renderPeople();
   if (t.id === 'tShow' || t.id === 'tKind') return renderTrainings();
   if (t.id === 'hFrom' || t.id === 'hTo') return renderHours();
   if (t.closest('#f-callout')) return countCallout();

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Partner View · EM Toolkit</title>
+<meta name="description" content="What the EOC publishes to partner organizations (situation summary, map points and links) and a place for partners to send requests, which the EOC answers and copies into Resource Requests. Partners see nothing else of the agency.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M13 19l6-6M11 14l-3 3a4 4 0 0 0 6 6l3-3M21 18l3-3a4 4 0 0 0-6-6l-3 3' fill='none' stroke='%234ea8ff' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/esf1.css">
+<link rel="stylesheet" href="css/evacuation.css">
+<link rel="stylesheet" href="css/hazmat.css">
+<link rel="stylesheet" href="css/sar.css">
+<link rel="stylesheet" href="css/publicworks.css">
+<link rel="stylesheet" href="css/cloud.css">
+<link rel="stylesheet" href="css/readiness.css">
+<link rel="stylesheet" href="css/partner.css">
+</head>
+<body class="clx">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="clwrap">
+  <h1>Partner view</h1>
+  <div class="clnote" id="note"></div>
+  <div id="who"></div>
+  <div class="pwtabs cltabs hidden" role="tablist">
+    <button role="tab" data-tab="posts" class="on">Updates from the EOC <span id="tnPosts"></span></button>
+    <button role="tab" data-tab="reqs" id="tbReqs">Requests <span id="tnReqs"></span></button>
+  </div>
+  <section class="cform hidden" id="f-main"></section>
+  <section class="pwtab" id="tab-posts">
+    <div class="evh"><h2>Updates</h2><span class="btns" id="postBtns"></span></div>
+    <div id="pvmap" class="rdmap pvmap hidden"></div>
+    <div id="posts"></div>
+  </section>
+  <section class="pwtab hidden" id="tab-reqs">
+    <div class="evh"><h2>Requests</h2><span class="btns" id="reqBtns"></span></div>
+    <div class="clfilters"><label>Show<select id="rShow"><option value="">All</option><option value="new">New</option><option value="accepted">Accepted</option><option value="filled">Filled</option><option value="declined">Declined</option></select></label><span id="copyInc"></span></div>
+    <div id="reqs"></div>
+  </section>
+  <details class="rhow"><summary>How this works</summary>
+    <ol>
+      <li><b>Who is a partner:</b> an admin of the county agency gives a person from a hospital, school district, utility or nonprofit the Partner role on the Agencies page. Partners sign in with their own email.</li>
+      <li><b>What partners see:</b> only the posts on this page and the requests their own account sent. The database rules keep the agency's people, phone numbers, inventory, readiness, plans and every other record from partners. Viewers in the agency also see this page.</li>
+      <li><b>Publishing:</b> admins and editors write a post, or fill it from the situation report kept on their own device (the summary, the Operational Period's objectives and counts of closed roads and open sites). Map points come only from open road closures, open PODs and cooling, warming and vaccination sites, and facilities marked as shelters. Read every post before publishing: every partner sees it.</li>
+      <li><b>Requests:</b> partners say what they need, how many, by when and where. The EOC accepts, declines or marks it filled, with a reply the partner sees. "Copy to Resource Requests" puts it on the incident's Resource Requests page on the EOC's device, where it is approved and ordered like any other request.</li>
+      <li><b>Exercises:</b> posts and requests marked as an exercise carry the EX tag, and exercise posts start with EXERCISE.</li>
+      <li><b>Limits:</b> partners are not notified by text or email when something is published or answered; they see it when they open this page. Every change is stamped with who made it and when, and kept in the agency's audit log.</li>
+    </ol>
+  </details>
+</main>
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="vendor/supabase.js"></script>
+<script src="vendor/maplibre-gl.js"></script>
+<script type="module" src="js/partner.js"></script>
+</body>
+</html>

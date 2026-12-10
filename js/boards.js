@@ -80,6 +80,7 @@ function renderPlays() {
         <div class="btns"><button class="small primary" data-pa="go"${per() ? '' : ' disabled'}>Run it now</button><button class="small ghost" data-pa="cancel">Cancel</button></div></div>` : ''}
       <div class="btns">${plan ? '' : '<button class="small primary-soft" data-pa="plan">Run on this incident…</button>'}<button class="small" data-pa="edit">Edit</button><button class="small ghost" data-pa="copy">Copy</button></div></div>`; }).join('') || '<p class="hint">No plays yet. Install a template pack, or write one.</p>';
   $('#tpls').innerHTML = T.length ? `<table class="cltab"><tr><th>Template</th><th>Columns</th><th class="hide-s">Pack</th><th></th></tr>${T.map(t => `<tr><td>${esc(t.name)}</td><td>${esc(t.cols.map(c => c.l).join(', '))}</td><td class="hide-s">${esc(PACKS[t.pack]?.name || '')}</td><td><button class="small ghost" data-te="${t.id}">Edit</button></td></tr>`).join('')}</table>` : '<p class="hint">No templates yet.</p>';
+  if (S.ran && S.ran.inc === S.inc) $('#plays').insertAdjacentHTML('afterbegin', `<div class="clsec" style="border-left:3px solid #2ee6a6;margin-bottom:10px"><p><b>Play ran.</b> To call people in as well, start a callout in Readiness: it opens with this play's name filled in, you pick who to send it to, and nothing is sent until you do.</p><div class="btns"><a class="small btnlink primary" href="${esc(S.ran.url)}" data-ranlink>Start a callout in Readiness</a><button class="small ghost" data-randone>Dismiss</button></div></div>`);
 }
 function renderPacks() {
   const lib = { tpls: store.list('boardtpls'), plays: store.list('plays') };
@@ -139,6 +140,13 @@ function openBoard({ name, cols, why = '', tplSrc = null, rows = [] }) {
 }
 
 // ── plays ───────────────────────────────────────────────────────────────
+/** Readiness link that opens a callout form prefilled for this play. Nothing is sent from here. */
+function calloutUrl(playName, incident, incId) {
+  const q = new URLSearchParams({ callout: 'new', title: `${playName}: ${incident?.name || 'Incident'}`, incident: incId || '' });
+  if (incident?.exercise) q.set('exercise', '1');
+  q.set('groups', '');
+  return `readiness.html?${q.toString()}`;
+}
 function runPlay(p) {
   const P = per(); if (!P) return toast('Start an Operational Period on the Incident Log first.', true);
   const plan = playPlan(p, { tpls: tpls(), boards: boards(), period: P }), errs = [];
@@ -151,6 +159,7 @@ function runPlay(p) {
   if (plan.alert) { try { sendMessage({ from: me(), recipients: plan.alert.to.map(x => toRecipient(x, S.inc, P.id)), subject: `Play: ${p.name}`, text: `${plan.alert.text}\n${made} tasks given, ${plan.boards.length} boards opened.`, incidentId: S.inc }); } catch (err) { errs.push(`Message: ${err.message}`); } }
   store.put('playruns', { incidentId: S.inc, playId: p.id, name: p.name, at: now(), by: me(), tasks: made, boards: plan.boards.length, objectives: plan.objectives.length, exercise: isEx() });
   log(`Play run: ${p.name}. ${made} tasks given, ${plan.boards.length} boards opened, ${plan.objectives.length} objectives added for Operational Period ${P.n}.`, { kind: 'decision' });
+  S.ran = { inc: S.inc, url: calloutUrl(p.name, inc(), S.inc) };
   S.plan = null; render();
   toast(errs.length ? `Ran with problems: ${esc(errs.join('; '))}` : `Play run: ${made} tasks, ${plan.boards.length} boards, ${plan.objectives.length} objectives.`, !!errs.length, 7000);
 }
@@ -196,6 +205,8 @@ document.addEventListener('change', (e) => {
 });
 document.addEventListener('click', (e) => {
   const tb = e.target.closest('[role=tab][data-tab]'); if (tb) return setTab(tb.dataset.tab);
+  if (e.target.closest('[data-randone]')) { S.ran = null; return render(); }
+  if (e.target.closest('[data-ranlink]')) return;
   const add = e.target.closest('[data-add]')?.dataset.add; if (add) return openForm(add);
   if (e.target.closest('[data-save]')) return saveForm();
   if (e.target.closest('[data-cancel]')) return closeForm();

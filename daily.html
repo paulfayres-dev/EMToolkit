@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daily Operations · EM Toolkit</title>
+<meta name="description" content="The EOC on a normal day: weather and hazard levels, equipment checks due, the EOC sign-in sheet, the county event calendar and the day-to-day log, with one button that turns daily items into an incident.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='6' fill='none' stroke='%232ee6a6' stroke-width='2.5'/%3E%3Cpath d='M16 3v4M16 25v4M3 16h4M25 16h4M7 7l3 3M22 22l3 3M7 25l3-3M22 10l3-3' stroke='%232ee6a6' stroke-width='2.2'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/esf1.css">
+<link rel="stylesheet" href="css/evacuation.css">
+<link rel="stylesheet" href="css/hazmat.css">
+<link rel="stylesheet" href="css/sar.css">
+<link rel="stylesheet" href="css/publicworks.css">
+<link rel="stylesheet" href="css/cloud.css">
+<link rel="stylesheet" href="css/readiness.css">
+<link rel="stylesheet" href="css/daily.css">
+</head>
+<body class="clx">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="clwrap">
+  <h1>Daily operations</h1>
+  <p class="clnote" id="note"></p>
+  <div class="clwho"><label>Day <input type="date" id="day"></label><button class="small ghost" id="dToday">Today</button><label>You are <input id="me" list="dirNames" placeholder="Your name" autocomplete="off"></label><datalist id="dirNames"></datalist></div>
+  <section class="cform hidden" id="f-main"></section>
+  <div class="rdgrid">
+    <div class="clsec"><h2>Weather and hazards</h2><div id="wx"></div></div>
+    <div class="clsec"><h2>Equipment checks due</h2><div id="eq"></div></div>
+  </div>
+  <div class="clsec"><div class="evh"><h2>Daily log <span id="tnLog"></span></h2><span class="btns" id="logBtns"></span></div>
+    <div id="log"></div>
+    <div class="dyadd"><select id="qMode" aria-label="Kind of entry"></select><input id="qText" placeholder="Weekly siren test complete, all 14 sirens sounded" aria-label="What happened"><button class="small primary" id="qAdd">Log</button></div>
+    <p class="hint">Tick the entries an incident grew from and choose Make an incident: they are copied into the new incident's log, and the originals stay here.</p></div>
+  <div class="clsec"><div class="evh"><h2>EOC sign-in <span id="tnSign"></span></h2><span class="btns" id="signBtns"></span></div><div id="sign"></div></div>
+  <div class="clsec"><div class="evh"><h2>County events, next 30 days <span id="tnEv"></span></h2><span class="btns" id="evBtns"></span></div><div id="events"></div></div>
+  <div id="printArea" class="dyprintarea"></div>
+  <details class="rhow"><summary>How this works</summary>
+    <ol>
+      <li><b>Weather and hazards</b> show the levels from the last time Hazard Awareness was opened on this device, with how old they are. Open it to refresh.</li>
+      <li><b>Equipment checks</b> come from Equipment &amp; Supplies on the shared server when you are signed in: overdue, never checked, and due by the end of the day.</li>
+      <li><b>Daily log</b> entries are the same day-to-day entries as Log activity in the header and My activity, so the ICS 214 for daily operations includes them.</li>
+      <li><b>Make an incident</b> creates the incident the way the Incident Log does and copies the ticked entries into it, marked as from daily operations. Open the Incident Log to set the first Operational Period and the rest.</li>
+      <li><b>EOC sign-in</b> records staff, agency representatives and visitors with times in and out. Print gives a sheet with blank lines for people who sign by hand.</li>
+      <li><b>Records:</b> saved in this browser only. Use CSV and Backup in Settings to keep a copy.</li>
+    </ol>
+  </details>
+</main>
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="vendor/supabase.js"></script>
+<script type="module" src="js/daily.js"></script>
+</body>
+</html>

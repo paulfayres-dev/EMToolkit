@@ -1,0 +1,55 @@
+/* After-Action & Improvement page */
+.clx .ffex { margin: 4px 0 8px; padding: 8px 10px; border: 1px dashed #b98cff; border-radius: 8px; font-size: 12.5px; color: #d6bcff; }
+.aarbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin: 0 0 10px; }
+.aarbar .btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.aarrow2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.aarrow3 { display: grid; grid-template-columns: 1.2fr 1.2fr 0.8fr; gap: 10px; }
+.clx .clsec textarea, .clx .cform textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+.clsec > label, .cform > label { display: block; margin: 6px 0; }
+.aartl { max-height: 460px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; }
+.aartle { display: grid; grid-template-columns: 120px 110px 1fr auto; gap: 8px; align-items: start; padding: 5px 8px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.aartle:last-child { border-bottom: 0; }
+.aartle .tm { color: var(--muted); font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+.aartle .src { font-size: 11px; border: 1px solid var(--line-hi); border-radius: 999px; padding: 1px 8px; justify-self: start; white-space: nowrap; }
+.aartle .src-decision { border-color: #ffd23f; color: #ffe17a; }
+.aartle .src-request { border-color: #4cc9f0; color: #9be0f7; }
+.aartle .src-task { border-color: #2ee6a6; color: #8ff0cf; }
+.aartle .src-period, .aartle .src-incident { border-color: #b98cff; color: #d6bcff; }
+.aartle .src-added { border-style: dashed; }
+.aartle .tx i { color: var(--muted); font-style: normal; font-size: 12px; }
+.aartle button { padding: 0 8px; }
+.aaradd { display: grid; grid-template-columns: 200px 1fr auto; gap: 6px; margin-top: 6px; }
+.aarcap { border: 1px solid var(--line); border-left: 4px solid var(--c); border-radius: 10px; padding: 8px 10px; margin: 8px 0; background: var(--card); }
+.aarcaph { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
+.aarcaph b { font-size: 14.5px; flex: 1 1 220px; }
+.aarcaph label { display: flex; gap: 6px; align-items: center; font-size: 12.5px; color: var(--muted); }
+.aarcaph select { max-width: 280px; }
+.aarob { margin: 8px 0 4px; padding: 6px 8px; border-radius: 8px; background: rgba(46, 230, 166, 0.05); border-left: 3px solid #2ee6a6; }
+.aarob.area { background: rgba(255, 159, 28, 0.06); border-left-color: #ff9f1c; }
+.aarobh { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; margin-bottom: 4px; }
+.aarob textarea { margin: 3px 0; }
+.aarcap .btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.aarsum { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.aarprint-only { display: none; }
+@media (max-width: 640px) {
+  .aarrow2, .aarrow3, .aaradd { grid-template-columns: 1fr; }
+  .aartle { grid-template-columns: 1fr auto; }
+  .aartle .tm, .aartle .src { grid-column: 1; }
+  .aartle .tx { grid-column: 1 / -1; }
+  .aartle button { grid-column: 2; grid-row: 1; }
+}
+@media print {
+  body.aarprint > *:not(#printArea) { display: none !important; }
+  body.aarprint #printArea { display: block !important; color: #000; background: #fff; font: 11pt/1.4 Inter, Arial, sans-serif; }
+  body.aarprint { background: #fff !important; }
+  #printArea h1 { font-size: 18pt; margin: 0 0 4px; }
+  #printArea h2 { font-size: 13pt; margin: 14px 0 4px; border-bottom: 1px solid #999; }
+  #printArea h3 { font-size: 11pt; margin: 8px 0 2px; }
+  #printArea table { width: 100%; border-collapse: collapse; margin: 4px 0; }
+  #printArea th, #printArea td { border: 1px solid #999; padding: 3px 5px; text-align: left; vertical-align: top; font-size: 9.5pt; }
+  #printArea tr { break-inside: avoid; }
+  #printArea .pre { white-space: pre-wrap; }
+  #printArea .small { font-size: 8.5pt; color: #444; }
+}
+.clx .clsec textarea, .clx .cform textarea { font: inherit; font-size: 13.5px; color: var(--text); background: var(--bg, #0b1017); border: 1px solid var(--line-hi); border-radius: 8px; padding: 6px 8px; }
+.clx #repView textarea:disabled, .clx #repView input:disabled, .clx #repView select:disabled { opacity: 1; color: var(--text); background: transparent; border-color: var(--line); cursor: default; }

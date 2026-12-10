@@ -1,0 +1,21 @@
+/* Hazard Analysis page. */
+.hrtop { border-left: 3px solid var(--c); padding: 4px 10px; margin: 8px 0; }
+.hrtop p { margin: 4px 0; }
+.hrrisk { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.hrscores { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px 12px; margin: 6px 0 10px; }
+.hrscores label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; font-weight: 600; }
+.hrscores .meta { font-weight: 400; font-size: 11.5px; }
+.hrscores select, .clx .cd textarea, .clx .cd input:not([type=checkbox]) { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; color: var(--text); font: inherit; width: 100%; box-sizing: border-box; }
+.hrtypes { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.hrprintarea { display: none; }
+@media print {
+  body.hrprint * { visibility: hidden; }
+  body.hrprint .hrprintarea, body.hrprint .hrprintarea * { visibility: visible; color: #000; }
+  body.hrprint .hrprintarea { display: block; position: absolute; left: 0; top: 0; width: 100%; }
+  body.hrprint .hrprintarea table { border-collapse: collapse; font-size: 10px; }
+  body.hrprint .hrprintarea td, body.hrprint .hrprintarea th { border: 1px solid #999; padding: 2px 4px; }
+}
+.clwho label.clcheck { display: flex; flex-direction: row; align-items: center; gap: 6px; }
+.clwho label.clcheck input { width: auto; }
+.clx .evh { flex-wrap: wrap; gap: 6px; }
+.clx .evh h2 { flex: 1 1 220px; }

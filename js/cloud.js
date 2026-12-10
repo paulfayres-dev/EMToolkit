@@ -63,12 +63,15 @@ export function cache(key, value) {
 }
 
 export const AGENCY_KINDS = { fire: 'Fire department', esd: 'Emergency services district', le: 'Law enforcement', ems: 'EMS', em: 'Emergency management', publicworks: 'Public works or road and bridge', forestry: 'Texas A&M Forest Service', health: 'Health', utility: 'Utility', school: 'School district', ngo: 'Volunteer or nonprofit', private: 'Private', state: 'State agency', federal: 'Federal agency', other: 'Other' };
-export const ROLES = { admin: 'Admin (approves people, signs agreements)', editor: 'Editor (keeps the inventory)', viewer: 'Viewer (reads only)' };
+export const ROLES = { admin: 'Admin (approves people, signs agreements)', editor: 'Editor (keeps the inventory)', viewer: 'Viewer (reads only)', partner: 'Partner (sees only what the EOC publishes to partners; sends requests)' };
 
-/** The agency you are working as (when you belong to more than one), remembered in this browser. */
-export function pickAgency(list) {
+/** The agency you are working as (when you belong to more than one), remembered in this browser.
+ *  Staff pages skip partner memberships (a partner sees only Partner View); a person who is
+ *  only a partner gets their partner membership, and the database rules show them nothing else. */
+export function pickAgency(list, { partnerOk = false } = {}) {
   const act = list.filter(m => m.status === 'active');
+  const pool = partnerOk ? act : (act.filter(m => m.role !== 'partner').length ? act.filter(m => m.role !== 'partner') : act);
   let id = null; try { id = localStorage.getItem('emt:cloudAgency'); } catch { /* none */ }
-  return act.find(m => m.agency_id === id) || act[0] || null;
+  return pool.find(m => m.agency_id === id) || pool[0] || null;
 }
 export function setAgency(id) { try { localStorage.setItem('emt:cloudAgency', id); } catch { /* none */ } }

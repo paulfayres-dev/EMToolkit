@@ -214,3 +214,31 @@ export function shouldSend(last, next, now = Date.now(), { minMiles = 0.03, maxM
 // ── CSV ────────────────────────────────────────────────────────────────
 const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
 export const csv = (rows) => rows.map(r => r.map(q).join(',')).join('\n');
+
+// ── links between pages, check-in and sign-in sheets ─────────────────────
+/**
+ * Link that opens Readiness with a new callout form filled in (the user still
+ * picks who it goes to and records it). Format shared with Plays and Volunteers:
+ * readiness.html?callout=new&title=<t>&incident=<id>&exercise=1&groups=<g1,g2>
+ */
+export function calloutLink({ title = '', incident = '', exercise = false, groups = [] } = {}, base = 'readiness.html') {
+  const q = new URLSearchParams({ callout: 'new' });
+  if (title) q.set('title', title);
+  if (incident) q.set('incident', incident);
+  if (exercise) q.set('exercise', '1');
+  const g = (Array.isArray(groups) ? groups : String(groups).split(',')).map(x => String(x).trim()).filter(Boolean);
+  if (g.length) q.set('groups', g.join(','));
+  return `${base}?${q}`;
+}
+/** What a Readiness URL asks for: a prefilled callout, a check-in, or a tab. */
+export function readParams(search) {
+  const q = new URLSearchParams(search || '');
+  const out = { tab: q.get('tab') || '', checkin: q.get('checkin') || '', callout: null };
+  if (q.get('callout') === 'new') out.callout = { title: (q.get('title') || '').slice(0, 200), incident: (q.get('incident') || '').slice(0, 200), exercise: q.get('exercise') === '1', groups: (q.get('groups') || '').split(',').map(x => x.trim()).filter(Boolean) };
+  return out;
+}
+/** Rows for a printed sign-in sheet: everyone invited or attending, by name, then blank lines. */
+export function sheetRows(tr, nameOf = (id) => id, blanks = 10) {
+  const named = (tr.attendance || []).filter(a => a.status !== 'absent').map(a => nameOf(a.person_id)).filter(Boolean).sort((a, b) => a.localeCompare(b));
+  return [...named, ...Array(Math.max(0, blanks)).fill('')];
+}

@@ -75,4 +75,12 @@ ok(Math.abs(L.miles(a, b) - 6.9) < 0.1, 'miles between points');
 ok(L.shouldSend(null, a, t0) && !L.shouldSend(a, { ...a, lat: 32.6001 }, t0 + 30000) && L.shouldSend(a, b, t0 + 30000) && L.shouldSend(a, a, t0 + 3 * 60000), 'send when moved or after 2 minutes');
 ok(L.locStale({ at: iso(t0) }, t0 + 16 * 60000) && !L.locStale({ at: iso(t0) }, t0 + 60000), 'stale after 15 minutes');
 ok(L.csv([['a', 'b"c']]) === '"a","b""c"', 'CSV quoting');
+// links, check-in and sign-in sheets
+const cl = L.calloutLink({ title: 'Flood: CERT to EOC', incident: 'i-1', exercise: true, groups: ['CERT', ' Swiftwater '] });
+ok(cl === 'readiness.html?callout=new&title=Flood%3A+CERT+to+EOC&incident=i-1&exercise=1&groups=CERT%2CSwiftwater', 'callout link in the shared format');
+const rp = L.readParams(cl.split('?')[1]);
+ok(rp.callout.title === 'Flood: CERT to EOC' && rp.callout.exercise && rp.callout.groups.join('|') === 'CERT|Swiftwater' && rp.callout.incident === 'i-1' && !rp.checkin, 'prefilled callout read back');
+ok(L.readParams('?checkin=abc&tab=training').checkin === 'abc' && L.readParams('?checkin=abc').callout === null && L.readParams('?tab=training').tab === 'training' && L.readParams('').callout === null, 'check-in and tab read');
+const sr = L.sheetRows({ attendance: [{ person_id: 'b', status: 'invited' }, { person_id: 'a', status: 'attended' }, { person_id: 'c', status: 'absent' }] }, (id) => ({ a: 'Ann', b: 'Bob', c: 'Cat' })[id], 3);
+ok(sr.join('|') === 'Ann|Bob|||', 'sign-in sheet: invited and attended by name, absent left off, blank lines');
 if (fail) { console.log(`${fail} FAILED`); process.exit(1); } else console.log('ALL PASS');

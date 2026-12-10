@@ -1,0 +1,26 @@
+/* Plans & Reviews page */
+.pldash { margin: 0 0 14px; }
+.ccard.plkid { margin-left: 22px; }
+.plrow { display: flex; gap: 6px; align-items: center; }
+.plrow input { flex: 1 1 140px; min-width: 0; }
+.plpre { white-space: pre-wrap; line-height: 1.5; margin: 4px 0 8px; }
+.plcoop td { vertical-align: top; }
+.plcoop input, .plcoop select { width: 100%; min-width: 90px; }
+.plcoop input[type=checkbox] { width: auto; min-width: 0; }
+.plcoop tr.plgap td:first-child { border-left: 3px solid #ff9f1c; }
+.cd h3 { margin: 12px 0 4px; font-size: 14px; }
+.cd .cltab input, .cd .cltab select { max-width: 100%; }
+.plprintout { display: none; }
+@media (max-width: 600px) { .ccard.plkid { margin-left: 10px; } }
+@media print {
+  body.plprint > *:not(main), body.plprint main > *:not(#print) { display: none !important; }
+  body.plprint, body.plprint main { background: #fff !important; color: #000 !important; padding: 0; margin: 0; }
+  body.plprint .plprintout { display: block; font: 12px/1.45 Inter, Arial, sans-serif; color: #000; }
+  .plprintout h1 { font-size: 18px; margin: 0 0 4px; }
+  .plprintout h2 { font-size: 14px; margin: 14px 0 4px; }
+  .plprintout table { border-collapse: collapse; width: 100%; }
+  .plprintout th, .plprintout td { border: 1px solid #999; padding: 3px 5px; text-align: left; vertical-align: top; }
+}
+.plcoop input:not([type=checkbox]), .plcoop select, .cd .cltab select { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; color: var(--text); }
+#plans .ccard .ch, #meetings .ccard .ch { flex-wrap: wrap; gap: 6px; }
+#plans .ccard .ch .am, #meetings .ccard .ch .am { flex: 1 1 220px; min-width: 0; }

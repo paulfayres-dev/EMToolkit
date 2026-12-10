@@ -1,0 +1,43 @@
+/* Volunteers page, plus the check-in QR and printed sign-in sheet on Readiness. */
+.clx .chip.vk { border-color: #4cc9f0; color: #8fdcf5; font-weight: 500; }
+.vsum { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 6px 0 14px; }
+.vsum .clsec { margin: 0; padding: 10px 12px; }
+.vsum b { display: block; font-size: 24px; line-height: 1.2; }
+.vsum span { font-size: 12px; color: var(--muted, #9fb0c3); }
+.vsum .warn b { color: #ffd23f; }
+.vsum .bad b { color: #ff3b5c; }
+.vdeploy { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.vdeploy label { display: grid; gap: 4px; font-size: 12px; }
+.vcost { margin-top: 12px; }
+.vcost .row { display: grid; gap: 8px; }
+.vht td, .vht th { white-space: nowrap; }
+.vht td.task { white-space: normal; min-width: 140px; }
+.vckin { margin: 0 0 12px; padding: 10px 14px; border-left: 4px solid #2ee6a6; }
+.vckin.bad { border-left-color: #ff3b5c; }
+
+/* check-in QR overlay */
+.vqrbox { position: fixed; inset: 0; z-index: 60; background: rgba(5, 9, 14, .78); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.vqrbox.hidden { display: none; }
+.vqrcard { background: var(--card, #111a26); border: 1px solid var(--line, #24324a); border-radius: 12px; padding: 18px; max-width: 420px; width: 100%; text-align: center; max-height: 100%; overflow: auto; }
+.vqrcard h2 { margin: 0 0 4px; font-size: 18px; }
+.vqr { background: #fff; border-radius: 8px; padding: 8px; margin: 12px auto; width: min(300px, 100%); }
+.vqr svg { width: 100%; height: auto; display: block; }
+.vqrurl { word-break: break-all; font-size: 11px; }
+.vqrcard .btns { justify-content: center; }
+
+/* printed sign-in sheet (hidden on screen) */
+.vsheet { display: none; }
+@media print {
+  body.rdprintsheet * { visibility: hidden; }
+  body.rdprintsheet .vsheet, body.rdprintsheet .vsheet * { visibility: visible; }
+  body.rdprintsheet .vsheet { display: block; position: absolute; left: 0; top: 0; width: 100%; color: #000; background: #fff; font: 12pt/1.35 Inter, Arial, sans-serif; }
+  .vsheet h1 { font-size: 18pt; margin: 0 0 6pt; }
+  .vsheet p { margin: 2pt 0; }
+  .vsheet table { width: 100%; border-collapse: collapse; margin-top: 10pt; }
+  .vsheet th, .vsheet td { border: 1px solid #000; padding: 4pt 6pt; height: 22pt; text-align: left; }
+  .vsheet td:first-child { width: 22pt; }
+  body.rdprintqr * { visibility: hidden; }
+  body.rdprintqr .vqrcard, body.rdprintqr .vqrcard * { visibility: visible; }
+  body.rdprintqr .vqrcard { position: absolute; left: 0; top: 0; width: 100%; max-width: none; border: 0; color: #000; background: #fff; }
+  body.rdprintqr .vqrcard .btns, body.rdprintqr .vqrcard .hint { display: none; }
+}

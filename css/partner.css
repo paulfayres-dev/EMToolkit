@@ -1,0 +1,15 @@
+/* Partner View */
+.pvmap { height: 300px; margin: 0 0 12px; }
+.pvbody { white-space: pre-wrap; line-height: 1.5; margin: 4px 0 10px; overflow-wrap: anywhere; }
+.pvlinks, .pvpts { margin: 6px 0; padding-left: 18px; }
+.pvpts { list-style: none; padding-left: 0; }
+.pvpts li { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 3px 0; }
+.pvpts i, .pvdot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; margin-right: 6px; }
+.pvpin { width: 16px; height: 16px; border-radius: 50%; background: var(--c, #4ea8ff); border: 2px solid #0d131c; box-shadow: 0 0 0 2px var(--c, #4ea8ff); cursor: pointer; }
+.pvreply { background: rgba(78, 168, 255, 0.08); border-left: 3px solid #4ea8ff; padding: 6px 10px; margin: 6px 0; border-radius: 4px; }
+.pvans { margin-top: 8px; align-items: center; }
+.pvans input { min-width: 0; }
+@media (max-width: 640px) {
+  .pvans { grid-template-columns: 1fr !important; }
+  .pvmap { height: 240px; }
+}
