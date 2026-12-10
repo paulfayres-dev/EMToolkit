@@ -1,0 +1,65 @@
+/* Surface fire spread panel (js/firespreadui.js). Uses the app tokens from
+   app.css when present, with fallbacks so it also works on its own. */
+.fsx { --fsx-line: var(--line, rgba(140, 170, 210, .14)); --fsx-text: var(--text, #e6edf5); --fsx-muted: var(--muted, #8b9bb0); --fsx-accent: var(--accent, #4cc9f0);
+  color: var(--fsx-text); font-size: 13px; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.fsx *, .fsx *::before, .fsx *::after { box-sizing: border-box; }
+.fsx-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0 0 6px; }
+.fsx-top b { font-size: 14px; }
+.fsx-muted { color: var(--fsx-muted); font-size: 11.5px; }
+.fsx-small { font-size: 11px; margin: 8px 0 0; }
+.fsx-limits { margin: 0 0 10px; padding: 7px 9px; border: 1px solid rgba(255, 159, 28, .5); border-left: 4px solid #ff9f1c; border-radius: 8px; background: rgba(255, 159, 28, .07); font-size: 12px; line-height: 1.4; }
+.fsx-note { margin: 0 0 8px; padding: 6px 9px; border-radius: 8px; background: rgba(76, 201, 240, .08); border: 1px solid var(--fsx-line); font-size: 12px; }
+.fsx-err { color: #ff6b81; font-size: 12.5px; margin: 6px 0; }
+.fsx-fs { border: 1px solid var(--fsx-line); border-radius: 10px; margin: 0 0 10px; padding: 4px 10px 10px; min-width: 0; }
+.fsx-fs legend { padding: 0 4px; color: var(--fsx-muted); font-size: 11.5px; font-weight: 600; letter-spacing: .02em; }
+.fsx label { display: block; color: var(--fsx-muted); font-size: 11.5px; margin: 8px 0 0; min-width: 0; }
+.fsx label > input, .fsx label > select { display: block; width: 100%; max-width: 100%; min-width: 0; margin-top: 4px; }
+.fsx select { text-overflow: ellipsis; }
+.fsx-row2, .fsx-row3 { display: grid; gap: 8px; min-width: 0; }
+.fsx-row2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.fsx-row3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fsx-hint { color: var(--fsx-muted); font-size: 11.5px; margin: 6px 0 0; line-height: 1.4; }
+.fsx-hint:empty { display: none; }
+.fsx-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.fsx-btns:empty { display: none; }
+.fsx-btns button[hidden] { display: none; }
+.fsx-presets { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; align-items: center; }
+.fsx-presets .fsx-k { flex: 1 0 100%; }
+.fsx-presets button { font-size: 11.5px; padding: 3px 8px; }
+.fsx-presets button i { font-style: normal; color: var(--fsx-muted); }
+.fsx-tag { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 6px; font-size: 10px; color: #04131c; background: var(--fsx-accent); vertical-align: 1px; }
+.fsx-tag[hidden] { display: none; }
+.fsx-link { background: none !important; border: 0 !important; padding: 0 !important; color: var(--fsx-accent) !important; font-size: 11.5px; text-decoration: underline; cursor: pointer; }
+.fsx-origin { font-size: 12.5px; margin-top: 4px; }
+.fsx-origin b { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; }
+.fsx button.toggle.on { border-color: var(--fsx-accent); background: rgba(76, 201, 240, .16); }
+.fsx-seg { display: inline-flex; flex-wrap: wrap; max-width: 100%; border: 1px solid var(--fsx-line); border-radius: 9px; overflow: hidden; margin-top: 6px; }
+.fsx-seg button { background: transparent; border: 0; border-right: 1px solid var(--fsx-line); border-radius: 0; padding: 6px 11px; color: var(--fsx-muted); font-size: 12px; }
+.fsx-seg button:last-child { border-right: 0; }
+.fsx-seg button.on { background: rgba(76, 201, 240, .16); color: var(--fsx-text); }
+.fsx-hide { display: none !important; }
+.fsx-more, .fsx-method { margin-top: 8px; }
+.fsx-more summary, .fsx-method summary { cursor: pointer; color: var(--fsx-muted); font-size: 12px; }
+.fsx-method { border-top: 1px solid var(--fsx-line); padding-top: 8px; margin-top: 12px; font-size: 12px; line-height: 1.45; }
+.fsx-method p { margin: 6px 0; }
+.fsx-refs { padding-left: 18px; margin: 6px 0; color: var(--fsx-muted); font-size: 11.5px; }
+.fsx-refs li { margin: 3px 0; }
+
+/* results */
+.fsx-out { margin: 4px 0 6px; }
+.fsx-out:empty { display: none; }
+.fsx-haul { border-left: 4px solid var(--c, var(--fsx-line)); padding: 6px 10px; background: rgba(255, 255, 255, .03); border-radius: 0 10px 10px 0; margin-bottom: 8px; }
+.fsx-haul b { display: block; font-size: 17px; margin: 2px 0; color: var(--c); }
+.fsx-haul p { margin: 4px 0; font-size: 12px; line-height: 1.4; }
+.fsx-k { display: block; color: var(--fsx-muted); font-size: 11px; }
+.fsx-sub { display: block; color: var(--fsx-muted); font-size: 11px; margin-top: 1px; }
+.fsx-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.fsx-cell { border: 1px solid var(--fsx-line); border-radius: 8px; padding: 6px 8px; min-width: 0; }
+.fsx-cell b { font-size: 15px; font-family: var(--mono, ui-monospace, monospace); }
+.fsx-cell i { font-style: normal; color: var(--fsx-muted); font-size: 11.5px; }
+.fsx-h4 { margin: 10px 0 6px; font-size: 12px; font-weight: 600; color: var(--fsx-muted); }
+.fsx-flags { margin: 8px 0 0; padding-left: 18px; font-size: 11.5px; color: #ffd166; }
+@media (max-width: 420px) {
+  .fsx-row3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fsx-cell b { font-size: 14px; }
+}

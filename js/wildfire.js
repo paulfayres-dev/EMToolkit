@@ -610,3 +610,15 @@ try { autoSync(); } catch { /* offline */ }
 store.on('settings', () => { if (!document.activeElement?.closest?.('#inputPanel')) syncSetup(); });
 loadStructures().then(({ rows, meta }) => { S.structs = { rows, meta, idx: rows.length ? makeIndex(rows) : null }; drawStructures(); renderExposure(); });
 runMigration().finally(() => refresh());
+
+// Fire spread (Rothermel surface spread, BehavePlus method). The panel draws its ellipse on
+// the map; "Count exposure in this ellipse" hands it to the same exposure check as a drawn area.
+import('./firespreadui.js').then(({ mountSpread }) => {
+  const box = $('#spreadPanel');
+  box.innerHTML = '<h3 class="wfsph">Fire spread</h3><div id="spreadMount"></div><button id="btnSpreadArea" class="wfspbtn" disabled>Count exposure in this ellipse</button>';
+  box.hidden = false;
+  let last = null;
+  const btn = $('#btnSpreadArea');
+  const h = mountSpread($('#spreadMount'), { map, getOrigin, getWeather, onChange: ({ geojson }) => { last = geojson; btn.disabled = !geojson?.features?.length; } });
+  btn.addEventListener('click', () => { const f = (last || h.getGeoJSON())?.features?.[0]; if (f) useArea(f, `Spread estimate, ${Math.round(f.properties.minutes)} min`); });
+}).catch((e) => { console.warn('Fire spread did not load', e); });

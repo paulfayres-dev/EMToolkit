@@ -476,4 +476,4 @@ export function windFromDeg(d) {
 }
 /** NWS forecast wind is at 10 m (33 ft); fire models want 20 ft. Standard ratio 1.15. */
 export const WIND_10M_TO_20FT = 1 / 1.15;
-export const NO_SPREAD_NOTE = 'No fire spread model: this shows exposure, not where the fire will go.';
+export const NO_SPREAD_NOTE = 'Exposure counts what is inside the area. Use Fire spread below to make the area a spread estimate; it is a planning estimate, not a prediction.';

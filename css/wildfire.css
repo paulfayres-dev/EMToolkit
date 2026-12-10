@@ -136,3 +136,7 @@
 
 /* Fire spread hookup point: stays hidden until the spread module mounts. */
 #spreadPanel[hidden] { display: none !important; }
+
+.wfspread{border-top:1px solid var(--line,#2a2f3a);padding-top:12px}
+.wfsph{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted,#9aa3b2);margin:4px 0 10px}
+.wfspbtn{width:100%;margin-top:10px}

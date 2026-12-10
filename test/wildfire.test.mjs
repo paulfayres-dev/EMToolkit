@@ -123,7 +123,7 @@ const x = L.exposure(geom, { facilities: facs, structures: structs });
 ok(x.bands.map(b => b.items.map(i => i.f.id).join('')).join('|') === 'a|b|c|d', 'critical facilities by band: inside, within 1, 3 and 5 miles of the edge; past 5 miles and non-critical left out');
 ok(x.structures.count === 3 && x.structures.byUse.residential === 2 && x.structures.byUse.commercial === 1 && x.structures.value === 1350000, 'structures inside counted by use with total improvement value');
 ok(L.exposure(geom, { facilities: facs, criticalOnly: false }).bands[0].items.length === 2 && L.exposure(geom, { facilities: facs }).structures === null, 'all facilities when critical only is off; no structure count without an inventory');
-ok(/No fire spread model/.test(L.NO_SPREAD_NOTE), 'the exposure note says there is no spread model');
+ok(/planning estimate/.test(L.NO_SPREAD_NOTE), 'the exposure note says the spread area is a planning estimate');
 // Any GeoJSON polygon works (the spread ellipse will come in as a Feature).
 const ell = { type: 'Feature', properties: { kind: 'spread' }, geometry: { type: 'Polygon', coordinates: [geom.coordinates[0].slice(0, -1)] } };
 const xf = L.exposure(ell, { facilities: facs, structures: structs });
