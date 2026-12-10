@@ -1,0 +1,42 @@
+/* Structures page: import preview, copy status, map with search. */
+.stfile { display: inline-block; position: relative; margin: 8px 0 4px; }
+.stfile input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.stfile .stbtn { display: inline-block; padding: 6px 12px; border: 1px solid var(--accent, #4cc9f0); border-radius: 9px; background: rgba(76, 201, 240, .12); font-size: 13px; font-weight: 600; }
+.stfile:focus-within .stbtn { outline: 2px solid var(--accent, #4cc9f0); outline-offset: 2px; }
+.stmapgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin: 10px 0; }
+.stmapgrid label { display: grid; gap: 3px; font-size: 12px; color: var(--muted); min-width: 0; }
+.stmapgrid select { width: 100%; min-width: 0; }
+.stwarn { padding: 8px 12px; margin: 10px 0; border-left: 4px solid #ffd23f; border-radius: 8px; background: rgba(255, 210, 63, .08); font-size: 12.5px; }
+.stwarn.bad { border-left-color: #ff3b5c; background: rgba(255, 59, 92, .08); }
+.stuse { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.stuse .chip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
+.stcopy p { margin: 4px 0; font-size: 13px; }
+.stcopy .btns { margin-top: 8px; }
+.stprog { display: grid; gap: 4px; margin: 8px 0; font-size: 12px; color: var(--muted); }
+.stprog progress { width: 100%; height: 10px; accent-color: var(--accent, #4cc9f0); }
+.stsample { margin: 8px 0; }
+.stsample td, .stsample th { white-space: nowrap; }
+.stsearch { position: relative; margin: 0 0 8px; }
+.stsearch input { width: 100%; box-sizing: border-box; background: rgba(5, 9, 14, .6); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; color: var(--text); font-size: 14px; }
+.stres { position: absolute; z-index: 5; left: 0; right: 0; top: 100%; max-height: 300px; overflow-y: auto; background: var(--panel-solid, #0d131c); border: 1px solid var(--line-hi, #34455e); border-radius: 8px; box-shadow: var(--shadow); }
+.stres:empty { display: none; }
+.stres button { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 7px 10px; font-size: 13px; }
+.stres button:hover, .stres button:focus { background: var(--card-hi, #16202d); }
+.stres button span { color: var(--muted); font-size: 11.5px; margin-left: 6px; }
+.stres p { margin: 0; padding: 8px 10px; font-size: 12.5px; color: var(--muted); }
+.stmap { height: 480px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+.stmap .evlegend { bottom: 10px; max-width: calc(100% - 120px); }
+.strec { margin-top: 10px; }
+.strec table td:first-child { color: var(--muted); width: 140px; }
+.stpop { font-size: 12.5px; line-height: 1.45; color: #e8eef6; }
+.stpop b { display: block; font-size: 13px; }
+.maplibregl-popup-content { background: var(--panel-solid, #0d131c); color: var(--text, #e8eef6); border: 1px solid var(--line-hi, #34455e); }
+.maplibregl-popup-tip { border-top-color: var(--line-hi, #34455e) !important; border-bottom-color: var(--line-hi, #34455e) !important; }
+.maplibregl-popup-close-button { color: var(--muted, #9fb0c3); font-size: 18px; }
+@media (max-width: 600px) {
+  .stmap { height: 62vh; }
+  .stmap .evlegend { max-width: calc(100% - 20px); bottom: 34px; font-size: 10.5px; }
+  .strec table td:first-child { width: 110px; }
+}
+.stsum b { overflow-wrap: anywhere; }
+.stsum .clsec { min-width: 0; }

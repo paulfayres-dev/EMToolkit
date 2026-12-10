@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Structures · EM Toolkit</title>
+<meta name="description" content="Every structure in the county from the appraisal district's GIS export: property ID, address, improvement value, year built and use, on a map with search, kept in this browser and shared with your agency so damage assessors can pick a structure and get its address and value filled in.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M5 15 L16 6 L27 15' fill='none' stroke='%234cc9f0' stroke-width='2.5' stroke-linejoin='round'/%3E%3Cpath d='M8 14 V26 H24 V14' fill='none' stroke='%234cc9f0' stroke-width='2.5'/%3E%3Crect x='14' y='19' width='4' height='7' fill='%23ff9f1c'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/esf1.css">
+<link rel="stylesheet" href="css/evacuation.css">
+<link rel="stylesheet" href="css/publicworks.css">
+<link rel="stylesheet" href="css/cloud.css">
+<link rel="stylesheet" href="css/volunteers.css">
+<link rel="stylesheet" href="css/structures.css">
+</head>
+<body class="clx">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="clwrap">
+  <h1>Structures</h1>
+  <div class="clnote" id="note"><b>Reference data.</b> <span>The full list stays in this browser's storage (IndexedDB). The shared copy is on your agency's server. Owner names are dropped when a file is read and are never stored.</span></div>
+  <div id="who"></div>
+  <section class="clsec" id="copy"></section>
+  <div id="sum"></div>
+
+  <section class="clsec" id="imp">
+    <div class="evh"><h2>Import</h2></div>
+    <p class="hint" style="margin-top:0">Choose the appraisal district's GIS or parcel export as CSV or GeoJSON. Polygons are turned into one point at their center.</p>
+    <label class="stfile"><span class="small ghost stbtn">Choose a file</span><input type="file" id="file" accept=".csv,.txt,.tsv,.geojson,.json,text/csv,application/geo+json,application/json"></label>
+    <div id="preview"></div>
+  </section>
+
+  <section class="clsec stmapsec">
+    <div class="evh"><h2>Map</h2></div>
+    <div class="stsearch"><input type="search" id="q" placeholder="Search address or property ID" autocomplete="off" aria-label="Search address or property ID"><div class="stres" id="res"></div></div>
+    <div class="evmap stmap"><div id="map"></div><div class="evlegend" id="legend"></div></div>
+    <div id="rec"></div>
+  </section>
+
+  <details class="rhow"><summary>Where to get the data</summary>
+    <p>Ask the county appraisal district for its GIS or parcel export, or get it from the county GIS office. Many appraisal districts post a shapefile or GeoJSON of parcels with the property ID, situs address, improvement value, year built and state code. Save it as CSV or GeoJSON first if it comes as a shapefile.</p>
+    <p>Use the <b>improvement value</b>, the value of the buildings, not the market value or the land value. Damage estimates are based on what the structure is worth.</p>
+    <p>A parcel with several buildings has one point and one value for all of them. A barn and a house on one parcel show as one structure.</p>
+    <p>Use comes from the Texas state property tax code where the file has one: A is single family, M1 mobile home, B multifamily, F1 commercial, F2 industrial, D and E agricultural or rural, X exempt or public. Otherwise it is guessed from the land use words.</p>
+    <p>Appraisal values change every year. Load the new export each year after the certified roll comes out.</p>
+  </details>
+</main>
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="vendor/supabase.js"></script>
+<script src="vendor/maplibre-gl.js"></script>
+<script type="module" src="js/structures.js"></script>
+</body>
+</html>
