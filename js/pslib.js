@@ -134,3 +134,68 @@ export function statusText({ incident, points = [], curfews = [], incidents = []
   if (all.n) L.push(`Security incidents in the last 24 hours: ${s24.n ? Object.entries(s24.by).map(([k, c]) => `${c} ${SEC_KINDS[k]?.label.toLowerCase() || k}`).join(', ') : 'none'}; ${all.n} since the incident began, ${all.arrests} ${all.arrests === 1 ? 'arrest' : 'arrests'}.`);
   return L.join('\n');
 }
+
+// ── re-entry permits ───────────────────────────────────────────────────
+// A permit lets a resident, business owner, contractor, utility crew,
+// government worker or the media back into a closed zone through an access
+// control point. The holder's name, if given, lives on the permit record only:
+// it is printed on the permit and shown in the single-permit view, never in a
+// list, map, export or the access point check.
+export const PERMIT_KINDS = { resident: 'Resident', business: 'Business owner', contractor: 'Contractor', utility: 'Utility', government: 'Government', media: 'Media', other: 'Other' };
+/** Which re-entry count at an access control point a permit kind adds to. */
+export const PERMIT_ENTRY = { resident: 'resident', business: 'other', contractor: 'contractor', utility: 'utility', government: 'other', media: 'media', other: 'other' };
+export const PERMIT_STATUS = {
+  active: { label: 'Active', color: '#2ee6a6' },
+  notyet: { label: 'Not yet valid', color: '#ffd166' },
+  expired: { label: 'Expired', color: '#ff9f1c' },
+  revoked: { label: 'Revoked', color: '#ff3b5c' },
+};
+const pad4 = (n) => String(n).padStart(4, '0');
+/** "re-12", "12", " RE-0012 " all read as RE-0012. Anything else comes back trimmed and upper case. */
+export function normPermitNo(s) {
+  const x = String(s ?? '').trim().toUpperCase().replace(/\s+/g, '');
+  const m = /^(?:RE-?)?(\d{1,6})$/.exec(x);
+  return m ? `RE-${pad4(+m[1])}` : x;
+}
+/** The next permit number for an incident: one past the highest RE number in the list (removed ones count, so a number is never reused). */
+export function nextNumber(list = []) {
+  let max = 0;
+  for (const p of list) { const m = /^RE-(\d+)$/.exec(p?.number || ''); if (m) max = Math.max(max, +m[1]); }
+  return `RE-${pad4(max + 1)}`;
+}
+/** 'active', 'notyet', 'expired' (past its until) or 'revoked'. Revoked wins over expired. */
+export function permitStatus(p, now = Date.now()) {
+  if (!p) return null;
+  if (p.revokedAt) return 'revoked';
+  if (p.until && now > T(p.until)) return 'expired';
+  if (p.from && now < T(p.from)) return 'notyet';
+  return 'active';
+}
+const lc = (s) => String(s ?? '').trim().toLowerCase();
+/** Does the permit cover a zone? A permit for all zones covers every one; with no zone asked, any permit does. */
+export function permitCovers(p, zone) {
+  if (!zone || !p) return true;
+  if (p.zoneId === 'all') return true;
+  return [p.zoneId, p.zone].filter(Boolean).map(lc).includes(lc(zone));
+}
+/**
+ * Check a permit number at an access control point.
+ * result: 'valid', 'notfound', 'revoked', 'expired', 'notyet' or 'wrongzone'.
+ * An exercise permit never passes as real: ok is false and the label reads EXERCISE PERMIT.
+ */
+export function checkPermit(list = [], number, now = Date.now(), zone = null) {
+  const no = normPermitNo(number);
+  const p = no ? list.find(x => live(x) && normPermitNo(x.number) === no) : null;
+  if (!p) return { result: 'notfound', number: no, permit: null, exercise: false, ok: false, label: 'NOT FOUND' };
+  const st = permitStatus(p, now), ex = !!p.exercise;
+  const result = st === 'active' ? (permitCovers(p, zone) ? 'valid' : 'wrongzone') : st;
+  const LABEL = { valid: 'VALID', revoked: 'REVOKED', expired: 'EXPIRED', notyet: 'NOT YET VALID', wrongzone: 'WRONG ZONE' };
+  return { result, number: no, permit: p, exercise: ex, ok: result === 'valid' && !ex, label: result === 'valid' && ex ? 'EXERCISE PERMIT' : LABEL[result] };
+}
+const csvq = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+/** Permits as CSV. The holder's name is never written. */
+export function permitsCsv(list = [], { now = Date.now() } = {}) {
+  const rows = [['Permit', 'Kind', 'Zone', 'Address served', 'Vehicle', 'Plate', 'Valid from', 'Valid until', 'Status', 'Revoked', 'Revoke reason', 'Issued by (typed, not verified)', 'Issued', 'Entries logged', 'Notes', 'Exercise']];
+  for (const p of list.filter(live)) rows.push([p.number, PERMIT_KINDS[p.kind] || p.kind, p.zoneId === 'all' ? 'All zones' : p.zone, p.address, p.vehicle, p.plate, p.from || '', p.until || '', PERMIT_STATUS[permitStatus(p, now)]?.label, p.revokedAt || '', p.revokeReason || '', p.issuedBy, p.createdAt || '', (p.entries || []).length, p.note, p.exercise ? 'yes' : '']);
+  return rows.map(r => r.map(csvq).join(',')).join('\r\n');
+}

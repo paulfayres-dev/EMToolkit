@@ -13,3 +13,66 @@
 .psgap { margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; }
 .psgap b.short { color: #ff3b5c; }
 .psgap ul { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; }
+
+/* re-entry permits */
+.psfilt { display: flex; flex-wrap: wrap; gap: 6px 10px; }
+.psx .cfilter.psfilt label { flex: 1 1 110px; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 2px; }
+.psx .cfilter.psfilt input, .psx .cfilter.psfilt select { width: 100%; }
+.psprintbar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: flex-end; margin: 0 0 8px; }
+.psprintbar label { display: flex; flex-direction: row; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.psprintbar select { width: auto; }
+.psx .pspermit .an { font-family: 'JetBrains Mono', monospace; font-size: 11.5px; white-space: nowrap; border-radius: 6px; padding: 0 6px; }
+.pspermit .ch .ast { flex: none; }
+.pspermit .cd .btns { flex-wrap: wrap; align-items: center; }
+.pspermit .cd .btns input { flex: 1 1 160px; min-width: 0; padding: 4px 8px; }
+.pscheck #ckNo { font: 600 20px/1.2 'JetBrains Mono', monospace; text-transform: uppercase; letter-spacing: .5px; }
+.pscheck video { width: 100%; max-height: 260px; border-radius: 8px; margin: 6px 0; background: #000; }
+.psck { margin: 10px 0 4px; padding: 14px 14px 12px; border-radius: 12px; border: 3px solid var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); text-align: center; }
+.psck.ok { --c: #2ee6a6; } .psck.bad { --c: #ff3b5c; } .psck.nf { --c: #ff9f1c; } .psx .psck.exr { --c: #b98cff; border-style: dashed; }
+.psck .big { font: 800 clamp(30px, 9vw, 52px)/1.05 Inter, sans-serif; color: var(--c); letter-spacing: .5px; overflow-wrap: anywhere; }
+.psck .exl { margin-top: 4px; font-weight: 700; color: #d6bcff; }
+.psck .det { margin-top: 8px; font-size: 15px; overflow-wrap: anywhere; }
+.psck .why { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+.psck .btns { justify-content: center; margin-top: 10px; }
+.psck .btns button { font-size: 15px; padding: 8px 14px; }
+
+/* printed permits: hidden on screen, alone on the page when printing */
+.psprintout { display: none; }
+@media print {
+  @page { size: letter; margin: 0.4in; }
+  body.psprint { background: #fff !important; color: #000 !important; }
+  body.psprint > * { display: none !important; }
+  body.psprint > .psprintout { display: block !important; position: static; color: #000; background: #fff; font-family: Inter, Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+.pppage { break-after: page; page-break-after: always; display: flex; flex-direction: column; gap: 0.2in; width: 7.7in; }
+.pppage:last-child { break-after: auto; page-break-after: auto; }
+.l4 .pppage { display: grid; grid-template-columns: 1fr 1fr; gap: 0.2in; }
+.pp { position: relative; overflow: hidden; box-sizing: border-box; height: 4.95in; padding: 0.22in 0.28in; border: 1.5px dashed #000; color: #000; background: #fff; display: flex; flex-direction: column; }
+.pp .pph { display: flex; justify-content: space-between; gap: 10px; font-size: 11pt; font-weight: 700; text-transform: uppercase; border-bottom: 2px solid #000; padding-bottom: 4pt; }
+.pp .ppb { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.2in; margin-top: 8pt; }
+.pp .ppno { font: 800 54pt/1 'JetBrains Mono', monospace; letter-spacing: -1px; white-space: nowrap; }
+.pp .ppzone { font-size: 22pt; font-weight: 800; margin-top: 4pt; }
+.pp .ppkind { font-size: 15pt; font-weight: 600; }
+.pp .ppdates { font-size: 16pt; margin-top: 6pt; }
+.pp .ppqr { flex: none; width: 1.6in; }
+.pp .ppqr svg { width: 100%; height: auto; display: block; }
+.pp dl { display: grid; grid-template-columns: auto 1fr; gap: 2pt 10pt; margin: 8pt 0 0; font-size: 11.5pt; }
+.pp dt { font-weight: 700; }
+.pp dd { margin: 0; }
+.pp .ppf { margin-top: auto; padding-top: 6pt; border-top: 1px solid #000; font-size: 9pt; }
+.pp .wm { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 900 78pt/1 Inter, Arial, sans-serif; color: rgba(0, 0, 0, .13); transform: rotate(-24deg); pointer-events: none; letter-spacing: 6px; }
+.l4 .pp { height: 4.95in; padding: 0.16in 0.18in; }
+.l4 .pp .pph { font-size: 8pt; flex-direction: column; gap: 0; }
+.l4 .pp .ppb { flex-direction: column-reverse; gap: 4pt; }
+.l4 .pp .ppno { font-size: 32pt; }
+.l4 .pp .ppzone { font-size: 15pt; }
+.l4 .pp .ppkind { font-size: 11pt; }
+.l4 .pp .ppqr { width: 1.05in; }
+.l4 .pp dl { font-size: 8.5pt; }
+.l4 .pp .ppf { font-size: 7pt; }
+.l4 .pp .wm { font-size: 44pt; letter-spacing: 3px; }
+.pp.placard .ppno { font-size: 74pt; }
+.pp.placard .ppqr { width: 1.7in; }
+.pp.placard .ppzone { font-size: 28pt; }
+.pp.placard .ppdates { font-size: 18pt; }
+.pp.placard .wm { font-size: 96pt; }

@@ -1,7 +1,8 @@
 // Public Safety and Security (ESF 13): traffic and access control points with
 // staffing, shift relief and re-entry counts; security posts and patrols; the
-// curfew; security incidents as counts by kind; and law enforcement resources
-// against what the posts need. Changes go on the incident log. Road closures
+// curfew; security incidents as counts by kind; law enforcement resources
+// against what the posts need; and re-entry permits with a check at the
+// access control points. Changes go on the incident log. Road closures
 // and evacuation areas stay on their own pages; points link to them.
 /* global maplibregl */
 import * as store from './store.js';
@@ -16,12 +17,14 @@ import { activeClosures, placeOf } from './closures.js';
 import {
   POINT_KINDS, POST_SITES, POINT_STATUS, ENTRY, pointOpen, reliefIn, reliefState, pointLevel, entryTotals, staffing,
   curfewActive, curfewOpen, SEC_KINDS, secTotals, LE_KINDS, LE_STATUS, SHIFTS, leOpen, officers, statusText,
+  PERMIT_KINDS, PERMIT_ENTRY, PERMIT_STATUS, nextNumber, permitStatus, checkPermit, permitsCsv,
 } from './pslib.js';
+import { agency } from './agency.js';
 
 mountShell({ module: 'safety' });
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-const S = { inc: null, tab: 'tcp', form: null, edit: null, target: null, open: null, place: false, draft: null };
+const S = { inc: null, tab: 'tcp', form: null, edit: null, target: null, open: null, place: false, draft: null, check: null };
 function toast(msg, err, ms = 4500) { const t = $('#toast'); t.innerHTML = msg; t.classList.toggle('err', !!err); t.classList.remove('hidden'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), ms); }
 const me = () => currentUser();
 const needMe = () => { if (me()) return true; toast('Type your name in "You are" first, so the entry is credited to you.', true); $('#me').focus(); return false; };
@@ -56,6 +59,18 @@ const units = () => mine('psunits').sort((a, b) => leOpen(b) - leOpen(a) || byN(
 const tag = (p) => `${POINT_KINDS[p.kind]?.short || ''} ${p.n || ''}`.trim();
 const closureOf = (id) => id ? store.get('closures', id) : null;
 const areaOf = (id) => id ? store.get('areas', id) : null;
+const permits = () => mine('pspermits').sort((a, b) => (b.number || '').localeCompare(a.number || ''));
+const acps = () => points().filter(p => p.kind === 'acp' && pointOpen(p));
+/** The zone an access control point guards: its evacuation area, or the point itself. */
+const pointZone = (p) => p.areaId ? { id: p.areaId, name: areaOf(p.areaId)?.name || p.name } : { id: p.id, name: p.name };
+/** Zones a permit can be for: the incident's areas and the access control points not tied to one. */
+function zoneChoices() {
+  const Z = areasOf(S.inc).filter(a => a.status !== 'lifted').map(a => ({ id: a.id, name: a.name || `Area ${a.n}` }));
+  for (const p of acps()) if (!p.areaId || !Z.some(z => z.id === p.areaId)) Z.push(pointZone(p));
+  return Z.filter((z, i) => Z.findIndex(y => y.id === z.id) === i);
+}
+const zoneTxt = (p) => p.zoneId === 'all' ? 'All zones' : p.zone || 'Zone not given';
+const dts = (t) => t ? new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
 const nextN = (col, kind) => store.list(col, r => r.incidentId === S.inc && (!kind || r.kind === kind)).length + 1;
 
 // ── render ──────────────────────────────────────────────────────────────
@@ -70,9 +85,9 @@ function renderIncidents() {
 function render() {
   $('#exNote').innerHTML = isEx() ? '<p class="ffex"><b>EXERCISE.</b> Everything here belongs to this exercise.</p>' : '';
   for (const [id, page] of [['#lnRoads', 'roads.html'], ['#lnEvac', 'evacuation.html']]) $(id).href = `${page}${S.inc ? `?incident=${S.inc}` : ''}`;
-  if (!S.inc) { for (const id of ['#tcps', '#posts', '#curfews', '#secs', '#units']) $(id).innerHTML = '<p class="hint">Create an incident on the Incident Log first.</p>'; for (const id of ['#curfBar', '#psAlert', '#tTally', '#gap', '#secTot']) $(id).innerHTML = ''; drawMap(); return; }
+  if (!S.inc) { for (const id of ['#tcps', '#posts', '#curfews', '#secs', '#units', '#permits']) $(id).innerHTML = '<p class="hint">Create an incident on the Incident Log first.</p>'; for (const id of ['#curfBar', '#psAlert', '#tTally', '#gap', '#secTot']) $(id).innerHTML = ''; drawMap(); return; }
   $('#agNames').innerHTML = [...new Set(units().map(u => u.agency).filter(Boolean))].map(a => `<option>${esc(a)}</option>`).join('');
-  renderCurfBar(); renderAlert(); renderTally(); renderPoints(); renderCurfews(); renderSecs(); renderUnits(); drawMap();
+  renderCurfBar(); renderAlert(); renderTally(); renderPoints(); renderCurfews(); renderSecs(); renderUnits(); renderPermits(); renderCheck(); drawMap();
 }
 function renderCurfBar() {
   const t = Date.now(), C = curfews().filter(c => curfewActive(c, t));
@@ -142,10 +157,163 @@ function renderUnits() {
       ${on ? `<div class="cd">${u.contact ? `<p class="meta">Contact: ${esc(u.contact)}</p>` : ''}${u.note ? `<p class="meta">${esc(u.note)}</p>` : ''}<p class="meta">${u.requestedAt ? `Requested ${esc(when(u.requestedAt))}` : ''}${u.arrivedAt ? ` · arrived ${esc(when(u.arrivedAt))}` : ''}</p><div class="btns"><button class="small" data-edit="unit">Edit</button></div></div>` : ''}</div>`; }).join('') || '<p class="hint">No agencies or units yet. Add each agency committed (sheriff, city police, constables, DPS, mutual aid) with officers and shift, and each request to the state.</p>';
 }
 
+// ── re-entry permits ────────────────────────────────────────────────────
+// The holder's name is on the permit record only. It is shown in the open
+// permit's detail and on the printed permit; never in the list, the map, the
+// CSV, the incident log or the access point check.
+function renderPermits() {
+  const t = Date.now(), all = permits(), f = $('#rpFilter').value, k = $('#rpKind').value, find = $('#rpFind').value.trim().toLowerCase();
+  if (!$('#rpKind').options.length) $('#rpKind').innerHTML = `<option value="">All</option>${opts(PERMIT_KINDS, '', x => x)}`;
+  const act = all.filter(p => permitStatus(p, t) === 'active').length;
+  $('#tnRp').textContent = act ? `(${act})` : '';
+  const L = all.filter(p => (!f || permitStatus(p, t) === f) && (!k || p.kind === k) && (!find || [p.number, zoneTxt(p), p.address].some(x => String(x || '').toLowerCase().includes(find))));
+  S.shown = L.map(p => p.id);
+  $('#permits').innerHTML = L.map(p => permitCard(p, t)).join('') || `<p class="hint">${all.length ? 'None with that filter.' : 'No re-entry permits yet. Issue one for each property a resident, owner or crew needs to get back to.'}</p>`;
+}
+function permitCard(p, t) {
+  const st = permitStatus(p, t), S2 = PERMIT_STATUS[st], on = S.open === p.id;
+  return `<div class="ccard pspermit${on ? ' on' : ''}${st === 'active' ? '' : ' re'}" style="--c:${S2.color}" data-open="${p.id}">
+    <div class="ch"><span class="an">${esc(p.number)}</span><div class="am"><b>${esc(p.address || 'Address not given')}</b><span>${esc(PERMIT_KINDS[p.kind] || p.kind)} · ${esc(zoneTxt(p))} · valid until ${esc(dts(p.until) || 'no end date')}</span></div>${p.exercise ? '<span class="ex">EX</span>' : ''}${pill(S2.color, S2.label)}</div>
+    ${on ? `<div class="cd">
+      ${p.holder ? `<p class="meta">Holder: <b>${esc(p.holder)}</b> <span class="hint">(printed on the permit; not shown in lists or exports)</span></p>` : ''}
+      <p class="meta">Valid ${esc(dts(p.from) || 'from issue')} to ${esc(dts(p.until) || 'no end date')}${p.vehicle || p.plate ? ` · vehicle: ${esc([p.vehicle, p.plate && `plate ${p.plate}`].filter(Boolean).join(', '))}` : ''}</p>
+      <p class="meta">Issued ${esc(dts(p.createdAt))} by ${esc(p.issuedBy || 'not given')} (typed, not verified)${(p.entries || []).length ? ` · ${(p.entries || []).length} ${(p.entries || []).length === 1 ? 'entry' : 'entries'} logged, last ${esc(dts(p.entries.at(-1).at))}` : ''}</p>
+      ${p.revokedAt ? `<p class="meta">Revoked ${esc(dts(p.revokedAt))}${p.revokedBy ? ` by ${esc(p.revokedBy)}` : ''}: ${esc(p.revokeReason || 'no reason given')}</p>` : ''}
+      ${p.note ? `<p class="meta">${esc(p.note)}</p>` : ''}
+      <div class="btns"><button class="small" data-pprint="${p.id}">Print</button>${!p.revokedAt ? `<input id="rvWhy" placeholder="Reason for revoking" aria-label="Reason for revoking"><button class="small ghost danger" data-prevoke="${p.id}">Revoke</button>` : ''}</div></div>` : ''}</div>`;
+}
+function permitForm(f, r) {
+  const Z = zoneChoices(), now0 = Date.now(), cur = r.zoneId || (Z[0]?.id ?? 'other');
+  f.innerHTML = `<h3>Re-entry permit ${esc(nextNumber(store.list('pspermits', x => x.incidentId === S.inc)))}</h3>
+    <div class="row"><label>Zone<select id="rp_zone">${Z.map(z => `<option value="${esc(z.id)}"${z.id === cur ? ' selected' : ''}>${esc(z.name)}</option>`).join('')}<option value="all">All zones</option><option value="other"${cur === 'other' ? ' selected' : ''}>Other (type it)</option></select></label><label id="rp_zl" class="${cur === 'other' ? '' : 'hidden'}">Zone name<input id="rp_zt" placeholder="North of FM 148" autocomplete="off"></label></div>
+    <div class="row"><label>Kind<select id="rp_kind">${opts(PERMIT_KINDS, 'resident', x => x)}</select></label><label>Address served<input id="rp_addr" placeholder="412 Elm St, Crandall" autocomplete="off"></label></div>
+    <label>Holder name (optional)<input id="rp_holder" autocomplete="off" placeholder="Printed on the permit only"></label>
+    <p class="hint">The holder's name is printed on the permit and shown when the permit is opened. It is never in the list, the CSV, the log or the access point check.</p>
+    <div class="row"><label>Vehicle (optional)<input id="rp_veh" placeholder="White Ford F-150" autocomplete="off"></label><label>Plate (optional)<input id="rp_plate" placeholder="TX ABC1234" autocomplete="off"></label></div>
+    <div class="row"><label>Valid from<input id="rp_from" type="datetime-local" value="${esc(localInput(now0))}"></label><label>Valid until<input id="rp_until" type="datetime-local" value="${esc(localInput(now0 + 3 * 86400000))}"></label></div>
+    <label>Notes<input id="rp_note" placeholder="Daylight only; no names here"></label>
+    <p class="hint">Issued by ${esc(me() || 'the name in "You are"')} (typed, not verified).</p>
+    <div class="btns"><button class="primary" data-save>Issue permit</button><button class="ghost" data-cancel>Cancel</button></div>`;
+}
+function savePermit() {
+  const val = (id) => $(`#${id}`)?.value.trim() ?? '';
+  const zid = val('rp_zone'), Z = zoneChoices();
+  const zone = zid === 'all' ? 'All zones' : zid === 'other' ? val('rp_zt') : Z.find(z => z.id === zid)?.name || '';
+  const rec = { zoneId: zid === 'other' ? null : zid, zone, kind: val('rp_kind'), address: val('rp_addr'), holder: val('rp_holder'), vehicle: val('rp_veh'), plate: val('rp_plate').toUpperCase(), from: fromLocal($('#rp_from').value) || now(), until: fromLocal($('#rp_until').value), note: val('rp_note') };
+  if (!rec.zone) return toast('Pick or type the zone.', true);
+  if (!rec.address) return toast('Give the address the permit is for.', true);
+  if (!rec.until) return toast('Give the date and time the permit is good until.', true);
+  if (Date.parse(rec.until) <= Date.parse(rec.from)) return toast('Valid until must be after valid from.', true);
+  if (!rec.holder) delete rec.holder;
+  const number = nextNumber(store.list('pspermits', x => x.incidentId === S.inc));
+  const p = store.put('pspermits', { incidentId: S.inc, number, issuedBy: me(), issuedByTyped: true, entries: [], revokedAt: null, exercise: isEx(), ...rec });
+  S.open = p.id; $('#rpFilter').value = permitStatus(p) === 'notyet' ? 'notyet' : 'active';
+  log(`Re-entry permit ${p.number} issued: ${PERMIT_KINDS[p.kind].toLowerCase()}, ${zoneTxt(p)}, ${p.address}, until ${dts(p.until)}.`, { psPermit: p.id });
+  return true;
+}
+function revoke(id) {
+  if (!needMe()) return;
+  const p = store.get('pspermits', id), why = $('#rvWhy')?.value.trim();
+  if (!why) { toast('Give the reason for revoking it.', true); $('#rvWhy')?.focus(); return; }
+  store.put('pspermits', { id, revokedAt: now(), revokedBy: me(), revokeReason: why });
+  log(`Re-entry permit ${p.number} revoked: ${why}.`, { psPermit: id }); render();
+}
+// ── printed permits ──
+function qrSvg(text) { if (!globalThis.qrcode) return ''; const q = globalThis.qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); }
+function permitSheet(p, layout) {
+  const a = agency(), ex = p.exercise, I = store.get('incidents', p.incidentId);
+  const veh = [p.vehicle, p.plate && `Plate ${p.plate}`].filter(Boolean).join(' · ');
+  if (layout === 'placard') return `<div class="pp placard${ex ? ' isex' : ''}">${ex ? '<div class="wm">EXERCISE</div>' : ''}
+    <div class="pph"><span>${esc(a.name || 'Re-entry permit')}</span><span>RE-ENTRY PERMIT${ex ? ' · EXERCISE' : ''}</span></div>
+    <div class="ppb"><div><div class="ppno">${esc(p.number)}</div><div class="ppzone">${esc(zoneTxt(p))}</div><div class="ppkind">${esc(PERMIT_KINDS[p.kind] || p.kind)}</div><div class="ppdates">Valid until <b>${esc(dts(p.until))}</b></div></div><div class="ppqr">${qrSvg(p.number)}</div></div>
+    <div class="ppf">Place on the dashboard, number side out. ${esc(p.address || '')}${veh ? ` · ${esc(veh)}` : ''}</div></div>`;
+  return `<div class="pp${ex ? ' isex' : ''}">${ex ? '<div class="wm">EXERCISE</div>' : ''}
+    <div class="pph"><span>${esc(a.name || 'Re-entry permit')}</span><span>RE-ENTRY PERMIT${ex ? ' · EXERCISE' : ''}</span></div>
+    <div class="ppb"><div><div class="ppno">${esc(p.number)}</div><div class="ppzone">${esc(zoneTxt(p))}</div><div class="ppkind">${esc(PERMIT_KINDS[p.kind] || p.kind)}</div></div><div class="ppqr">${qrSvg(p.number)}</div></div>
+    <dl><dt>Valid</dt><dd>${esc(dts(p.from))} to <b>${esc(dts(p.until))}</b></dd><dt>Address</dt><dd>${esc(p.address || '')}</dd>${p.holder ? `<dt>Holder</dt><dd>${esc(p.holder)}</dd>` : ''}${veh ? `<dt>Vehicle</dt><dd>${esc(veh)}</dd>` : ''}<dt>Issued</dt><dd>${esc(dts(p.createdAt))} by ${esc(p.issuedBy || '')}</dd>${I ? `<dt>Incident</dt><dd>${esc(I.name || '')}</dd>` : ''}</dl>
+    <div class="ppf">Show this permit and a photo ID at the access control point. Good only for the zone and dates above. It can be revoked at any time.</div></div>`;
+}
+function printPermits(ids) {
+  const P = ids.map(id => store.get('pspermits', id)).filter(Boolean);
+  if (!P.length) return toast('No permits to print. Revoked permits are not printed.', true);
+  const layout = $('#rpLayout').value, per = layout === '4' ? 4 : 2, pages = [];
+  for (let i = 0; i < P.length; i += per) pages.push(P.slice(i, i + per));
+  $('#permitPrint').className = `psprintout l${layout}`;
+  $('#permitPrint').innerHTML = pages.map(g => `<div class="pppage">${g.map(p => permitSheet(p, layout)).join('')}</div>`).join('');
+  document.body.classList.add('psprint');
+  window.print();
+}
+window.addEventListener('afterprint', () => document.body.classList.remove('psprint'));
+// ── access point check ──
+function openCheck() {
+  if (!needInc()) return;
+  const box = $('#ckBox'), A = acps(), cur = S.check?.at || $('#ckAt').value;
+  $('#ckAt').innerHTML = A.length ? A.map(p => `<option value="${p.id}"${p.id === cur ? ' selected' : ''}>${esc(`${tag(p)} ${p.name}`)}</option>`).join('') : '<option value="">No open access control points</option>';
+  box.classList.remove('hidden'); $('#ckNo').focus();
+}
+function runCheck() {
+  const no = $('#ckNo').value; if (!no.trim()) return;
+  const at = $('#ckAt').value || null, ap = at ? store.get('pspoints', at) : null;
+  S.check = { at, no, res: checkPermit(permits(), no, Date.now(), ap ? pointZone(ap).id : null), logged: null };
+  renderCheck(); $('#ckNo').select();
+}
+function renderCheck() {
+  const c = S.check, out = $('#ckOut'); if (!out) return;
+  if (!c) { out.innerHTML = ''; return; }
+  const r = c.res, p = r.permit, ap = c.at ? store.get('pspoints', c.at) : null;
+  const cls = r.exercise && r.result === 'valid' ? 'exr' : r.result === 'valid' ? 'ok' : r.result === 'notfound' ? 'nf' : 'bad';
+  const why = { expired: `Expired ${p ? esc(dts(p.until)) : ''}.`, revoked: `Revoked${p?.revokeReason ? `: ${esc(p.revokeReason)}` : ''}.`, notyet: `Good from ${p ? esc(dts(p.from)) : ''}.`, wrongzone: `This permit is for ${p ? esc(zoneTxt(p)) : ''}, not ${ap ? esc(pointZone(ap).name) : 'this point'}.`, notfound: `No permit ${esc(r.number)} for this incident. Check the number.` }[r.result] || '';
+  out.innerHTML = `<div class="psck ${cls}" role="status"><div class="big">${esc(r.label)}</div>${r.exercise ? '<div class="exl">Exercise permit: not valid for real entry.</div>' : ''}
+    ${p ? `<div class="det"><b>${esc(p.number)}</b> · ${esc(PERMIT_KINDS[p.kind] || p.kind)} · ${esc(zoneTxt(p))} · until ${esc(dts(p.until))}${p.vehicle || p.plate ? `<br>${esc([p.vehicle, p.plate].filter(Boolean).join(', '))}` : ''}</div>` : ''}
+    ${why ? `<p class="why">${why}</p>` : ''}
+    ${c.logged ? `<p class="why">${esc(c.logged)}</p>` : ap ? `<div class="btns">${r.result === 'valid' ? `<button class="primary" id="bLetIn">Let in at ${esc(tag(ap))}</button>` : ''}<button id="bTurned">Turned away</button></div>` : '<p class="why">Add an access control point to log entries against it.</p>'}</div>`;
+}
+function logEntry(letIn) {
+  if (!needMe()) return;
+  const c = S.check, ap = c && store.get('pspoints', c.at); if (!ap) return;
+  const p = c.res.permit, t = now();
+  if (letIn) {
+    if (c.res.result !== 'valid' || (p.exercise && !isEx())) return;
+    const k = PERMIT_ENTRY[p.kind] || 'other';
+    store.put('pspoints', { id: ap.id, inBy: { ...(ap.inBy || {}), [k]: (+ap.inBy?.[k] || 0) + 1 } });
+    store.put('pspermits', { id: p.id, entries: [...(p.entries || []), { at: t, point: ap.id, by: me() }] });
+    log(`${tag(ap)} ${ap.name}: let in on re-entry permit ${p.number} (${PERMIT_KINDS[p.kind].toLowerCase()}).`, { psPoint: ap.id, psPermit: p.id });
+    c.logged = `Let in at ${tag(ap)}, ${clock(t)}. Added to its ${ENTRY[k].toLowerCase()} count.`;
+  } else {
+    store.put('pspoints', { id: ap.id, turned: (+ap.turned || 0) + 1 });
+    log(`${tag(ap)} ${ap.name}: turned away, permit ${c.res.number || 'none'} ${c.res.label.toLowerCase()}.`, { psPoint: ap.id, ...(p ? { psPermit: p.id } : {}) });
+    c.logged = `Turned away at ${tag(ap)}, ${clock(t)}. Added to its turned-away count.`;
+  }
+  render();
+}
+let camStream = null;
+async function camera() {
+  if (camStream) return stopCam();
+  if (!('BarcodeDetector' in window)) return toast('This browser cannot read QR codes from the camera. Type the permit number.', true, 8000);
+  try {
+    const det = new window.BarcodeDetector({ formats: ['qr_code'] });
+    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    const v = $('#cam'); v.srcObject = camStream; v.classList.remove('hidden'); await v.play(); $('#bCam').textContent = 'Stop camera';
+    const tick = async () => { if (!camStream) return; try { const r = await det.detect(v); if (r[0]) { $('#ckNo').value = r[0].rawValue; stopCam(); runCheck(); return; } } catch { /* frame not ready */ } requestAnimationFrame(tick); };
+    tick();
+  } catch (e) { stopCam(); toast(`Camera: ${esc(e.message)}`, true); }
+}
+function stopCam() { camStream?.getTracks().forEach(t => t.stop()); camStream = null; $('#cam').classList.add('hidden'); $('#bCam').textContent = 'Camera'; }
+$('#bCheck').addEventListener('click', openCheck);
+$('#bCk').addEventListener('click', runCheck);
+$('#ckNo').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); runCheck(); } });
+$('#ckAt').addEventListener('change', () => { if (S.check) runCheck(); });
+$('#bCam').addEventListener('click', camera);
+$('#bCkClose').addEventListener('click', () => { stopCam(); S.check = null; $('#ckBox').classList.add('hidden'); renderCheck(); });
+$('#ckOut').addEventListener('click', (e) => { if (e.target.id === 'bLetIn') logEntry(true); if (e.target.id === 'bTurned') logEntry(false); });
+for (const id of ['#rpFilter', '#rpKind']) $(id).addEventListener('change', renderPermits);
+$('#rpFind').addEventListener('input', renderPermits);
+$('#bPrintShown').addEventListener('click', () => printPermits((S.shown || []).filter(id => !store.get('pspermits', id)?.revokedAt)));
+
 // ── forms ───────────────────────────────────────────────────────────────
 function placeBtn(r) { const has = S.draft || (r.lat != null ? { lat: r.lat, lon: r.lon } : null); return `<div class="pwplace"><button type="button" class="small" data-place>${has ? 'Move on map' : 'Place on map'}</button><span class="meta" id="placeTxt">${has ? `${(+has.lat).toFixed(5)}, ${(+has.lon).toFixed(5)}` : 'Not placed yet'}</span></div>`; }
 const opts = (o, cur, lab = (x) => x.label ?? x) => Object.entries(o).map(([k, x]) => `<option value="${k}"${String(k) === String(cur) ? ' selected' : ''}>${esc(lab(x))}</option>`).join('');
-const FORMS = ['point', 'post', 'curfew', 'sec', 'unit'];
+const FORMS = ['point', 'post', 'curfew', 'sec', 'unit', 'permit'];
 const COL = { point: 'pspoints', curfew: 'pscurfews', sec: 'pssec', unit: 'psunits' };
 function openForm(kind, rec = null, target = null) {
   if (!needInc()) return;
@@ -155,7 +323,8 @@ function openForm(kind, rec = null, target = null) {
   const f = $(`#f-${box}`); f.classList.remove('hidden');
   const save = (t) => `<div class="btns"><button class="primary" data-save>${t}</button><button class="ghost" data-cancel>Cancel</button></div>`;
   const areas = areasOf(S.inc).filter(a => a.status !== 'lifted'), areaSel = (cur) => `<label>Evacuation or closed area<select id="p_area"><option value="">None</option>${areas.map(a => `<option value="${a.id}"${a.id === cur ? ' selected' : ''}>${esc(a.name || `Area ${a.n}`)}</option>`).join('')}</select></label>`;
-  if (kind === 'point') {
+  if (kind === 'permit') permitForm(f, r);
+  else if (kind === 'point') {
     const P = POINT_KINDS[pk], cls = activeClosures(S.inc), allow = r.allow || ['resident', 'utility'];
     f.innerHTML = `<h3>${rec ? `Edit ${esc(tag(r))}` : P.label}</h3>
       <div class="row"><label>${pk === 'patrol' ? 'Zone' : 'Location'}<input id="p_name" value="${v('name')}" placeholder="${pk === 'post' ? 'Crandall High School shelter' : pk === 'patrol' ? 'Downtown Kaufman business district' : 'FM 148 at US 175'}" autocomplete="off"></label>${pk === 'post' ? `<label>Site<select id="p_site">${opts(POST_SITES, r.site || 'shelter', x => x)}</select></label>` : pk === 'tcp' ? `<label>Road closure it serves<select id="p_cl"><option value="">None</option>${cls.map(c => `<option value="${c.id}"${c.id === r.closureId ? ' selected' : ''}>${esc(`${c.n ? `#${c.n} ` : ''}${placeOf(c)}`)}</option>`).join('')}</select></label>` : areaSel(r.areaId)}</div>
@@ -209,6 +378,8 @@ function saveForm() {
     const rec = { kind: val('s_kind'), count: Math.max(1, int(val('s_n'))), arrests: int(val('s_arr')), where: val('s_where'), at: fromLocal($('#s_at').value) || now(), agency: val('s_ag'), caseNo: val('s_case'), note: val('s_note'), ...pos };
     if (S.edit) store.put('pssec', { id: S.edit, ...rec });
     else { const r = store.put('pssec', { incidentId: S.inc, lat: null, lon: null, by: me(), ...ex, ...rec }); log(`Security: ${r.count > 1 ? `${r.count} × ` : ''}${SEC_KINDS[r.kind].label.toLowerCase()}${r.where ? ` at ${r.where}` : ''}${r.arrests ? `, ${r.arrests} arrested` : ''}${r.caseNo ? ` (${r.caseNo})` : ''}.`, { psSec: r.id }); }
+  } else if (k === 'permit') {
+    if (!savePermit()) return;
   } else if (k === 'unit') {
     const rec = { agency: val('u_ag'), kind: val('u_kind'), status: val('u_st'), officers: int(val('u_off')), shift: val('u_sh'), reqNo: val('u_no'), assignment: val('u_as'), contact: val('u_con'), note: val('u_note') };
     if (!rec.agency) return toast('Name the agency or unit.', true);
@@ -264,7 +435,7 @@ $('#bPlaceCancel').addEventListener('click', () => setPlacing(false));
 
 // ── events ──────────────────────────────────────────────────────────────
 function setTab(t) { S.tab = t; $$('[role=tab][data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); $$('.pwtab').forEach(s => s.classList.toggle('hidden', s.id !== `tab-${t}`)); try { localStorage.setItem('emt:safetyTab', t); } catch { /* none */ } }
-$('#inc').addEventListener('change', (e) => { S.inc = e.target.value || null; S.open = null; closeForm(); fitted = false; if (S.inc) store.saveSettings({ lastIncident: S.inc }); const u = new URL(location.href); if (S.inc) u.searchParams.set('incident', S.inc); history.replaceState(null, '', u); render(); });
+$('#inc').addEventListener('change', (e) => { S.inc = e.target.value || null; S.open = null; S.check = null; stopCam(); $('#ckBox').classList.add('hidden'); closeForm(); fitted = false; if (S.inc) store.saveSettings({ lastIncident: S.inc }); const u = new URL(location.href); if (S.inc) u.searchParams.set('incident', S.inc); history.replaceState(null, '', u); render(); });
 $('#me').addEventListener('change', (e) => setCurrentUser(e.target.value.trim()));
 $('#tFilter').addEventListener('change', renderPoints);
 function relieve(id) {
@@ -274,6 +445,7 @@ function relieve(id) {
   log(`${tag(p)} ${p.name} relieved; next relief due ${clock(end)}.`, { psPoint: id }); render();
 }
 document.addEventListener('change', (e) => {
+  if (e.target.id === 'rp_zone') { $('#rp_zl').classList.toggle('hidden', e.target.value !== 'other'); return; }
   const d = e.target.dataset;
   if (d.pst) { if (!needMe()) { renderPoints(); return; } const p = store.get('pspoints', d.pst), st = e.target.value;
     store.put('pspoints', { id: p.id, status: st, ...(st === 'staffed' && (!p.shiftEnd || Date.parse(p.shiftEnd) < Date.now()) ? { shiftEnd: new Date(Date.now() + (+p.shiftHours || 12) * 3600000).toISOString() } : {}), ...(st === 'closed' ? { closedAt: now() } : {}) });
@@ -294,6 +466,8 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('[data-cancel]')) return closeForm();
   const csv = e.target.closest('[data-csv]')?.dataset.csv; if (csv) return exportCsv(csv);
   const rl = e.target.closest('[data-relieve]')?.dataset.relieve; if (rl) return relieve(rl);
+  const pp = e.target.closest('[data-pprint]')?.dataset.pprint; if (pp) return printPermits([pp]);
+  const rv = e.target.closest('[data-prevoke]')?.dataset.prevoke; if (rv) return revoke(rv);
   if (e.target.closest('select, input, a, table, textarea, summary')) return;
   const card = e.target.closest('[data-open]');
   if (card && !e.target.closest('.cd') && !e.target.closest('.btns') && !e.target.closest('.psent')) { S.open = S.open === card.dataset.open ? null : card.dataset.open; render(); return; }
@@ -313,6 +487,7 @@ function exportCsv(kind) {
   if (kind === 'post') { name = 'security_posts_patrols'; rows = ptRows(['post', 'patrol']); }
   if (kind === 'curfew') { name = 'curfews'; rows = [['Area', 'Daily from', 'To', 'Order no.', 'Issued by', 'Starts', 'Ends', 'Lifted', 'Exempt', 'Notes', 'Exercise']]; for (const c of curfews()) rows.push([c.area, c.start, c.end, c.order, c.authority, c.from || '', c.until || '', c.liftedAt || '', c.exempt, c.note, c.exercise ? 'yes' : '']); }
   if (kind === 'sec') { name = 'security_incidents'; rows = [['When', 'Kind', 'Count', 'Arrests', 'Where', 'Agency', 'Case no.', 'Lat', 'Lon', 'Notes', 'Exercise']]; for (const r of secs()) rows.push([r.at, SEC_KINDS[r.kind]?.label, r.count, r.arrests || 0, r.where, r.agency, r.caseNo, r.lat ?? '', r.lon ?? '', r.note, r.exercise ? 'yes' : '']); }
+  if (kind === 'permit') return download(`${fileBase()}_reentry_permits.csv`, permitsCsv(permits()), 'text/csv');
   if (kind === 'le') { name = 'law_enforcement'; rows = [['Agency or unit', 'Kind', 'Status', 'Officers', 'Shift', 'Request no.', 'Assigned to', 'Contact', 'Requested', 'Arrived', 'Released', 'Notes', 'Exercise']]; for (const u of units()) rows.push([u.agency, LE_KINDS[u.kind], LE_STATUS[u.status]?.label, u.officers, SHIFTS[u.shift], u.reqNo, u.assignment, u.contact, u.requestedAt || '', u.arrivedAt || '', u.releasedAt || '', u.note, u.exercise ? 'yes' : '']); }
   download(`${fileBase()}_${name}.csv`, rows.map(r => r.map(q).join(',')).join('\r\n'), 'text/csv');
 }
@@ -327,11 +502,11 @@ $('#statusBox').addEventListener('click', async (e) => {
   if (e.target.id === 'stCopy') { try { await navigator.clipboard.writeText($('#stTxt').value); toast('Copied.'); } catch { $('#stTxt').select(); toast('Select all and copy.', true); } }
   if (e.target.id === 'stLog') { if (!needMe()) return; store.put('log', { incidentId: S.inc, kind: 'report', text: $('#stTxt').value, at: now(), from: me(), fromPosition: positionOf(me(), S.inc) || '', esf: 13, exercise: isEx() }); toast('Public safety status is on the log.'); $('#statusBox').classList.add('hidden'); }
 });
-for (const c of ['pspoints', 'pscurfews', 'pssec', 'psunits', 'closures', 'areas', 'incidents']) store.on(c, () => { if (c === 'incidents') renderIncidents(); later(); });
+for (const c of ['pspoints', 'pscurfews', 'pssec', 'psunits', 'pspermits', 'closures', 'areas', 'incidents']) store.on(c, () => { if (c === 'incidents') renderIncidents(); later(); });
 // Relief clocks and curfew hours move: redraw every minute.
 setInterval(() => { if (!S.form) render(); }, 60000);
 
 // ── start ───────────────────────────────────────────────────────────────
 S.inc = new URLSearchParams(location.search).get('incident') || null;
-try { const t = localStorage.getItem('emt:safetyTab'); if (['tcp', 'sec', 'le'].includes(t)) setTab(t); } catch { /* none */ }
+try { const t = localStorage.getItem('emt:safetyTab'); if (['tcp', 'sec', 'le', 'rp'].includes(t)) setTab(t); } catch { /* none */ }
 renderIncidents(); render();

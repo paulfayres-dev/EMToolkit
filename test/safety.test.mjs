@@ -47,6 +47,29 @@ ok(/Officers: 24 on duty from 2 agencies, 10 requested; points and posts need 11
 ok(/last 24 hours: 3 looting or burglary, 1 price gouging; 6 since the incident began, 2 arrests/.test(txt), 'status: incidents');
 ok(!/—/.test(txt), 'status: no em dashes');
 
+// re-entry permits
+const pm = (no, x = {}) => ({ ...base, id: no, incidentId: 'real', number: no, kind: 'resident', zone: 'Zone A north', zoneId: 'a1', address: '412 Elm St', holder: 'Pat Doe', from: at(-60), until: at(60 * 24), issuedBy: 'Lee', ...x });
+ok(L.nextNumber([]) === 'RE-0001', 'first permit number is RE-0001');
+ok(L.nextNumber([pm('RE-0001'), pm('RE-0007', { deletedAt: at(0) }), { number: 'X-99' }]) === 'RE-0008', 'next number is one past the highest, removed ones included');
+ok(L.normPermitNo(' re-12 ') === 'RE-0012' && L.normPermitNo('12') === 'RE-0012' && L.normPermitNo('RE0012') === 'RE-0012' && L.normPermitNo('abc') === 'ABC', 'typed numbers are read the same way');
+ok(L.permitStatus(pm('RE-0001'), t0) === 'active', 'a permit inside its dates is active');
+ok(L.permitStatus(pm('RE-0002', { until: at(-1) }), t0) === 'expired', 'past its until it is expired');
+ok(L.permitStatus(pm('RE-0003', { from: at(30) }), t0) === 'notyet', 'before its from it is not yet valid');
+ok(L.permitStatus(pm('RE-0004', { until: at(-1), revokedAt: at(-30) }), t0) === 'revoked', 'revoked wins over expired');
+const plist = [pm('RE-0001'), pm('RE-0002', { until: at(-1) }), pm('RE-0003', { revokedAt: at(-5), revokeReason: 'Lost' }), pm('RE-0004', { exercise: true }), pm('RE-0005', { zoneId: 'all', zone: 'All zones' }), pm('RE-0009', { deletedAt: at(-1) })];
+const ck = (n, z) => L.checkPermit(plist, n, t0, z);
+ok(ck('re-1').result === 'valid' && ck('re-1').ok && ck('re-1').label === 'VALID', 'check: valid');
+ok(ck('RE-0002').result === 'expired' && !ck('RE-0002').ok && ck('RE-0002').label === 'EXPIRED', 'check: expired');
+ok(ck('3').result === 'revoked' && ck('3').label === 'REVOKED', 'check: revoked');
+ok(ck('RE-0042').result === 'notfound' && ck('RE-0042').label === 'NOT FOUND' && ck('9').result === 'notfound', 'check: not found, removed ones too');
+ok(ck('4').result === 'valid' && !ck('4').ok && ck('4').label === 'EXERCISE PERMIT', 'check: an exercise permit never passes as real');
+ok(ck('1', 'a1').result === 'valid' && ck('1', 'zone a NORTH').result === 'valid' && ck('1', 'b2').result === 'wrongzone' && !ck('1', 'b2').ok, 'check: zone by id or name, wrong zone does not pass');
+ok(ck('5', 'b2').result === 'valid', 'check: an all-zones permit passes anywhere');
+const csv = L.permitsCsv(plist, { now: t0 });
+ok(!/Pat Doe/.test(csv) && !/holder/i.test(csv), 'CSV has no holder name');
+ok(csv.split('\r\n').length === 6 && /"RE-0003","Resident","Zone A north","412 Elm St"/.test(csv) && /"Revoked"/.test(csv) && /"Lost"/.test(csv) && /"All zones"/.test(csv), 'CSV rows: removed left out, status, revoke reason, all zones');
+ok(!/—/.test(csv), 'CSV: no em dashes');
+
 // dashboard
 const data = { incidents, pspoints: [...pts, { ...P('xu', 'tcp', 'unstaffed'), incidentId: 'ex', exercise: true }], pscurfews: [{ ...cf, id: 'cf', incidentId: 'real', area: 'City of Crandall' }], pssec: sec.map(r => ({ ...r, incidentId: 'real' })), psunits: units };
 const all = opsItems(data, { ops: viewFor(13).ops, now: t0 }), items = all.filter(i => !i.exercise);

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Public Safety · EM Toolkit</title>
-<meta name="description" content="ESF 13 public safety and security board: traffic and access control points with staffing, shift relief and re-entry counts, security posts and patrols, the curfew, security incidents by kind, and law enforcement resources against what the posts need.">
+<meta name="description" content="ESF 13 public safety and security board: traffic and access control points with staffing, shift relief and re-entry counts, security posts and patrols, the curfew, security incidents by kind, law enforcement resources against what the posts need, and re-entry permits with a check at the access points.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3l11 4v8c0 7-5 12-11 14C10 27 5 22 5 15V7z' fill='%230d131c' stroke='%234cc9f0' stroke-width='2'/%3E%3Cpath d='M16 10l2 4h4l-3 3 1 4-4-2-4 2 1-4-3-3h4z' fill='%234cc9f0'/%3E%3C/svg%3E">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
@@ -33,6 +33,7 @@
       <button role="tab" data-tab="tcp" class="on">Traffic &amp; access <span id="tnTcp"></span></button>
       <button role="tab" data-tab="sec">Security <span id="tnSec"></span></button>
       <button role="tab" data-tab="le">Law enforcement <span id="tnLe"></span></button>
+      <button role="tab" data-tab="rp">Re-entry permits <span id="tnRp"></span></button>
       <button class="small" id="bStatus" title="Public safety status in plain words for the briefing">Status</button>
     </div>
     <section id="statusBox" class="cform hidden"></section>
@@ -70,11 +71,28 @@
       <div id="units"></div>
     </section>
 
+    <section class="pwtab hidden" id="tab-rp">
+      <div class="evh"><h2>Re-entry permits</h2><button class="small primary" data-add="permit">+ Permit</button><button class="small" id="bCheck">Check at access point</button><button class="small" data-csv="permit">CSV</button></div>
+      <p class="hzhint">A permit lets one property's resident, owner or crew back through the access control points. Lists, exports and the check never show the holder's name: it is printed on the permit only.</p>
+      <section class="cform hidden" id="f-permit"></section>
+      <section class="cform hidden pscheck" id="ckBox">
+        <h3>Check a permit</h3>
+        <div class="row"><label>Access control point<select id="ckAt"></select></label><label>Permit number<input id="ckNo" placeholder="RE-0001" autocomplete="off" autocapitalize="characters" inputmode="text"></label></div>
+        <div class="btns"><button class="primary" id="bCk">Check</button><button id="bCam">Camera</button><button class="ghost" id="bCkClose">Close</button></div>
+        <video id="cam" class="hidden" playsinline muted></video>
+        <div id="ckOut"></div>
+      </section>
+      <div class="cfilter psfilt"><label>Show<select id="rpFilter"><option value="active">Active</option><option value="notyet">Not yet valid</option><option value="expired">Expired</option><option value="revoked">Revoked</option><option value="">All</option></select></label><label>Kind<select id="rpKind"></select></label><label>Find<input id="rpFind" placeholder="Number, zone or address" autocomplete="off"></label></div>
+      <div class="psprintbar"><label>Print as<select id="rpLayout"><option value="2">Letter, 2 per sheet</option><option value="4">Letter, 4 per sheet</option><option value="placard">Dashboard placard</option></select></label><button class="small" id="bPrintShown">Print the permits shown</button></div>
+      <div id="permits"></div>
+    </section>
+
     <details class="rhow"><summary>How this works</summary>
       <ol>
         <li><b>Traffic and access:</b> each traffic control point and access control point with where it is, the road closure or evacuation area it serves, the agency staffing it, how many officers it needs and has, and when the shift ends. Relief due within 30 minutes shows in yellow, past due in red; <b>Relieved</b> starts the next shift. Access control points keep the re-entry rules (who may pass and with what) and counts of residents, contractors, utility crews and others let in, and how many were turned away.</li>
         <li><b>Security:</b> posts at shelters, PODs, the EOC, damaged business districts and evacuated neighborhoods, and patrol zones, staffed and relieved the same way. The curfew: area, daily hours, the order number and who issued it; when it is in effect a bar runs across the top of the page. Security incidents (looting, theft, trespass, fraud, price gouging, disturbances) as counts by kind with arrests.</li>
         <li><b>Law enforcement:</b> each agency or unit committed (sheriff, police, constables, DPS, mutual aid), officers and shift, and requests to the state with their request number. The page sets the officers the open points and posts need against those assigned and lists the gaps.</li>
+        <li><b>Re-entry permits:</b> each permit gets the next number for the incident (RE-0001, RE-0002 and on), the zone it lets the holder into, the kind of holder, the address it serves, an optional vehicle and plate, and the dates it is good for. It expires by itself after its until date; revoke it early with a reason. Print it two or four to a letter sheet, or as a dashboard placard, with a QR code of the number. <b>Check at access point</b> looks a number up (typed, or scanned with the camera where the browser can read QR codes) and shows VALID, EXPIRED, REVOKED or NOT FOUND in large text; <b>Let in</b> adds one to that access control point's re-entry count. The holder's name is printed on the permit and shown when you open that one permit, nowhere else. Exercise permits print with an EXERCISE watermark and check as EXERCISE PERMIT, never as valid.</li>
         <li>Typed names are not verified: the page records what you type. <b>Status</b> writes the picture in plain words for the briefing. Every change goes on the incident log. Exercise records stay in their exercise.</li>
       </ol>
     </details>
@@ -84,7 +102,9 @@
 <datalist id="dirNames"></datalist>
 <datalist id="agNames"></datalist>
 <div id="toast" class="toast hidden" role="status"></div>
+<div id="permitPrint" class="psprintout" aria-hidden="true"></div>
 <script src="vendor/maplibre-gl.js"></script>
+<script src="vendor/qrcode.js"></script>
 <script type="module" src="js/safety.js"></script>
 </body>
 </html>
