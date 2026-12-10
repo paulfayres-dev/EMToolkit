@@ -72,6 +72,10 @@ const MODULES = [
     text: 'Grocery stores, pharmacies, fuel stations, hardware stores, banks and child care open, limited or closed with what each needs to reopen; water, wastewater, phone, 911, cell, internet, broadcast, rail and pipeline lifelines by provider with customers out and restoration times; business contacts, offers of help and supply chain shortages; and business losses, employees affected and the SBA physical and economic injury declaration counts.' },
   { id: 'inventory', esf: [4, 7, 13], icon: '🚛', title: 'Resource Inventory', href: 'inventory.html', phases: ['prepare', 'respond'],
     text: 'Shared across agencies, with sign-in: each department keeps its apparatus (NWCG engine types, tenders, dozers, aircraft), equipment, capabilities, staffing and people with qualifications and red cards. Agencies with a signed sharing agreement see what is available now for mutual aid and whether the county can fill a wildland engine strike team; people show to them only as counts.' },
+  { id: 'readiness', esf: [4, 5, 7, 9], icon: '🧑‍🚒', title: 'Readiness & Callouts', href: 'readiness.html', phases: ['prepare', 'respond'],
+    text: 'Shared within your agency, with sign-in: qualification dates with reminders and the qualifications each group must hold; on-call shifts with minimum staffing checked a week ahead; training and exercise attendance with hours, where approval grants the qualification; callouts to groups, qualifications or who is on call, with answers, escalation and text, email and call links; and opt-in live location while the page is open.' },
+  { id: 'equipment', esf: [3, 4, 7], icon: '🧰', title: 'Equipment & Supplies', href: 'equipment.html', phases: ['prepare', 'respond'],
+    text: 'Shared within your agency, with sign-in: inspection checklists on a schedule with due and overdue items, repairs with cost and out-of-service, kits and what is in them, warranty dates, supplies with lots, expiry and minimum stock, and barcode, QR and NFC lookup with printable labels.' },
   { id: 'agencies', esf: [5, 7], icon: '🤝', title: 'Agencies & Sharing', href: 'agencies.html', phases: ['prepare'],
     text: 'Sign in by emailed link; agency members and roles; invitations; resource sharing agreements that one agency proposes and signs and the other signs or declines, with the signed text, names, times and an audit trail of every change.' },
   { id: 'fire', esf: [4], icon: '🚒', title: 'Firefighting', href: 'firefighting.html', phases: ['respond', 'prepare'],
@@ -97,7 +101,7 @@ const MODULES = [
   { id: 'reunify', esf: [6], icon: '🤝', title: 'Family reunification', href: 'reunification.html', planned: true, phases: ['prepare', 'respond', 'recover'],
     text: 'Reunification centers: open a center, take in people who were separated and families looking for them, match, verify ID and authorization, and record every release.' },
   { id: 'tasks', esf: [], icon: '☑', title: 'Tasks', href: 'tasks.html', phases: [], text: 'Give, receive, delegate and follow up: Policy Group to EOC Director, Director to sections, chiefs to their people, as many levels as needed. Search the board; the level above is told when each is done.' },
-  { id: 'costs', esf: [], icon: '💲', title: 'Cost tracking', href: null, phases: [], text: 'Hours, equipment, contracts and costs by Operational Period, ready for FEMA Public Assistance.' },
+  { id: 'costs', esf: [5, 7], icon: '💲', title: 'Costs & Grants', href: 'costs.html', phases: ['respond', 'recover', 'prepare'], text: 'Incident costs by FEMA Public Assistance category: force account labor and equipment hours with rates, materials, contracts and mutual aid, by Operational Period, with the federal and local shares; resource requests with a cost brought in once each. Grant awards with spending, local match, time used and reports due, with warnings when spending or match falls behind.' },
   { id: 'shelterops', esf: [6], icon: '🏠', title: 'Shelter operations', href: null, phases: ['respond', 'recover'], text: 'Live shelter population, capacity, pets and access-and-functional-needs counts.' },
   { id: 'hira', esf: [5], icon: '📋', title: 'Hazard analysis (HIRA)', href: null, phases: ['prevent', 'protect', 'prepare'], text: 'Hazard and risk assessment worksheet feeding exercise scenarios.' },
 ];
@@ -164,7 +168,7 @@ const ORG = [
   { g: 'Sections', items: [
     { k: 'ops', icon: '🚒', t: 'Operations', d: 'Directs the ESFs that do the work: field resources, assignments, protective actions.', tools: ['assign', 'field', 'staging', 'publicworks', 'fire', 'health', 'sar', 'hazmat', 'ag', 'energy', 'safety'], esfs: [1, 3, 4, 6, 8, 9, 10, 11, 12, 13, 15] },
     { k: 'plan', icon: '🅿', t: 'Planning', d: 'Situation and resource status, the planning cycle, the Incident Action Plan and documentation.', tools: ['planningp', 'sitrep', 'boards', 'forms', 'field', 'pda', 'business'], esfs: [5, 14] },
-    { k: 'log', icon: '📦', t: 'Logistics', d: 'Orders, staff, supplies, facilities and communications for the response.', tools: ['requests', 'staging', 'inventory', 'comms'], esfs: [2, 7] },
+    { k: 'log', icon: '📦', t: 'Logistics', d: 'Orders, staff, supplies, facilities and communications for the response.', tools: ['requests', 'staging', 'inventory', 'equipment', 'readiness', 'comms'], esfs: [2, 7] },
     { k: 'fin', icon: '💲', t: 'Finance & Admin', d: 'Time, costs, procurement and claims: the records that drive reimbursement.', tools: ['costs'], esfs: [] }] },
 ];
 const POS = Object.fromEntries(ORG.flatMap(g => g.items).map(x => [x.k, x]));

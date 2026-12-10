@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Readiness · EM Toolkit</title>
+<meta name="description" content="Personnel readiness on the shared server: qualification dates and reminders, required qualifications by group, on-call shifts with minimum staffing gaps, training and exercise attendance with hours, callouts with responses and escalation, and opt-in live location.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='12' cy='10' r='5' fill='none' stroke='%232ee6a6' stroke-width='2.5'/%3E%3Cpath d='M3 27c1-6 5-9 9-9s8 3 9 9' fill='none' stroke='%232ee6a6' stroke-width='2.5'/%3E%3Cpath d='M21 14l3 3 6-6' fill='none' stroke='%232ee6a6' stroke-width='2.5'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/esf1.css">
+<link rel="stylesheet" href="css/evacuation.css">
+<link rel="stylesheet" href="css/hazmat.css">
+<link rel="stylesheet" href="css/sar.css">
+<link rel="stylesheet" href="css/publicworks.css">
+<link rel="stylesheet" href="css/cloud.css">
+<link rel="stylesheet" href="css/readiness.css">
+</head>
+<body class="clx">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="clwrap">
+  <h1>Readiness</h1>
+  <div class="clnote" id="note"></div>
+  <div id="who"></div>
+  <div id="mine"></div>
+  <div class="pwtabs cltabs" role="tablist">
+    <button role="tab" data-tab="today" class="on">Today <span id="tnToday"></span></button>
+    <button role="tab" data-tab="people">People and qualifications <span id="tnPeople"></span></button>
+    <button role="tab" data-tab="oncall">On call <span id="tnOncall"></span></button>
+    <button role="tab" data-tab="training">Training and exercises <span id="tnTraining"></span></button>
+    <button role="tab" data-tab="callouts">Callouts <span id="tnCallouts"></span></button>
+    <button role="tab" data-tab="map">Where people are <span id="tnMap"></span></button>
+  </div>
+  <section class="pwtab" id="tab-today"><div id="today"></div></section>
+  <section class="pwtab hidden" id="tab-people">
+    <div class="evh"><h2>People and qualifications</h2><span class="btns" id="peopleBtns"></span></div>
+    <p class="hzhint">Names, phone numbers and email addresses stay inside your agency. A person's email is how they answer callouts: when they sign in with that email, the callouts sent to them appear at the top of this page.</p>
+    <section class="cform hidden" id="f-person"></section>
+    <div class="clfilters"><label>Group<select id="pGrp"><option value="">All</option></select></label><label>Show<select id="pShow"><option value="">Everyone</option><option value="alerts">Expired or due soon</option><option value="missing">Missing a required qualification</option></select></label></div>
+    <div id="people"></div>
+    <details class="clsec rdset" id="setup"><summary><b>Qualification rules and minimum staffing</b></summary><div id="setupBody"></div></details>
+  </section>
+  <section class="pwtab hidden" id="tab-oncall">
+    <div class="evh"><h2>On call</h2><span class="btns" id="oncallBtns"></span></div>
+    <section class="cform hidden" id="f-shift"></section>
+    <div id="oncall"></div>
+  </section>
+  <section class="pwtab hidden" id="tab-training">
+    <div class="evh"><h2>Training and exercises</h2><span class="btns" id="trainBtns"></span></div>
+    <section class="cform hidden" id="f-train"></section>
+    <div class="clfilters"><label>Show<select id="tShow"><option value="up">Coming up</option><option value="past">Past</option><option value="all">All</option></select></label><label>Kind<select id="tKind"><option value="">All</option></select></label></div>
+    <div id="trainings"></div>
+    <div class="clsec"><h2>Hours</h2><div class="clfilters"><label>From<input type="date" id="hFrom"></label><label>To<input type="date" id="hTo"></label><button class="small" data-csv="hours">CSV</button></div><div id="hours"></div></div>
+  </section>
+  <section class="pwtab hidden" id="tab-callouts">
+    <div class="evh"><h2>Callouts</h2><span class="btns" id="callBtns"></span></div>
+    <p class="hzhint" id="callNote"></p>
+    <section class="cform hidden" id="f-callout"></section>
+    <div id="callouts"></div>
+  </section>
+  <section class="pwtab hidden" id="tab-map">
+    <div class="evh"><h2>Where people are</h2><span class="btns" id="mapBtns"></span></div>
+    <p class="hzhint">Sharing is opt-in, one person at a time, and only while this page is open on their phone or computer. Phones usually stop sending when the screen locks or the browser goes to the background. Only members of your agency see it. Stopping removes your position from the server; no trail is kept.</p>
+    <div id="rdmap" class="rdmap"></div>
+    <div id="locs"></div>
+  </section>
+  <details class="rhow"><summary>How this works</summary>
+    <ol>
+      <li><b>Qualifications:</b> give each qualification a valid-for period and a reminder window under Qualification rules. Enter the issue or expiry date on each person. Today lists anything expired, due soon, or missing a date.</li>
+      <li><b>Required qualifications:</b> say which group must hold which qualification (for example, everyone in Swiftwater holds SWT). People missing one are flagged.</li>
+      <li><b>On call and minimum staffing:</b> add shifts, one-off or repeating daily or weekly. Minimum rules count who is on call (team-wide, by group, or by qualification). The page checks the next seven days at every shift change and lists each gap.</li>
+      <li><b>Training and exercises:</b> plan a session, invite people, mark who attended and their hours. Approving a session gives attendees the qualification it carries, dated that day. The hours table and CSV cover any date range.</li>
+      <li><b>Callouts:</b> pick groups, qualifications, people, or who is on call. The page records who it went to and their answers, and lists who has not answered once the escalation time passes. <b>It does not send text messages or place calls by itself.</b> It gives you text, email and call links that open your own phone or mail app. Sending real SMS or voice alerts automatically needs a paid service such as Twilio, with its own account and key.</li>
+      <li><b>Exercises:</b> mark a callout or session as an exercise and it is tagged EX everywhere and its text starts with EXERCISE.</li>
+      <li><b>Records:</b> every change is stamped with who made it and when, and kept in the agency's audit log. Phone numbers and email addresses are kept out of that log.</li>
+    </ol>
+  </details>
+</main>
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="vendor/supabase.js"></script>
+<script src="vendor/maplibre-gl.js"></script>
+<script type="module" src="js/readiness.js"></script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Costs &amp; Grants · EM Toolkit</title>
+<meta name="description" content="Cost recovery by incident and FEMA Public Assistance category: force account labor and equipment, materials, contracts and mutual aid by Operational Period with federal and local shares; and grant awards with spending, local match, time used and reports due.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='none' stroke='%232ee6a6' stroke-width='2.5'/%3E%3Cpath d='M20 11h-5.5a2.5 2.5 0 0 0 0 5h3a2.5 2.5 0 0 1 0 5H12M16 8v3M16 21v3' fill='none' stroke='%232ee6a6' stroke-width='2.2'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/esf1.css">
+<link rel="stylesheet" href="css/evacuation.css">
+<link rel="stylesheet" href="css/hazmat.css">
+<link rel="stylesheet" href="css/sar.css">
+<link rel="stylesheet" href="css/publicworks.css">
+<link rel="stylesheet" href="css/cloud.css">
+<link rel="stylesheet" href="css/readiness.css">
+</head>
+<body class="clx">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="clwrap">
+  <h1>Costs and grants</h1>
+  <p class="clnote" id="note"></p>
+  <div class="pwtabs cltabs" role="tablist">
+    <button role="tab" data-tab="costs" class="on">Incident costs <span id="tnCosts"></span></button>
+    <button role="tab" data-tab="grants">Grants <span id="tnGrants"></span></button>
+  </div>
+  <section class="cform hidden" id="f-main"></section>
+  <section class="pwtab" id="tab-costs">
+    <div class="clwho"><label>Incident <select id="inc"></select></label><label>You are <input id="me" list="dirNames" placeholder="Your name" autocomplete="off"></label><datalist id="dirNames"></datalist><label>Federal share (%)<input id="fed" type="number" min="0" max="100" step="1" style="width:80px"></label></div>
+    <div id="exNote"></div>
+    <div class="evh"><h2>Costs</h2><span class="btns" id="costBtns"></span></div>
+    <div id="sum"></div>
+    <div class="clfilters"><label>Category<select id="fCat"><option value="">All</option></select></label><label>Kind<select id="fKind"><option value="">All</option></select></label></div>
+    <div id="lines"></div>
+  </section>
+  <section class="pwtab hidden" id="tab-grants">
+    <div class="evh"><h2>Grants</h2><span class="btns" id="grantBtns"></span></div>
+    <div id="grants"></div>
+  </section>
+  <details class="rhow"><summary>How this works</summary>
+    <ol>
+      <li><b>Incident costs:</b> record each cost under its FEMA Public Assistance category (A to G) and kind: force account labor (hours, rate and overtime), force account equipment (hours and rate), materials, contracts, mutual aid and other. Each line can carry its Operational Period, so the totals line up with the plan.</li>
+      <li><b>Rates:</b> you enter the rates. Use your agency's pay records and benefits, and FEMA's current Schedule of Equipment Rates for equipment; the page does not hold any rates of its own. Overtime defaults to time and a half when no overtime rate is given.</li>
+      <li><b>Shares:</b> the federal share is set per incident (often 75 percent for Public Assistance; the declaration sets it). The page shows the federal and local amounts from it.</li>
+      <li><b>Resource requests:</b> requests on the Resource Requests page that have a cost and were ordered or arrived can be brought in as contract or mutual aid lines, once each.</li>
+      <li><b>Grants:</b> record each award with its program, amount, period and local match. Log spending and match as it happens and the reports due. The page warns when spending falls behind the calendar, the match falls behind, a report is late or due within 14 days, or the period ends within 90 days with money left.</li>
+      <li><b>Records:</b> saved in this browser only. Use CSV for the claim or the grant file, and Backup in Settings to keep a copy. Exercise incidents are tagged and kept apart.</li>
+    </ol>
+  </details>
+</main>
+<div id="toast" class="toast hidden" role="status"></div>
+<script type="module" src="js/costs.js"></script>
+</body>
+</html>

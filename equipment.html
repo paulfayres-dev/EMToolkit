@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Equipment &amp; Supplies · EM Toolkit</title>
+<meta name="description" content="Equipment and supplies on the shared server: inspection checklists on a schedule, repairs with cost and out-of-service, kits, warranty dates, supplies with lots, expiry and minimum stock, and barcode, QR and NFC lookup with printable labels.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='11' width='24' height='16' rx='2' fill='none' stroke='%23ffd23f' stroke-width='2.5'/%3E%3Cpath d='M12 11V7h8v4M4 18h24' fill='none' stroke='%23ffd23f' stroke-width='2.5'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/esf1.css">
+<link rel="stylesheet" href="css/evacuation.css">
+<link rel="stylesheet" href="css/hazmat.css">
+<link rel="stylesheet" href="css/sar.css">
+<link rel="stylesheet" href="css/publicworks.css">
+<link rel="stylesheet" href="css/cloud.css">
+<link rel="stylesheet" href="css/readiness.css">
+</head>
+<body class="clx">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="clwrap">
+  <h1>Equipment and supplies</h1>
+  <div class="clnote" id="note"></div>
+  <div id="who"></div>
+  <div class="pwtabs cltabs" role="tablist">
+    <button role="tab" data-tab="due" class="on">Due <span id="tnDue"></span></button>
+    <button role="tab" data-tab="items">Items and kits <span id="tnItems"></span></button>
+    <button role="tab" data-tab="plans">Checklists <span id="tnPlans"></span></button>
+    <button role="tab" data-tab="repairs">Repairs <span id="tnRepairs"></span></button>
+    <button role="tab" data-tab="supplies">Supplies <span id="tnSupplies"></span></button>
+    <button role="tab" data-tab="scan">Scan and labels</button>
+  </div>
+  <section class="cform hidden" id="f-main"></section>
+  <section class="pwtab" id="tab-due"><div id="due"></div></section>
+  <section class="pwtab hidden" id="tab-items">
+    <div class="evh"><h2>Items and kits</h2><span class="btns" id="itemBtns"></span></div>
+    <p class="hzhint">These are your agency's items from the <a href="inventory.html">Resource Inventory</a>. Add new ones there; here you give each a scan code, put it in a kit or vehicle, and keep its warranty date and history.</p>
+    <div class="clfilters"><label>Find<input id="iFind" placeholder="Name, kind or code"></label></div>
+    <div id="items"></div>
+  </section>
+  <section class="pwtab hidden" id="tab-plans">
+    <div class="evh"><h2>Inspection checklists</h2><span class="btns" id="planBtns"></span></div>
+    <div id="plans"></div>
+  </section>
+  <section class="pwtab hidden" id="tab-repairs">
+    <div class="evh"><h2>Repairs</h2><span class="btns" id="repBtns"></span></div>
+    <div class="clfilters"><label>Show<select id="rShow"><option value="open">Open</option><option value="all">All</option></select></label></div>
+    <div id="repairs"></div>
+  </section>
+  <section class="pwtab hidden" id="tab-supplies">
+    <div class="evh"><h2>Supplies</h2><span class="btns" id="supBtns"></span></div>
+    <div class="clfilters"><label>Find<input id="sFind" placeholder="Name, lot, location or code"></label><label>Show<select id="sShow"><option value="">All</option><option value="alerts">Low, expired or expiring</option></select></label></div>
+    <div id="supplies"></div>
+    <div id="usage"></div>
+  </section>
+  <section class="pwtab hidden" id="tab-scan">
+    <div class="clsec eqscan"><h2>Scan</h2>
+      <p class="hint">Type or paste a code, or use a handheld barcode scanner (it types into the box and presses Enter). On phones that support it, the camera reads barcodes and QR codes, and Android Chrome reads NFC tags.</p>
+      <div class="clfilters"><label>Code<input id="scanIn" autocomplete="off" placeholder="EQ-0001"></label><button class="small primary" id="bLook">Look up</button><button class="small" id="bCam">Camera</button><button class="small" id="bNfc">Read NFC tag</button></div>
+      <video id="cam" class="hidden" playsinline muted></video>
+      <div id="scanOut"></div>
+    </div>
+    <div class="clsec"><h2>Labels</h2>
+      <p class="hint">Code 128 barcodes that phone and handheld scanners read, with the name and code in plain text. Print on plain paper or label stock and cover with clear tape outdoors.</p>
+      <div class="clfilters"><label>Print<select id="lWhich"><option value="items">Items</option><option value="supplies">Supplies</option></select></label><button class="small" id="bCodes">Give codes to those without</button><button class="small primary" id="bPrint">Print labels</button></div>
+      <div class="eqlabels" id="labels"></div>
+    </div>
+  </section>
+  <details class="rhow"><summary>How this works</summary>
+    <ol>
+      <li><b>Checklists:</b> each checklist covers items picked by name, or every item of a kind (all apparatus, all generators). Set how often and how many days ahead to warn. Due lists what is overdue, never inspected, or coming up.</li>
+      <li><b>Inspecting:</b> mark each step pass, fail or not applicable. Any fail makes the inspection a fail, and you can open a repair from it.</li>
+      <li><b>Out of service:</b> a repair marked out of service takes the item out of service until the repair is done. A checklist can also say overdue items go out of service; the Due tab then offers to do that, and you confirm.</li>
+      <li><b>Kits:</b> put an item inside a kit or vehicle. The kit shows what it holds; moving the kit does not move its records.</li>
+      <li><b>Supplies:</b> each lot has a quantity, a minimum and an expiry date. Every change is a move with a reason and, when used on a response, the incident, so you can show what each incident used.</li>
+      <li><b>Scanning:</b> a code can be printed as a barcode label, come from a QR code, or be written to an NFC tag. The camera needs a browser with barcode detection (Chrome on Android and some others); NFC needs Chrome on Android. Elsewhere, type the code or use a handheld scanner.</li>
+      <li><b>Records:</b> every change is stamped with who and when, and kept in the agency's audit log. Only your agency sees this page.</li>
+    </ol>
+  </details>
+</main>
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="vendor/supabase.js"></script>
+<script type="module" src="js/equipment.js"></script>
+</body>
+</html>
