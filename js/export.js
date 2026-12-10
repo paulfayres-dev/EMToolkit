@@ -40,6 +40,8 @@ export function resultGeoJSON(r, frame) {
     features.push({ type: 'Feature', properties: { kind: r.thermal ? 'thermal-zone' : 'overpressure-zone', name: z.name, level: z.value, unit: z.unit, color: z.color, radius_m: Math.round(z.distance) },
       geometry: { type: 'Polygon', coordinates: [circle(clat, clon, z.distance)] } });
   }
+  // model comparison members, agreement bands and planning area, when the comparison is on
+  if (r.compareFeatures?.length) features.push(...r.compareFeatures);
   return { type: 'FeatureCollection', features };
 }
 
@@ -65,7 +67,7 @@ export function exportKML(r, frame, name, title) {
   download(name, `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${esc(title)}</name>${pm}</Document></kml>`, 'application/vnd.google-earth.kml+xml');
 }
 
-export async function exportReport({ result: r, frame, map, name, units: U, probe, levels, timeHTML, ergHTML, facHTML }) {
+export async function exportReport({ result: r, frame, map, name, units: U, probe, levels, timeHTML, ergHTML, facHTML, compareHTML }) {
   const img = await new Promise(res => { map.once('render', () => res(map.getCanvas().toDataURL('image/png'))); map.triggerRepaint(); });
   const c = r.chem, s = r.src, m = r.met;
   const zones = r.kind === 'plume' ? r.zones : (r.thermal?.zones || r.blast?.zones || []);
@@ -94,6 +96,7 @@ export async function exportReport({ result: r, frame, map, name, units: U, prob
   ${row('Release point', `${frame.lat0.toFixed(5)}, ${frame.lon0.toFixed(5)}${r.input.site.label ? '<br>' + esc(r.input.site.label) : ''}`)}
   ${r.input.site.elev != null ? row('Ground elevation', `${Math.round(r.input.site.elev)} m`) : ''}
   ${row('Time basis', timeHTML || esc(`${new Date(r.input.time).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23' })} ${tzAbbrev(deviceTimeZone(), new Date(r.input.time))}`))}</table>
+  ${compareHTML || ''}
   ${facHTML || ''}
   ${ergHTML || ''}
   <h2>Atmosphere</h2><table>

@@ -11,6 +11,7 @@ import { runScenario, HAZARDS } from './model/engine.js';
 import { pasquillStability, solarAltitude, solarPosition, sunTimes, defaultMixingHeight, STABILITY_LABEL, ppmToMgm3 } from './model/atmosphere.js';
 import { tankGeometry } from './model/source.js';
 import { CONTAINERS, BREACHES, containerById, waterCapacity } from './containers.js';
+import { memberSpecs, memberFromResult, ergPolys, parseImport, polysToENU, memberPolys, planningArea, distanceTable, downwindReach, tableCSV, PALETTE, PLANNING_NOTE } from './compare.js';
 import { table1, table3, table2Text, searchTable1, ergDistances, ergReportSection, windBand, t3ContainerFor, T3_WIND, ERG_TABLES_META } from './erg.js';
 import { vaporPressure, gasDensity } from './model/thermo.js';
 import { fetchWeather, fetchNWS, geocode, reverseGeocode, siteTimeZone, directionSpread } from './weather.js';
@@ -700,6 +701,7 @@ async function run() {
     await new Promise(r => setTimeout(r, 10));
     const res = runScenario({ chem: S.chem, met, source: src, hazard, levels, env, options: { ...opts, blastLevels: S.levels } });
     res.input = { site: { ...S.site }, src, hazard, levelsUser: S.levels.map(l => ({ ...l })), time: modelTime(), wxSource: S.wxRecord?.source || 'manual entry', envInfo: envInfo(env), units: S.units };
+    cmpClear();
     S.result = res;
     S.probe = null; probeMarker?.remove(); probeMarker = null;
     if (S.routes.length) { S.routes = []; drawRoutes(); }
@@ -713,6 +715,7 @@ async function run() {
     renderResults();
     $('#results').scrollTop = 0;
     renderLegend(ramp, hazard);
+    if (S.cmpImports.length && res.kind === 'plume') drawCompare();
     refreshFacilities();
     status(`Done in ${Math.round(res.elapsedMs)} ms`);
     markDone(4); markDone(5);
@@ -831,12 +834,215 @@ function renderResults() {
   $('#results').innerHTML = `
     <div class="res-section"><div style="font-weight:600;font-size:14px">${esc(c.name)} — ${esc((HAZARDS[r.hazard] || 'Explosion'))}</div>
       <div class="hint" style="margin-top:2px">${esc(S.site.label || `${S.site.lat.toFixed(4)}, ${S.site.lon.toFixed(4)}`)}</div></div>
-    ${main}<div class="res-section" id="facSection"></div><div class="res-section" id="evacSection"></div>${warn}${srcStats}${atm}${poi}${ref}${notes}
+    ${main}${r.kind === 'plume' ? '<div class="res-section cmp" id="cmpSection"></div>' : ''}<div class="res-section" id="facSection"></div><div class="res-section" id="evacSection"></div>${warn}${srcStats}${atm}${poi}${ref}${notes}
     <div class="disclaimer">Screening-level estimates for planning, training and investigation support. Results depend strongly on inputs and on simplified models with known limitations (see Methods). They are not a substitute for professional judgement, validated regulatory models, or real-time air monitoring. Verify chemical data against primary sources.</div>`;
   if (S.probe) renderProbe();
+  renderCmpSection();
   renderFacSection();
   renderEvacSection();
 }
+// ───────────────────────── compare models ─────────────────────────
+// Runs both built-in models and the weather what-ifs for the current release, adds the ERG
+// protective action distance and any imported outside results, and draws the planning area.
+// Cleared whenever the scenario re-runs; imports stay (kept in lon/lat, re-projected each time).
+S.cmp = null;          // { members, skipped }
+S.cmpLevel = 0;        // level index the planning area is drawn at
+S.cmpPlan = null;      // last planning area drawn
+S.cmpImports = [];     // [{ id, label, source, issued, color, levelIdx, parts, split, on }]
+const CMP_EMPTY = { type: 'FeatureCollection', features: [] };
+function cmpClear() { S.cmp = null; S.cmpPlan = null; mv.setCompare(CMP_EMPTY); if (S.result) S.result.compareFeatures = null; }
+function cmpLevels() { return (S.result?.zones || []).map(z => ({ name: z.name, value: z.value, unit: z.unit })); }
+function cmpErgMember() {
+  const c = S.result.chem, ov = S.ergOverlay;
+  const baseFrom = S.result.met.windFromDeg;
+  if ($('#btnERG').classList.contains('on') && ov && ov.lat === S.site.lat && ov.lon === S.site.lon) {
+    return { isoM: ov.isoM, padM: ov.padKm * 1000, dirTo: ov.dirTo * 180 / Math.PI, source: ov.source || 'ERG overlay (manual entry)' };
+  }
+  const rows = c.un ? table1(c.un) : [];
+  if (!rows.length) return null;
+  const k = rows.findIndex(r => r[2].toLowerCase().includes(c.name.toLowerCase().split(',')[0]));
+  const row = rows[Math.max(0, k)];
+  const spill = autoSpillSize();
+  const t3 = row[4] === 'T3' && spill === 'large' ? table3(row[0]) : null;
+  const d = ergDistances({ row, spill, period: solarAltitude(S.result.input.time, S.site.lat, S.site.lon) > 0 ? 'day' : 'night',
+    t3Container: t3 ? t3ContainerFor(t3, S.srcType === 'tank' ? $('#t_preset').value : '') : 0, wind: windBand(S.result.met.u10) });
+  return { isoM: d.iso.m.v, padM: d.pad.km.v * 1000, dirTo: (baseFrom + 180) % 360, source: d.source };
+}
+async function runCompare() {
+  const r = S.result;
+  if (!r || r.kind !== 'plume') return toast('Run a toxic, flammable or vapour cloud explosion scenario first.', true);
+  const btn = $('#cmpRun'); if (btn) btn.disabled = true;
+  try {
+    const hazard = r.hazard, src = r.input.src, levels = dispersionLevels(hazard);
+    const opts = modelOptions(hazard);
+    const { specs, skipped } = memberSpecs({ met: r.met, records: S.wxRecords, idx: S.wxIdx, denseMode: opts.denseMode,
+      fmtTime: (t) => fmtClock(new Date(t)), fmtSpeed: (u) => fmtSpeed(u, S.units) });
+    const quickR = Math.max(...r.zones.map(z => z.reach || z.distance), 300) * 1.6 + 300;
+    const env = await getEnv(Math.min(quickR, (opts.maxDistance ?? 25000) + 500), opts);
+    const members = [];
+    for (let k = 0; k < specs.length; k++) {
+      status(`Comparing: run ${k + 1} of ${specs.length}…`, true);
+      await new Promise(res => setTimeout(res, 0));
+      const sp = specs[k];
+      const res = runScenario({ chem: r.chem, met: sp.met, source: src, hazard, levels, env, options: { ...opts, ...sp.options, blastLevels: S.levels } });
+      const m = memberFromResult(sp, res);
+      if (sp.id === 'gauss' || sp.id === 'dense') {
+        const chosen = opts.denseMode === 'auto' && (sp.id === 'dense') === !!r.profile?.useDense;
+        if (sp.id === 'dense' && !res.profile?.useDense) m.label += ' (not heavier than air: falls back to Gaussian)';
+        if (chosen) m.label += ' (picked by the criteria)';
+      }
+      members.push(m);
+    }
+    const erg = cmpErgMember();
+    if (erg) members.push({ id: 'erg', group: 'reference', kind: 'erg', on: true, label: `ERG 2024 protective action (${fmtDistance(erg.padM, S.units)} downwind)`,
+      source: erg.source, windFromDeg: (erg.dirTo + 180) % 360, polys: ergPolys(erg.isoM, erg.padM, erg.dirTo), levelIdx: null });
+    else skipped.push('ERG 2024: this chemical has no Table 1 protective action distance.');
+    members.forEach((m, i) => { m.color = PALETTE[i % PALETTE.length]; });
+    S.cmp = { members, skipped };
+    S.cmpLevel = Math.min(S.cmpLevel, levels.length - 1);
+    status('Ready');
+    drawCompare();
+  } catch (e) { console.error(e); status('Ready'); toast(e.message, true, 7000); } finally { if (btn) btn.disabled = false; }
+}
+/** Members on the map: model runs, ERG and imports (imports re-projected to the current frame). */
+function cmpAllMembers() {
+  const out = [...(S.cmp?.members || [])];
+  let ci = out.length;
+  for (const im of S.cmpImports) {
+    const parts = im.split ? im.parts : [{ name: '', polys: im.parts.flatMap(p => p.polys) }];
+    parts.forEach((p, k) => {
+      const key = im.split ? `${im.id}:${k}` : im.id;
+      out.push({ id: key, group: 'import', kind: 'import', on: im.on[key] !== false, label: im.split ? `${im.label}: ${p.name}` : im.label,
+        source: im.source, issued: im.issued, color: im.color || PALETTE[ci % PALETTE.length], levelIdx: im.levelIdx,
+        windFromDeg: S.result.met.windFromDeg, polys: polysToENU(p.polys, S.frame), importRef: im, key });
+      ci++;
+    });
+  }
+  return out;
+}
+function drawCompare() {
+  const r = S.result;
+  if (!r || r.kind !== 'plume' || (!S.cmp && !S.cmpImports.length)) { mv.setCompare(CMP_EMPTY); if (r) r.compareFeatures = null; renderCmpSection(); refreshLegend(); return; }
+  const li = S.cmpLevel;
+  const all = cmpAllMembers();
+  const on = all.filter(m => m.on);
+  const sets = on.map(m => memberPolys(m, li));
+  const plan = planningArea(sets);
+  S.cmpPlan = plan;
+  const ll = (polys) => polys.map(p => p.map(rg => rg.map(([e, n]) => S.frame.toLngLat(e, n))));
+  const lvl = cmpLevels()[li];
+  const feats = [];
+  for (const b of plan.bands) feats.push({ type: 'Feature', properties: { kind: 'band', name: `Members agreeing: ${b.k} of ${plan.n}`, members_agreeing: b.k, members_total: plan.n, level: lvl?.name, op: 0.32 / Math.max(plan.n, 1), color: '#9fd3ff' }, geometry: { type: 'MultiPolygon', coordinates: ll(b.polys) } });
+  on.forEach((m, i) => { const ps = sets[i]; if (ps.length) feats.push({ type: 'Feature', properties: { kind: 'member', name: m.label, group: m.group, source: m.source || 'PlumeScope', issued: m.issued || '', level: m.zones ? lvl?.name : (m.levelIdx == null ? 'not tied to a level' : lvl?.name), color: m.color }, geometry: { type: 'MultiPolygon', coordinates: ll(ps) } }); });
+  if (plan.union.length) feats.push({ type: 'Feature', properties: { kind: 'union', name: `Planning area (${plan.n} members, ${lvl?.name || ''})`, level: lvl?.name, color: '#ffffff', note: PLANNING_NOTE }, geometry: { type: 'MultiPolygon', coordinates: ll(plan.union) } });
+  const fc = { type: 'FeatureCollection', features: feats };
+  mv.setCompare(fc);
+  r.compareFeatures = feats.map(f => ({ ...f, properties: { ...f.properties, kind: 'compare-' + f.properties.kind, op: undefined } }));
+  renderCmpSection();
+  refreshLegend();
+}
+function cmpTableData() {
+  const levels = cmpLevels();
+  const all = cmpAllMembers().filter(m => m.on);
+  const rows = distanceTable(all, levels, S.result.met.windFromDeg);
+  const union = levels.map((_, li) => {
+    const p = planningArea(all.map(m => memberPolys(m, li)));
+    return p.union.length ? { distance: downwindReach(p.union, S.result.met.windFromDeg), area: p.area } : null;
+  });
+  return { levels, rows, union, all };
+}
+function readyHTML() {
+  const t = new Date(S.result.input.time);
+  const utc = `${t.toISOString().slice(0, 10)} ${t.toISOString().slice(11, 16)} UTC`;
+  return `<div class="cmp-ready"><b>Run in HYSPLIT (NOAA READY)</b>
+    <div class="hint">PlumeScope cannot prefill READY, so copy these into its dispersion run form, then import the KML or KMZ result here.</div>
+    <div class="cmp-copy mono">Latitude ${S.frame.lat0.toFixed(4)} · Longitude ${S.frame.lon0.toFixed(4)}<br>Release start ${esc(utc)}</div>
+    <a href="https://www.ready.noaa.gov/HYSPLIT.php" target="_blank" rel="noopener">Open READY HYSPLIT ↗</a></div>`;
+}
+function renderCmpSection() {
+  const el = $('#cmpSection'); if (!el) return;
+  const r = S.result, U = S.units;
+  if (!r || r.kind !== 'plume') { el.innerHTML = ''; return; }
+  const levels = cmpLevels();
+  const li = S.cmpLevel;
+  let h = `<h3>Compare models</h3>`;
+  if (!S.cmp) h += `<p class="hint">Runs the Gaussian and dense-gas models side by side, plus what-ifs: stability one class each way, wind 30% stronger and lighter, wind direction ±20°, and the next 6 forecast hours if the timeline is loaded. Adds the ERG 2024 protective action distance and any outside results you import.</p>`;
+  h += `<div class="cmp-bar"><button class="small primary-soft" id="cmpRun">${S.cmp ? 'Re-run comparison' : 'Run comparison'}</button>
+    ${S.cmp || S.cmpImports.length ? `<label class="cmp-lvl">Level <select id="cmpLevel">${levels.map((l, i) => `<option value="${i}" ${i === li ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
+    <button class="small" id="cmpCsv">Table (CSV)</button><button class="small" id="cmpOff">Clear</button>` : ''}</div>`;
+  if (S.cmp || S.cmpImports.length) {
+    const { rows, union, all } = cmpTableData();
+    const allM = cmpAllMembers();
+    h += `<div class="cmp-members">${allM.map(m => `<label class="cmp-m"><input type="checkbox" data-cmp="${esc(m.id)}" ${m.on ? 'checked' : ''}><span class="lg-sw" style="background:${m.color}"></span><span>${esc(m.label)}${m.group === 'import' ? ` <span class="cmp-tag">imported${m.issued ? ', issued ' + esc(m.issued) : ''}</span>` : ''}</span></label>`).join('')}</div>`;
+    h += `<div class="cmp-tablewrap"><table class="cmp-table"><thead><tr><th>Member</th>${levels.map(l => `<th>${esc(l.name)}</th>`).join('')}</tr></thead><tbody>
+      ${rows.map((row, k) => `<tr><td><span class="lg-sw" style="background:${all[k].color}"></span>${esc(row.label)}</td>${row.cells.map(c => `<td class="mono">${c ? `${c.capped ? '&gt; ' : ''}${fmtDistance(c.distance, U)}<br><span class="cmp-area">${fmtArea(c.area, U)}</span>` : '<span class="cmp-area">none</span>'}</td>`).join('')}</tr>`).join('')}
+      <tr class="cmp-union"><td>Planning area (union)</td>${union.map(c => `<td class="mono">${c ? `${fmtDistance(c.distance, U)}<br><span class="cmp-area">${fmtArea(c.area, U)}</span>` : 'none'}</td>`).join('')}</tr></tbody></table></div>
+      <div class="hint">Distance is the farthest downwind reach (along each run's own wind for model runs, along the current wind for imports, ERG and the planning area). "&gt;" means the zone runs past the model range. Area is the footprint at that level. ERG and imports not tied to a level count at every level.</div>`;
+    const plan = S.cmpPlan;
+    if (plan?.n) h += `<div class="hint">Map: thin dashed lines are the members, the white outline is the planning area at <b>${esc(levels[li]?.name || '')}</b>, and the blue shading is darker where more of the ${plan.n} members on agree.</div>`;
+    h += `<div class="warn">${esc(PLANNING_NOTE)}</div>`;
+    if (S.cmp?.skipped?.length) h += `<ul class="notes">${S.cmp.skipped.map(s => `<li>${esc(s)}</li>`).join('')}</ul>`;
+  }
+  h += `<details class="cmp-import"><summary>Import an outside model result</summary>
+    <div class="hint">HYSPLIT (NOAA READY or NWS) and ALOHA threat-zone KML or KMZ, or GeoJSON. Shapefiles: convert to GeoJSON first. Imports are drawn as supplied and are never treated as PlumeScope results.</div>
+    <div class="cmp-form">
+      <label>File <input type="file" id="cmpFile" accept=".kml,.kmz,.geojson,.json"></label>
+      <label>Label <input id="cmpLabel" placeholder="e.g. HYSPLIT 1-hour average"></label>
+      <label>Source <input id="cmpSource" placeholder="e.g. NOAA READY, NWS, ALOHA"></label>
+      <label>Issue time <input id="cmpIssued" placeholder="e.g. 2026-12-10 14:00 CST"></label>
+      <label>Colour <input type="color" id="cmpColor" value="${PALETTE[(S.cmpImports.length + 9) % PALETTE.length]}"></label>
+      <label>Represents <select id="cmpImpLevel"><option value="">Not tied to a level</option>${levels.map((l, i) => `<option value="${i}">${esc(l.name)}</option>`).join('')}</select></label>
+      <label class="cmp-chk"><input type="checkbox" id="cmpSplit"> One member per placemark or feature</label>
+      <button class="small primary-soft" id="cmpImport">Add to comparison</button>
+    </div>
+    ${S.cmpImports.length ? `<div class="cmp-imports">${S.cmpImports.map(im => `<div class="cmp-imp"><span class="lg-sw" style="background:${im.color}"></span>${esc(im.label)} <span class="cmp-tag">${esc(im.source || 'source not given')}${im.issued ? ', issued ' + esc(im.issued) : ''}, ${im.parts.length} part${im.parts.length === 1 ? '' : 's'}</span><button class="small" data-cmp-rm="${esc(im.id)}">Remove</button></div>`).join('')}</div>` : ''}
+  </details>${readyHTML()}`;
+  el.innerHTML = h;
+  $('#cmpRun').onclick = runCompare;
+  if ($('#cmpLevel')) $('#cmpLevel').onchange = (e) => { S.cmpLevel = +e.target.value; drawCompare(); };
+  if ($('#cmpCsv')) $('#cmpCsv').onclick = () => { const d = cmpTableData(); download(`${slug()}-model-comparison.csv`, tableCSV(d.rows, d.levels, { units: S.units, union: d.union }), 'text/csv'); };
+  if ($('#cmpOff')) $('#cmpOff').onclick = () => { S.cmpImports = []; cmpClear(); drawCompare(); };
+  el.querySelectorAll('[data-cmp]').forEach(cb => cb.onchange = () => {
+    const id = cb.dataset.cmp;
+    const m = S.cmp?.members.find(x => x.id === id);
+    if (m) m.on = cb.checked;
+    else for (const im of S.cmpImports) if (id === im.id || id.startsWith(im.id + ':')) im.on[id] = cb.checked;
+    drawCompare();
+  });
+  el.querySelectorAll('[data-cmp-rm]').forEach(b => b.onclick = () => { S.cmpImports = S.cmpImports.filter(x => x.id !== b.dataset.cmpRm); drawCompare(); });
+  $('#cmpImport').onclick = cmpImportFile;
+}
+async function cmpImportFile() {
+  const f = $('#cmpFile').files?.[0];
+  if (!f) return toast('Choose a KML, KMZ or GeoJSON file.', true);
+  try {
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    const unzip = f.name.toLowerCase().endsWith('.kmz') ? (await import('../vendor/fflate.js')).unzipSync : null;
+    const parts = parseImport(f.name, bytes, unzip);
+    if (!parts.length) throw new Error('No polygons or closed outlines found in this file.');
+    const lv = $('#cmpImpLevel').value;
+    const id = 'imp' + Date.now().toString(36);
+    S.cmpImports.push({ id, label: $('#cmpLabel').value.trim() || f.name, source: $('#cmpSource').value.trim(), issued: $('#cmpIssued').value.trim(),
+      color: $('#cmpColor').value, levelIdx: lv === '' ? null : +lv, parts, split: $('#cmpSplit').checked, on: {}, file: f.name });
+    toast(`Imported ${parts.length} outline${parts.length === 1 ? '' : 's'} from ${f.name}.`);
+    drawCompare();
+  } catch (e) { console.error(e); toast(e.message, true, 7000); }
+}
+function compareReportHTML() {
+  const r = S.result;
+  if (!r || r.kind !== 'plume' || (!S.cmp && !S.cmpImports.length)) return '';
+  const { levels, rows, union, all } = cmpTableData();
+  const U = S.units;
+  const li = S.cmpLevel;
+  const cell = (c) => c ? `${c.capped ? '&gt; ' : ''}${fmtDistance(c.distance, U)}<br><small>${fmtArea(c.area, U)}</small>` : 'none';
+  return `<h2>Model comparison</h2>
+  <table class="zt"><tr><th>Member</th>${levels.map(l => `<th>${esc(l.name)}</th>`).join('')}</tr>
+  ${rows.map((row, k) => `<tr><td><span class="sw" style="background:${all[k].color}"></span>${esc(row.label)}${row.group === 'import' ? `<br><small>Imported: ${esc(row.source || 'source not given')}${row.issued ? ', issued ' + esc(row.issued) : ''}</small>` : ''}${row.group === 'reference' ? `<br><small>${esc(row.source)}</small>` : ''}</td>${row.cells.map(c => `<td>${cell(c)}</td>`).join('')}</tr>`).join('')}
+  <tr><td><b>Planning area (union)</b></td>${union.map(c => `<td><b>${cell(c)}</b></td>`).join('')}</tr></table>
+  <p class="sub">Map outline drawn at ${esc(levels[li]?.name || '')}. Distance is the farthest downwind reach; area is the footprint at that level. ${esc(PLANNING_NOTE)}</p>
+  ${S.cmp?.skipped?.length ? `<ul>${S.cmp.skipped.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}`;
+}
+
 function fmtLevel(v, unit, c) {
   if (unit === 'ppm') return `${fmtPpm(v)} ppm${v >= 1e4 ? '' : ` · ${ppmToMgm3(v, c.mw).toPrecision(3)} mg/m³`}`;
   return `${v} ${unit}`;
@@ -891,6 +1097,14 @@ function renderLegend(levels, hazard) {
       <div class="lg-row"><span class="lg-sw" style="background:#ffd166"></span>Through the wind-shift band</div>
       <div class="lg-row"><span class="lg-sw" style="background:#ff3b5c"></span>Through a threat zone (zone colour)</div>
       <div class="lg-note">Chevrons show the direction of travel; ● marks the destination. Planning aid only — confirm roads are open and the wind has not changed.</div>`;
+  }
+  if (r && r.kind === 'plume' && S.cmpPlan?.n) {
+    const lv = r.zones[S.cmpLevel]?.name || '';
+    h += `<div class="lg-sec">Model comparison · ${esc(lv)}</div>
+      ${cmpAllMembers().filter(m => m.on).map(m => `<div class="lg-row"><span class="lg-ic"><svg width="18" height="10"><line x1="0" y1="5" x2="18" y2="5" stroke="${m.color}" stroke-width="2" stroke-dasharray="4 3"/></svg></span>${esc(m.label)}${m.group === 'import' ? ' (imported)' : ''}</div>`).join('')}
+      <div class="lg-row"><span class="lg-ic"><svg width="18" height="10"><line x1="0" y1="5" x2="18" y2="5" stroke="#ffffff" stroke-width="3"/></svg></span>Planning area: union of ${S.cmpPlan.n} members</div>
+      <div class="lg-row"><span class="lg-sw" style="background:linear-gradient(90deg, rgba(159,211,255,.1), rgba(159,211,255,.4))"></span>Shading: darker where more members agree</div>
+      <div class="lg-note">A planning aid, not a prediction.</div>`;
   }
   if (ergOn) {
     const ov = S.ergOverlay, fromErg = ov.iso && ov.iso.m.v === ov.isoM && ov.pad.km.v === ov.padKm;
@@ -1823,6 +2037,7 @@ $$('[data-export]').forEach(b => b.addEventListener('click', async () => {
   if (k === 'routes') { if (!S.routes.length) return toast('No evacuation routes yet.', true); return download(`${slug()}-evacuation-routes.geojson`, JSON.stringify(routesGeoJSON(), null, 1), 'application/geo+json'); }
   if (k === 'faccsv') { if (!S.facRows.length) return toast('No facilities loaded — add some from the Facilities panel.', true); return download(`${slug()}-facilities.csv`, facilitiesCSV(S.facRows.filter(x => x.rank < Infinity), (m) => fmtDistance(m, S.units)), 'text/csv'); }
   if (!S.result) return toast('Run a scenario first.', true);
+  if (k === 'cmpcsv') { if (S.result.kind !== 'plume' || (!S.cmp && !S.cmpImports.length)) return toast('Run the model comparison first (Results, Compare models).', true); const d = cmpTableData(); return download(`${slug()}-model-comparison.csv`, tableCSV(d.rows, d.levels, { units: S.units, union: d.union }), 'text/csv'); }
   if (k === 'png') return exportPNG(map, `${slug()}.png`);
   if (k === 'geojson') return exportGeoJSON(S.result, S.frame, `${slug()}.geojson`);
   if (k === 'kml') return exportKML(S.result, S.frame, `${slug()}.kml`, $('#scenarioName').value);
@@ -1830,7 +2045,7 @@ $$('[data-export]').forEach(b => b.addEventListener('click', async () => {
     const t = S.result.input.time, sp = solarPosition(t, S.frame.lat0, S.frame.lon0);
     const timeHTML = `${esc(fmtWhen(t))}<br>Sun ${sp.alt >= 0 ? `${sp.alt.toFixed(0)}° above` : `${(-sp.alt).toFixed(0)}° below`} the horizon, bearing ${sp.az.toFixed(0)}° — ${sp.alt > 0 ? 'day' : 'night'}`;
     const ergHTML = ergReportSection({ un: S.result.chem.un, units: S.units, presetId: S.result.input.src.preset || '', overlay: $('#btnERG').classList.contains('on') ? S.ergOverlay : null });
-    return exportReport({ result: S.result, frame: S.frame, map, name: $('#scenarioName').value, units: S.units, probe: S.probe, levels: S.levels, timeHTML, ergHTML, facHTML: facReportHTML() + evacReportHTML() + planReportHTML() });
+    return exportReport({ result: S.result, frame: S.frame, map, name: $('#scenarioName').value, units: S.units, probe: S.probe, levels: S.levels, timeHTML, ergHTML, facHTML: facReportHTML() + evacReportHTML() + planReportHTML(), compareHTML: compareReportHTML() });
   }
 }));
 function slug() { return ($('#scenarioName').value || 'scenario').replace(/[^\w-]+/g, '_').slice(0, 60); }

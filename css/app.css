@@ -418,3 +418,40 @@ a.badge:hover { border-color: var(--accent); }
 .apk-sb input { width: 64px; }
 .apk-add { border-top: 1px dashed var(--line); margin-top: 8px; padding-top: 6px; }
 .apk-sub { flex-wrap: wrap; margin: 4px 0; }
+
+/* ── Compare models (results panel) ── */
+.res-section.cmp .cmp-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+.res-section.cmp .cmp-lvl { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
+.res-section.cmp .cmp-lvl select { max-width: 150px; font-size: 12px; padding: 3px 4px; }
+.cmp-members { display: flex; flex-direction: column; gap: 3px; margin: 6px 0 8px; }
+.cmp-m { display: flex; align-items: flex-start; gap: 6px; font-size: 12px; line-height: 1.35; cursor: pointer; }
+.cmp-m input { margin-top: 2px; flex: none; }
+.cmp-m .lg-sw, .cmp-table .lg-sw, .cmp-imp .lg-sw { flex: none; margin-top: 2px; }
+.cmp-tag { color: var(--muted); font-size: 11px; }
+.cmp-tablewrap { max-width: 100%; overflow-x: auto; margin: 6px 0; border: 1px solid var(--line, #22303f); border-radius: 8px; }
+.cmp-table { border-collapse: collapse; width: 100%; font-size: 11.5px; }
+.cmp-table th, .cmp-table td { padding: 4px 6px; border-bottom: 1px solid var(--line, #22303f); text-align: left; vertical-align: top; }
+.cmp-table th { color: var(--muted); font-weight: 600; font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; }
+.cmp-table td:first-child { min-width: 130px; }
+.cmp-table td:first-child .lg-sw { display: inline-block; margin-right: 5px; vertical-align: -1px; }
+.cmp-table .cmp-area { color: var(--muted); font-size: 10.5px; }
+.cmp-table tr.cmp-union td { font-weight: 700; border-bottom: none; }
+.cmp-import { margin: 10px 0 8px; font-size: 12px; }
+.cmp-import summary { cursor: pointer; font-weight: 600; }
+.cmp-form { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; margin-top: 6px; }
+.cmp-form label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--muted); min-width: 0; }
+.cmp-form label input, .cmp-form label select { min-width: 0; width: 100%; }
+.cmp-form label:first-child, .cmp-form .cmp-chk, .cmp-form button { grid-column: 1 / -1; }
+.cmp-form .cmp-chk { flex-direction: row; align-items: center; gap: 6px; }
+.cmp-form .cmp-chk input { width: auto; }
+.cmp-form input[type=color] { height: 28px; padding: 1px; }
+.cmp-imports { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.cmp-imp { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+.cmp-imp button { margin-left: auto; }
+.cmp-ready { margin-top: 8px; padding: 8px; border: 1px dashed var(--line, #22303f); border-radius: 8px; font-size: 12px; }
+.cmp-ready .cmp-copy { margin: 4px 0; user-select: all; font-size: 11.5px; }
+.cmp-ready a { color: var(--accent, #4cc9f0); }
+@media (max-width: 480px) { .cmp-form { grid-template-columns: 1fr; } }
+.cmp-m, .cmp-lvl, .cmp-form label { margin: 0; }
+.cmp-m input[type=checkbox] { width: auto; min-width: 0; } .cmp-m > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.cmp-table th, .cmp-table td.mono { white-space: nowrap; }

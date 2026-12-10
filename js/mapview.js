@@ -234,6 +234,13 @@ export class MapView {
       paint: { 'line-color': '#8fa3bd', 'line-width': 0.8, 'line-opacity': 0.35 } }, top);
     m.addLayer({ id: 'erg-fill', type: 'fill', source: 'res-erg', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.08 } }, top);
     m.addLayer({ id: 'erg-line', type: 'line', source: 'res-erg', paint: { 'line-color': ['get', 'color'], 'line-width': 2, 'line-dasharray': [6, 3] } }, top);
+    // model comparison: agreement bands (stacked, so more members = darker), member outlines, planning-area outline
+    add('cmp', { type: 'geojson', data: this.cmpFC || empty });
+    m.addLayer({ id: 'cmp-band', type: 'fill', source: 'cmp', filter: ['==', ['get', 'kind'], 'band'], paint: { 'fill-color': '#9fd3ff', 'fill-opacity': ['coalesce', ['get', 'op'], 0.08] } }, top);
+    m.addLayer({ id: 'cmp-member', type: 'line', source: 'cmp', filter: ['==', ['get', 'kind'], 'member'],
+      paint: { 'line-color': ['get', 'color'], 'line-width': 1.8, 'line-dasharray': [3, 2], 'line-opacity': 0.95 } }, top);
+    m.addLayer({ id: 'cmp-union-casing', type: 'line', source: 'cmp', filter: ['==', ['get', 'kind'], 'union'], paint: { 'line-color': '#04070b', 'line-width': 5, 'line-opacity': 0.7 } }, top);
+    m.addLayer({ id: 'cmp-union', type: 'line', source: 'cmp', filter: ['==', ['get', 'kind'], 'union'], paint: { 'line-color': '#ffffff', 'line-width': 2.6 } }, top);
     m.addLayer({ id: 'pts-label', type: 'symbol', source: 'res-points',
       layout: { 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': 11, 'text-offset': [0, 0], 'text-allow-overlap': false },
       paint: { 'text-color': ['coalesce', ['get', 'color'], '#e6edf5'], 'text-halo-color': '#05080c', 'text-halo-width': 1.6 } });
@@ -280,6 +287,7 @@ export class MapView {
     if (!this.facImages) return;
     for (const [k, img] of Object.entries(this.facImages)) if (!this.map.hasImage('fac-' + k)) this.map.addImage('fac-' + k, img, { pixelRatio: 2 });
   }
+  setCompare(fc) { this.cmpFC = fc; this.map.getSource('cmp')?.setData(fc); }
   setPlan(fc) { this.planFC = fc; this.map.getSource('plan')?.setData(fc); }
   setRoutes(fc) { this.routeFC = fc; this.map.getSource('routes')?.setData(fc); }
   setFacilities(fc) { this.facFC = fc; this.map.getSource('facilities')?.setData(fc); }
