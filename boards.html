@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plays &amp; Boards · EM Toolkit</title>
+<meta name="description" content="Plays that open an incident already set up with tasks, status boards, objectives and messages; template packs for Texas hazards; status boards for any incident; and snapshots that freeze a board or the situation for each Operational Period.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='7' y='4' width='18' height='24' rx='2' fill='%230d131c' stroke='%234cc9f0' stroke-width='2'/%3E%3Cpath d='M11 11h10M11 16h10M11 21h6' stroke='%234cc9f0' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/esf1.css">
+<link rel="stylesheet" href="css/evacuation.css">
+<link rel="stylesheet" href="css/hazmat.css">
+<link rel="stylesheet" href="css/sar.css">
+<link rel="stylesheet" href="css/publicworks.css">
+<link rel="stylesheet" href="css/cloud.css">
+<link rel="stylesheet" href="css/sitrep.css">
+<link rel="stylesheet" href="css/boards.css">
+</head>
+<body class="clx srpx bdx">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="clwrap">
+  <h1>Plays &amp; Boards</h1>
+  <div class="clwho">
+    <label>Incident <select id="inc"></select></label>
+    <label>You are <input id="me" list="dirNames" placeholder="Your name" autocomplete="off"></label>
+  </div>
+  <div id="exNote"></div>
+  <div class="pwtabs cltabs" role="tablist">
+    <button role="tab" data-tab="boards" class="on">Status boards <span id="tnBoards"></span></button>
+    <button role="tab" data-tab="plays">Plays <span id="tnPlays"></span></button>
+    <button role="tab" data-tab="packs">Template packs</button>
+    <button role="tab" data-tab="snaps">Snapshots <span id="tnSnaps"></span></button>
+  </div>
+
+  <section class="pwtab" id="tab-boards">
+    <section class="clsec">
+      <h2>Status boards <span class="btns"><button class="small primary" data-add="board">+ Board</button></span></h2>
+      <p class="hint">A board is a table the EOC keeps up together: shelters, PODs, crossings, anything. Choice columns carry a color. Click a cell to change it; every change is saved at once. Snapshot freezes a board for the Operational Period.</p>
+      <section class="cform hidden" id="f-board"></section>
+      <div id="boardNav" class="bdnav"></div>
+      <div id="boards"></div>
+    </section>
+  </section>
+
+  <section class="pwtab hidden" id="tab-plays">
+    <section class="clsec">
+      <h2>Plays <span class="btns"><button class="small primary" data-add="play">+ Play</button></span></h2>
+      <p class="hint">A play opens an incident already set up: tasks to the positions on the org chart with due times, status boards, objectives for the Operational Period, a note on the log and a message to the positions named. Plays that fit this incident's type are first. Check what it will do, then run it.</p>
+      <section class="cform hidden" id="f-play"></section>
+      <div id="plays"></div>
+    </section>
+    <section class="clsec">
+      <h2>Board templates <span class="btns"><button class="small" data-add="tpl">+ Template</button></span></h2>
+      <section class="cform hidden" id="f-tpl"></section>
+      <div id="tpls"></div>
+    </section>
+  </section>
+
+  <section class="pwtab hidden" id="tab-packs">
+    <section class="clsec">
+      <h2>Template packs</h2>
+      <p class="hint">Each pack adds plays and board templates for one hazard to this agency's library. Change them to fit the county's plan; installing again only adds what is missing and never overwrites your changes. They are starting points: check each against the Emergency Management Plan and its annexes.</p>
+      <div id="packs" class="bdpacks"></div>
+    </section>
+  </section>
+
+  <section class="pwtab hidden" id="tab-snaps">
+    <section class="clsec">
+      <h2>Snapshots <span class="btns"><button class="small primary-soft" id="bSnapAll">Snapshot everything now</button></span></h2>
+      <p class="hint">A snapshot is a copy that does not change: a board, or the whole picture (situation summary, lifelines, every board, open tasks) at the end of an Operational Period. Print one to file it with the IAP.</p>
+      <div id="snaps"></div>
+    </section>
+  </section>
+
+  <details class="rhow"><summary>How this works</summary>
+    <ol>
+      <li><b>Packs</b> put plays and board templates in this agency's library, kept in this browser between incidents. Back them up with Settings, Backup.</li>
+      <li><b>Running a play</b> needs an Operational Period (the Incident Log starts the first one). Tasks go to the seats on that period's org chart; whoever holds the seat sees them on Tasks. Running the same play twice does not open a second copy of a board.</li>
+      <li><b>Boards</b> belong to the incident. Rows with a red choice count toward the incident's attention on the Control Room.</li>
+      <li>Everything a play does is logged. Exercise boards and snapshots stay in their exercise.</li>
+    </ol>
+  </details>
+</main>
+<datalist id="dirNames"></datalist>
+<datalist id="seatNames"></datalist>
+<div id="toast" class="toast hidden" role="status"></div>
+<script type="module" src="js/boards.js"></script>
+</body>
+</html>

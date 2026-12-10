@@ -39,6 +39,8 @@ export const TOOLS = {
   staging: { label: 'Staging', href: 'staging.html', icon: '🅢', esf: [7], inc: true },
   resources: { label: 'Resource Requests', href: 'resources.html', icon: '📦', esf: [7], inc: true },
   inventory: { label: 'Resource Inventory', href: 'inventory.html', icon: '🚛', esf: [4, 7, 13] },
+  boards: { label: 'Plays & Boards', href: 'boards.html', icon: '▦', esf: [5], inc: true },
+  control: { label: 'Control Room', href: 'control.html', icon: '🖥', esf: [5] },
   sitrep: { label: 'Situation Report', href: 'sitrep.html', icon: '📋', esf: [5], inc: true },
   agencies: { label: 'Agencies & Sharing', href: 'agencies.html', icon: '🤝', esf: [5, 7] },
   assign: { label: 'Assignments', href: 'ops.html#assign', icon: '🚒', esf: [4, 9, 13], inc: true },
@@ -91,20 +93,21 @@ const STEP = {
   transport: { title: 'Move people who cannot leave', esf: 1, tool: 'transport', why: 'Buses and paratransit, pickup points, and ride requests tracked until each person is delivered.', done: (i) => has('rides', i) || has('vehicles', i) },
   comms: { title: 'Check communications', esf: 2, tool: 'comms', why: 'Every system up, degraded or down, with restoration times, and the backup way to talk for each link.', done: (i) => has('commsys', i, s => s.status !== 'unknown') },
   debris: { title: 'Public works damage and debris', esf: 3, tool: 'publicworks', why: 'Damaged public sites with cost estimates against the county threshold, unsafe buildings, and debris sites and loads.', done: (i) => has('pwsites', i) || has('debrisloads', i) || has('pwinsp', i) },
+  runplay: { title: 'Run a play', esf: 5, tool: 'boards', why: 'Open the incident already set up: tasks to the positions with due times, the status boards for this hazard, objectives for the Operational Period and a message to the positions that need to know.', done: (i) => has('playruns', i) },
   sitrep: { title: 'Situation report, lifelines and declarations', esf: 5, tool: 'sitrep', why: 'Approve significant events, set each Community Lifeline, compile the ESF reports into the situation report for the period, and track the disaster declaration with its 7-day limit.', done: (i) => has('sitreps', i) || has('declarations', i) },
   plan: { title: 'Plan the next Operational Period', esf: 5, tool: 'planning', why: 'Objectives, the IAP, and the briefing.', done: (i) => has('meetings', i, m => m.status === 'held') },
 };
 /** Incident types (the Incident Log's list), each with its first steps and lead ESFs. */
 export const PLAYBOOKS = {
-  Hazmat: { lead: [10, 13, 6, 15], steps: ['sizeHaz', 'release', 'protect', 'medical', 'evac', 'security', 'warn', 'inform', 'affairs', 'resources', 'sitrep', 'plan'] },
-  'Wildland fire': { lead: [4, 13, 6, 15], steps: ['sizeFire', 'fireres', 'protect', 'evac', 'security', 'warn', 'inform', 'affairs', 'resources', 'sitrep', 'plan'] },
-  Tornado: { lead: [9, 3, 6, 5], steps: ['sizeDamage', 'sar', 'medical', 'power', 'shelter', 'animals', 'security', 'warn', 'inform', 'affairs', 'business', 'debris', 'resources', 'sitrep', 'plan'] },
-  'Severe weather': { lead: [3, 9, 6, 5], steps: ['sizeDamage', 'sar', 'medical', 'power', 'shelter', 'animals', 'security', 'warn', 'inform', 'affairs', 'business', 'debris', 'resources', 'sitrep', 'plan'] },
-  Flood: { lead: [3, 9, 13, 6], steps: ['sizeFlood', 'roads', 'protect', 'evac', 'security', 'transport', 'warn', 'inform', 'affairs', 'sar', 'medical', 'animals', 'business', 'debris', 'resources', 'sitrep', 'plan'] },
-  'Winter storm': { lead: [12, 3, 6, 8], steps: ['sizeGen', 'roads', 'shelter', 'power', 'animals', 'medical', 'warn', 'inform', 'affairs', 'business', 'resources', 'sitrep', 'plan'] },
-  'Hurricane / tropical': { lead: [5, 13, 6, 1], steps: ['sizeGen', 'protect', 'evac', 'security', 'transport', 'medical', 'power', 'animals', 'warn', 'inform', 'affairs', 'roads', 'comms', 'business', 'debris', 'resources', 'sitrep', 'plan'] },
-  Earthquake: { lead: [9, 3, 6, 8], steps: ['sizeDamage', 'sar', 'medical', 'power', 'shelter', 'animals', 'security', 'comms', 'warn', 'inform', 'affairs', 'business', 'debris', 'resources', 'sitrep', 'plan'] },
-  Other: { lead: [5], steps: ['sizeGen', 'protect', 'warn', 'inform', 'affairs', 'resources', 'sitrep', 'plan'] },
+  Hazmat: { lead: [10, 13, 6, 15], steps: ['sizeHaz', 'runplay', 'release', 'protect', 'medical', 'evac', 'security', 'warn', 'inform', 'affairs', 'resources', 'sitrep', 'plan'] },
+  'Wildland fire': { lead: [4, 13, 6, 15], steps: ['sizeFire', 'runplay', 'fireres', 'protect', 'evac', 'security', 'warn', 'inform', 'affairs', 'resources', 'sitrep', 'plan'] },
+  Tornado: { lead: [9, 3, 6, 5], steps: ['sizeDamage', 'runplay', 'sar', 'medical', 'power', 'shelter', 'animals', 'security', 'warn', 'inform', 'affairs', 'business', 'debris', 'resources', 'sitrep', 'plan'] },
+  'Severe weather': { lead: [3, 9, 6, 5], steps: ['sizeDamage', 'runplay', 'sar', 'medical', 'power', 'shelter', 'animals', 'security', 'warn', 'inform', 'affairs', 'business', 'debris', 'resources', 'sitrep', 'plan'] },
+  Flood: { lead: [3, 9, 13, 6], steps: ['sizeFlood', 'runplay', 'roads', 'protect', 'evac', 'security', 'transport', 'warn', 'inform', 'affairs', 'sar', 'medical', 'animals', 'business', 'debris', 'resources', 'sitrep', 'plan'] },
+  'Winter storm': { lead: [12, 3, 6, 8], steps: ['sizeGen', 'runplay', 'roads', 'shelter', 'power', 'animals', 'medical', 'warn', 'inform', 'affairs', 'business', 'resources', 'sitrep', 'plan'] },
+  'Hurricane / tropical': { lead: [5, 13, 6, 1], steps: ['sizeGen', 'runplay', 'protect', 'evac', 'security', 'transport', 'medical', 'power', 'animals', 'warn', 'inform', 'affairs', 'roads', 'comms', 'business', 'debris', 'resources', 'sitrep', 'plan'] },
+  Earthquake: { lead: [9, 3, 6, 8], steps: ['sizeDamage', 'runplay', 'sar', 'medical', 'power', 'shelter', 'animals', 'security', 'comms', 'warn', 'inform', 'affairs', 'business', 'debris', 'resources', 'sitrep', 'plan'] },
+  Other: { lead: [5], steps: ['sizeGen', 'runplay', 'protect', 'warn', 'inform', 'affairs', 'resources', 'sitrep', 'plan'] },
 };
 export const playbookOf = (type) => PLAYBOOKS[type] || PLAYBOOKS.Other;
 /** The workflow for an incident: steps with done flags, and the first one not done. */

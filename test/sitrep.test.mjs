@@ -66,6 +66,13 @@ ok(/SITUATION REPORT #4: Tornado/.test(txt) && /Operational Period 2/.test(txt) 
 ok(/ESF 1 Transportation\nNo report this period\./.test(txt) && /Two crews on Main St\./.test(txt) && !/Public Works \(ESF 3\) status/.test(txt), 'ESF sections: missing ones say so; the repeated header line is dropped');
 ok(/County disaster declaration/.test(txt) && /2 with the state as STARs, 1 still open/.test(txt), 'declarations in effect and STAR counts');
 
+// situation fields shared with the period and the ICS forms
+const txt2 = L.sitrepText({ incident: incidents[0], period: { n: 3, start: at(-60), end: at(600), location: 'North Crandall', size: '6 mi path', evacuated: 120, sheltered: 85, missing: 0, weather: 'Clearing after 2100.', projected: 'Search complete by noon.' }, now: t0 });
+ok(/Area: North Crandall\. Size: 6 mi path\./.test(txt2) && /People: 120 evacuated, 85 in temporary shelters, 0 missing\./.test(txt2) && /WEATHER\nClearing/.test(txt2) && /OUTLOOK FOR THE NEXT OPERATIONAL PERIOD\nSearch complete/.test(txt2), 'situation fields from the period go in the report');
+const bs = L.boardSuggests([{ ...base, id: 'b1', name: 'Shelters', tplSrc: 'board:shelters', cols: [] }, { ...base, id: 'b2', name: 'Other', cols: [{ k: 'x' }] }], [{ ...base, boardId: 'b1', cells: { occ: 60 } }, { ...base, boardId: 'b1', cells: { occ: 25 } }, { ...base, boardId: 'b2', cells: { occ: 9 } }, { ...base, boardId: 'b1', cells: { occ: 5 }, deletedAt: at(0) }]);
+ok(bs.sheltered.v === 85 && bs.sheltered.from === 'Shelters' && !Object.keys(L.boardSuggests([], [])).length, 'shelters board suggests the number in shelters');
+ok(L.SIT_FIELDS.every(f => f.forms), 'each situation field names the forms it fills');
+
 // STAR
 const rq = store.put('requests', { incidentId: 'real', n: 7, kind: 'Generator', qty: 2, priority: 'urgent', status: 'ordered', source: 'state' });
 ok(R.isStar(rq) && !R.starOpen(rq), 'a request ordered from the state is a STAR; open only once tracked');

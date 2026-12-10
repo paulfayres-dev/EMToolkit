@@ -15,7 +15,7 @@ import { outageNow } from './energylib.js';
 import { isOpen, starOpen, isStar } from './requests.js';
 import {
   SIG_STATUS, sigOf, sigPending, sigApproved, LIFELINES, LL_STATUS, indicators, lifelinesNow,
-  DECL_KINDS, declEnds, declActive, hoursLeft, expiring, ROLES_147, dsoFigures, dsoText, esfReports, SR_STATUS, sitrepText,
+  DECL_KINDS, SIT_FIELDS, boardSuggests, declEnds, declActive, hoursLeft, expiring, ROLES_147, dsoFigures, dsoText, esfReports, SR_STATUS, sitrepText,
 } from './sitreplib.js';
 
 mountShell({ module: 'sitrep' });
@@ -107,9 +107,16 @@ function renderRep() {
   $('#tnRep').textContent = `(${have} of 15)`;
   $('#esfTab').innerHTML = `<table class="cltab"><tr><th>ESF</th><th>Latest status this period</th><th></th></tr>${ESFS.map(e => { const r = reps[e.n];
     return `<tr><td>${e.icon} ESF ${e.n} ${esc(e.short)}</td><td>${r ? `<span class="esfok">✓</span> ${esc(when(r.at))}, ${esc(r.from || '')}` : '<span class="esfno">Not reported</span>'}</td><td><button class="small ghost" data-esf="${e.n}">${r ? 'Replace' : 'Write it'}</button></td></tr>`; }).join('')}</table>`;
-  if (document.activeElement?.id !== 'summary') $('#summary').value = d?.summary ?? '';
+  if (document.activeElement?.id !== 'summary') $('#summary').value = d?.summary ?? p?.situation ?? '';
+  if (!document.activeElement?.closest?.('#srFields')) renderFields(p);
   $('#repState').innerHTML = d ? `<p class="hint">Draft${d.n ? ` #${d.n}` : ''}: ${pill(SR_STATUS[d.status].color, SR_STATUS[d.status].label)}${d.approvedBy ? ` by ${esc(d.approvedBy)} ${esc(when(d.approvedAt))}` : ''}</p>` : '';
   $('#issued').innerHTML = sitreps().filter(r => r.status === 'issued').map(r => `<div class="ccard" style="--c:#2ee6a6" data-sr="${r.id}"><div class="ch"><div class="am"><b>Situation Report #${r.n}</b><span>${r.periodN ? `Operational Period ${r.periodN} · ` : ''}issued ${esc(when(r.issuedAt))} by ${esc(r.issuedBy || '')}${r.approvedBy ? ` · approved by ${esc(r.approvedBy)}` : ''}</span></div>${r.exercise ? '<span class="ex">EX</span>' : ''}<button class="small" data-print="${r.id}">Print</button></div></div>`).join('') || '<p class="hint">None issued yet.</p>';
+}
+function renderFields(p) {
+  if (!p) { $('#srFields').innerHTML = '<p class="hint">Start an Operational Period on the Incident Log to keep these.</p>'; return; }
+  const sug = boardSuggests(mine('boards'), mine('boardrows'));
+  $('#srFields').innerHTML = `<div class="srfg">${SIT_FIELDS.map(f => { const v = p[f.k] ?? '', s = sug[f.k];
+    return `<label class="${f.long ? 'wide' : ''}">${esc(f.l)} <span class="hint">${esc(f.forms)}</span>${f.long ? `<textarea data-pf="${f.k}" rows="2">${esc(v)}</textarea>` : `<input data-pf="${f.k}"${f.n ? ' type="number" min="0" inputmode="numeric"' : ''} value="${esc(v)}">`}${s && String(s.v) !== String(v) ? `<button class="small ghost" data-sug="${f.k}" data-v="${s.v}">Use ${s.v} from ${esc(s.from)}</button>` : ''}</label>`; }).join('')}</div>`;
 }
 function renderDecl() {
   const t = Date.now(), D = decls();
@@ -178,6 +185,7 @@ function compile(d = null) {
 function saveDraft(extra = {}) {
   const p = perOf(), d = draftOf(p);
   const rec = { summary: $('#summary').value, ...extra };
+  if (p) store.put('periods', { id: p.id, situation: $('#summary').value });
   return d ? store.put('sitreps', { id: d.id, ...rec }) : store.put('sitreps', { incidentId: S.inc, periodId: p?.id || 'none', periodN: p?.n || null, status: 'draft', exercise: isEx(), ...rec });
 }
 function printText(title, text) {
@@ -193,6 +201,7 @@ $('#per').addEventListener('change', (e) => { S.per = e.target.value || null; re
 $('#sigPer').addEventListener('change', (e) => { S.sigPer = e.target.value; renderSig(); });
 document.addEventListener('change', (e) => {
   const d = e.target.dataset;
+  if (d.pf) { const p = perOf(); if (!p || !needMe()) return; const v = e.target.type === 'number' ? (e.target.value === '' ? '' : +e.target.value) : e.target.value.trim(); store.put('periods', { id: p.id, [d.pf]: v }); return; }
   if (d.lls || d.lln) { if (!needInc() || !needMe()) { renderLife(); return; } const k = d.lls || d.lln, c = llNow()[k], status = d.lls ? e.target.value : c?.status || 'unknown', note = d.lln ? e.target.value.trim() : c?.note || '';
     store.put('lifelines', { incidentId: S.inc, key: k, status, note, at: now(), by: me(), exercise: isEx() });
     if (d.lls) log(`Lifeline ${LIFELINES[k].label}: ${LL_STATUS[status].label.toLowerCase()}${note ? ` (${note})` : ''}.`); later(); }
@@ -209,6 +218,7 @@ document.addEventListener('click', async (e) => {
     else if (sg === 'unkey') store.put('log', { id, key: false, sigStatus: null });
     else if (sg === 'pending') store.put('log', { id, sigStatus: 'pending', sigBy: '', sigAt: null });
     render(); return; }
+  const sg2 = e.target.closest('[data-sug]'); if (sg2) { const p = perOf(); if (!p || !needMe()) return; store.put('periods', { id: p.id, [sg2.dataset.sug]: +sg2.dataset.v }); renderFields(store.get('periods', p.id)); return; }
   const esf = e.target.closest('[data-esf]')?.dataset.esf; if (esf) return openForm('esf', null, { n: +esf });
   const dc = e.target.closest('[data-dca]')?.dataset.dca;
   if (dc) { const id = e.target.closest('[data-dc]').dataset.dc, d = store.get('declarations', id);
@@ -243,7 +253,7 @@ function exportCsv(kind) {
   if (kind === 'decl') { const rows = [['Kind', 'Number', 'Signed by', 'Signed', 'Runs to', 'Renewals', 'Programs', 'Ended', 'Note', 'Exercise']]; for (const d of decls()) rows.push([DECL_KINDS[d.kind]?.label, d.number, d.signer, d.signedAt, declEnds(d) || '', (d.renewals || []).map(r => `${r.until}${r.order ? ` (${r.order})` : ''}`).join('; '), (d.programs || []).join('; '), d.endedAt || '', d.note, d.exercise ? 'yes' : '']); download(`${fileBase()}_declarations.csv`, rows); }
   if (kind === 'off147') { const rows = [['Role', 'Name', 'Title', 'Phone', '24-hour phone', 'Email', 'Filed with TDEM']]; for (const o of store.list('officials147')) rows.push([ROLES_147[o.role], o.name, o.title, o.phone, o.phone24, o.email, o.filedAt || '']); download('tdem147_officials.csv', rows); }
 }
-for (const c of ['log', 'lifelines', 'sitreps', 'declarations', 'officials147', 'incidents', 'periods', 'requests']) store.on(c, () => later());
+for (const c of ['boards', 'boardrows', 'log', 'lifelines', 'sitreps', 'declarations', 'officials147', 'incidents', 'periods', 'requests']) store.on(c, () => later());
 setInterval(() => { if (!S.form) renderAlert(); }, 60000);
 
 // ── start ───────────────────────────────────────────────────────────────

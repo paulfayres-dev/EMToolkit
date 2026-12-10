@@ -62,7 +62,8 @@
       <p class="hint">Each ESF writes its part with <b>Status</b>, <b>Put on the log</b> on its own page, or here. The report takes the latest from each ESF in the Operational Period, the approved significant events, the lifelines and the declarations. Approve, then issue: issuing logs it and keeps a copy that does not change.</p>
       <div id="esfTab"></div>
       <section class="cform hidden" id="f-esf"></section>
-      <label class="srlab">Situation summary<textarea id="summary" rows="4" placeholder="What happened, where things stand, what the next Operational Period will focus on."></textarea></label>
+      <label class="srlab">Situation summary <span class="hint">(the same summary as the Incident Log's plan: it fills ICS 201 block 5 and ICS 209)</span><textarea id="summary" rows="4" placeholder="What happened, where things stand, what the next Operational Period will focus on."></textarea></label>
+      <details class="srfields" id="srFieldsBox"><summary><b>Situation fields</b> <span class="hint">enter once: they fill this report, ICS 201, 202 and 209, and the Incident Log's plan</span></summary><div id="srFields"></div></details>
       <div class="btns"><button class="small" id="bDraft">Save summary</button><button class="small primary-soft" id="bApprove">Approve</button><button class="small primary" id="bIssue">Issue</button><button class="small ghost" id="bPreview">Preview and print</button></div>
       <div id="repState"></div>
     </section>

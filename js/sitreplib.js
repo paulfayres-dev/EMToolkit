@@ -151,6 +151,22 @@ export function dsoText(f, { incident, county = '', decls = [], now = Date.now()
 }
 
 // ── compiled situation report ──────────────────────────────────────────
+/** Fields of the Operational Period shared with the Incident Log's plan and the ICS forms that read them. */
+export const SIT_FIELDS = [
+  { k: 'location', l: 'Area or location', forms: 'ICS 209 block 25' }, { k: 'size', l: 'Area involved', forms: 'ICS 209 block 7' },
+  { k: 'evacuated', l: 'Evacuated', n: true, forms: 'ICS 209 block 31' }, { k: 'sheltered', l: 'In temporary shelters', n: true, forms: 'ICS 209 block 31' },
+  { k: 'sip', l: 'Sheltering in place', n: true, forms: 'ICS 209 block 31' }, { k: 'missing', l: 'Missing', n: true, forms: 'ICS 209 block 31' },
+  { k: 'threatened', l: 'Structures threatened (72 hours)', n: true, forms: 'ICS 209 block 30' },
+  { k: 'lifeSafety', l: 'Life, safety and health remarks', long: true, forms: 'ICS 209 block 33' },
+  { k: 'weather', l: 'Weather', long: true, forms: 'ICS 202 and 209 block 35' }, { k: 'projected', l: 'Expected next Operational Period', long: true, forms: 'ICS 209 block 36' },
+];
+/** Numbers the status boards suggest for the situation fields: people in shelters from the Shelters board. */
+export function boardSuggests(boards = [], rows = []) {
+  const sh = boards.filter(b => live(b) && (b.tplSrc === 'board:shelters' || (b.cols || []).some(c => c.k === 'occ')));
+  if (!sh.length) return {};
+  const ids = new Set(sh.map(b => b.id)), R = rows.filter(r => live(r) && ids.has(r.boardId));
+  return { sheltered: { v: R.reduce((t, r) => t + (+r.cells?.occ || 0), 0), from: sh.map(b => b.name).join(', ') } };
+}
 /** The latest status report from each ESF in a window: { esf: logEntry }. */
 export function esfReports(log = [], { from = 0, to = Infinity } = {}) {
   const out = {};
@@ -178,6 +194,12 @@ export function sitrepText({ incident, period = null, n = null, eoc = '', summar
   const act = decls.filter(d => declActive(d, now));
   L.push(`Declarations: ${act.length ? act.map(d => `${DECL_KINDS[d.kind].label}${d.number ? ` ${d.number}` : ''}${DECL_KINDS[d.kind].local && declEnds(d) ? ` (through ${dt(declEnds(d))})` : ''}`).join('; ') : 'none in effect'}.`);
   if (summary.trim()) { L.push(''); L.push('SITUATION'); L.push(summary.trim()); }
+  const P = period || {}, ppl = [['evacuated', 'evacuated'], ['sheltered', 'in temporary shelters'], ['sip', 'sheltering in place'], ['missing', 'missing'], ['threatened', 'structures threatened (72 hours)']].filter(([k]) => P[k] !== '' && P[k] != null).map(([k, l]) => `${Number(P[k]).toLocaleString('en-US')} ${l}`);
+  if (P.location || P.size) L.push(`${P.location ? `Area: ${P.location}` : ''}${P.location && P.size ? '. ' : ''}${P.size ? `Size: ${P.size}` : ''}.`);
+  if (ppl.length) L.push(`People: ${ppl.join(', ')}.`);
+  if (P.lifeSafety) L.push(`Life safety: ${P.lifeSafety}`);
+  if (P.weather) { L.push(''); L.push('WEATHER'); L.push(P.weather); }
+  if (P.projected) { L.push(''); L.push('OUTLOOK FOR THE NEXT OPERATIONAL PERIOD'); L.push(P.projected); }
   L.push(''); L.push('COMMUNITY LIFELINES');
   for (const [k, Ld] of Object.entries(LIFELINES)) { const r = lifelines[k]; L.push(`${Ld.label}: ${(LL_STATUS[r?.status] || LL_STATUS.unknown).label}${r?.note ? `. ${r.note}` : ''}`); }
   L.push(''); L.push('SIGNIFICANT EVENTS');

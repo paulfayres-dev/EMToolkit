@@ -21,6 +21,8 @@ export const MODULES = [
   { id: 'field', label: 'Field Reports', href: 'field.html', icon: '📻', incident: true },
   { id: 'planning', label: 'Planning P', href: 'planning.html', icon: '🅿', incident: true },
   { id: 'sitrep', label: 'Situation Report', href: 'sitrep.html', icon: '📋', incident: true },
+  { id: 'boards', label: 'Plays & Boards', href: 'boards.html', icon: '▦', incident: true },
+  { id: 'control', label: 'Control Room', href: 'control.html', icon: '🖥' },
   { id: 'policy', label: 'Policy Room', href: 'policy.html', icon: '📺', incident: true },
   { id: 'evac', label: 'Evacuation & Shelter', href: 'evacuation.html', icon: '🚗', incident: true },
   { id: 'roads', label: 'Road Closures', href: 'roads.html', icon: '🚧', incident: true },
