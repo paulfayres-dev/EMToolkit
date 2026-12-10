@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Public Damage Reports · EM Toolkit</title>
+<meta name="description" content="The public damage form for residents (a link and QR code your agency opens and closes) and the staff inbox: review, mark duplicates, reject, and send reports to the Field map as unverified public reports.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 15L16 5l12 10v13H4z' fill='none' stroke='%234cc9f0' stroke-width='2.5' stroke-linejoin='round'/%3E%3Cpath d='M11 18h10M11 23h7' stroke='%234cc9f0' stroke-width='2.5'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/cloud.css">
+<link rel="stylesheet" href="css/intake.css">
+</head>
+<body class="clx inx">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="clwrap inwrap">
+  <h1>Public Damage Reports</h1>
+  <div class="clnote" id="note"></div>
+  <div id="who"></div>
+  <section class="clsec hidden" id="setup" aria-labelledby="setupH"></section>
+  <section class="hidden" id="inbox" aria-labelledby="inboxH">
+    <div class="inhead">
+      <h2 id="inboxH">Inbox <span class="innew hidden" id="newN"></span></h2>
+      <span class="btns" id="inBtns"></span>
+    </div>
+    <div class="clfilters">
+      <label>Status<select id="fSt"><option value="open">New and reviewed</option><option value="">All</option><option value="new">New</option><option value="reviewed">Reviewed</option><option value="sent">Sent to Field</option><option value="duplicate">Duplicate</option><option value="rejected">Rejected</option></select></label>
+      <label>Damage<select id="fDm"><option value="">All</option></select></label>
+      <label>Find<input type="search" id="fQ" placeholder="Ref, address or words"></label>
+      <span class="meta" id="lastAt"></span>
+    </div>
+    <div class="inmapwrap"><div id="inmap" role="region" aria-label="Map of public reports with a location"></div><p class="hint inmapnote" id="mapNote"></p></div>
+    <div class="ingrid">
+      <div id="inlist" class="inlist" role="list"></div>
+      <div id="detail" class="indetail" tabindex="-1"></div>
+    </div>
+  </section>
+  <p class="hint inret" id="retention"></p>
+  <details class="rhow"><summary>How this works</summary>
+    <ol>
+      <li><b>The public form:</b> an admin sets it up here and opens it when residents should report damage. Residents use the link or QR code. They do not sign in and are not asked for their name.</li>
+      <li><b>Who sees reports:</b> members of your agency who are signed in. The list does not show callback numbers; open a report to see its callback number and photo.</li>
+      <li><b>Limits:</b> the server takes at most 5 reports an hour from one connection, and no more than the hourly cap you set for the whole form.</li>
+      <li><b>Review:</b> editors and admins mark each report reviewed, a duplicate of another report, or rejected, with a note.</li>
+      <li><b>Send to Field:</b> makes an unverified public damage report on the Field map in this browser, in the incident you pick. Exercise reports only go to exercise incidents. The callback number is not copied; the Field report notes say it is on file here.</li>
+      <li><b>New link:</b> makes a new code for the form. The old link and printed QR codes stop working right away.</li>
+      <li><b>Keeping records:</b> reports stay on your agency's server until an admin removes them. Exports are files you are responsible for. The export with callback numbers holds private information.</li>
+      <li><b>Not FEMA:</b> this form does not apply for FEMA assistance. Residents apply at DisasterAssistance.gov.</li>
+    </ol>
+  </details>
+</main>
+<div id="sendbox" class="inmodal hidden" role="dialog" aria-modal="true" aria-labelledby="sendH"></div>
+<div id="qrbox" class="inmodal hidden" role="dialog" aria-modal="true" aria-label="QR code for the public form"></div>
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="vendor/supabase.js"></script>
+<script src="vendor/maplibre-gl.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script type="module" src="js/intake.js"></script>
+</body>
+</html>

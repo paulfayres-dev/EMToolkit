@@ -38,4 +38,33 @@ ok(L.lineProblem({ kind: 'donated', cat: 'B', desc: 'CERT sandbagging', hours: 5
 const VH = [{ id: 'h1', person_id: 'p1', day: '2026-12-08', hours: 4, task: 'Sandbags', approved_at: 'x' }, { id: 'h2', person_id: 'p1', day: '2026-12-08', hours: 3 }, { id: 'h3', person_id: 'p2', day: '2026-12-09', hours: 2, approved_at: 'x', exercise: true }];
 const vl = L.linesFromVolunteerHours(VH, [{ src: 'vh:h3' }], { rate: 30, nameOf: (id) => id === 'p1' ? 'Ann' : '?' });
 ok(vl.length === 1 && vl[0].src === 'vh:h1' && vl[0].kind === 'donated' && L.lineAmount(vl[0]) === 120 && vl[0].who === 'Ann' && /Sandbags/.test(vl[0].desc), 'approved volunteer hours brought in once, unapproved left out');
+
+// rate lists
+ok(/do(es)? not ship rates/.test(L.RATE_NOTE) && /FEMA Schedule of Equipment Rates/.test(L.RATE_NOTE), 'rate note');
+const LR = [{ id: 'r1', position: 'Equipment Operator', rate: 28, effective: '2026-01-01' }, { id: 'r2', position: 'equipment operator', rate: 30, otRate: 50, effective: '2026-10-01' }, { id: 'r3', position: 'Laborer', rate: 20 }, { id: 'r4', position: 'Laborer', rate: 99, deletedAt: 'x' }];
+ok(L.matchRate(LR, 'Equipment Operator', '2026-12-09').id === 'r2' && L.matchRate(LR, 'Equipment Operator', '2026-06-01').id === 'r1' && L.matchRate(LR, 'Equipment Operator', '2025-06-01') === null && L.matchRate(LR, 'laborer', '2026-06-01').id === 'r3' && L.matchRate(LR, '', 'x') === null, 'rate in effect on the date, newest first; case ignored; removed left out');
+ok(L.otRateOf({ rate: 20 }) === 30 && L.otRateOf({ rate: 20, otRate: 35 }) === 35, 'overtime rate defaults to 1.5x');
+const ER = [{ id: 'e1', code: '8010', desc: 'Dozer', size: '105 hp', rate: 1, effective: '2026-01-01', source: 'fema' }];
+ok(L.matchRate(ER, '8010', '2026-02-01', 'equipment').id === 'e1' && L.rateLabel('equipment', ER[0]) === '8010 Dozer (105 hp)', 'equipment matched by code');
+const { parseCSV } = await import('../js/facilities.js');
+const lrows = parseCSV('Job Title,Base Rate,OT Rate,Benefits,Effective Date\nEquipment Operator,$28.50,,includes 32% fringe,2026-01-01\nLaborer,,,,\n');
+const lm = L.guessMap(lrows[0], L.LABOR_FIELDS), li = L.ratesFromRows('labor', lrows, lm);
+ok(lm.position === 0 && lm.rate === 1 && lm.otRate === 2 && lm.fringe === 3 && lm.effective === 4 && li.items.length === 1 && li.skipped === 1 && li.items[0].rate === 28.5 && li.items[0].otRate === null && li.items[0].effective === '2026-01-01', 'labor rate CSV import');
+const erows = parseCSV(L.csv(L.rateRows('equipment', ER))), ei = L.ratesFromRows('equipment', erows, L.guessMap(erows[0], L.EQUIP_FIELDS));
+ok(ei.items.length === 1 && ei.items[0].code === '8010' && ei.items[0].source === 'fema' && ei.items[0].size === '105 hp', 'equipment rate CSV export reads back in');
+// task time into labor lines
+const TK = [
+  { id: 't1', code: 'T1', title: 'Sandbag Main St', paCat: 'B', exercise: false, time: [
+    { id: 'e1', who: 'Ann', position: 'Equipment Operator', start: '2026-12-09T14:00:00Z', end: '2026-12-09T18:30:00Z', hours: 4.5 },
+    { id: 'e2', who: 'Bo', position: 'Clerk', start: '2026-12-09T14:00:00Z', end: '2026-12-09T16:00:00Z', hours: 2 },
+    { id: 'e3', who: 'Cy', start: '2026-12-09T15:00:00Z', end: null, hours: null },
+    { id: 'e4', who: 'Di', position: 'Laborer', start: '2026-12-08T15:00:00Z', end: '2026-12-08T16:00:00Z', hours: 1 }] },
+  { id: 't2', code: 'T2', title: 'Drill task', exercise: true, time: [{ id: 'x1', who: 'Ann', position: 'Laborer', start: '2026-12-09T14:00:00Z', end: '2026-12-09T15:00:00Z', hours: 1 }] },
+];
+const tl = L.linesFromTaskTime(TK, [{ src: 'tt:t1:e4' }], { labor: LR });
+ok(tl.length === 2 && tl[0].src === 'tt:t1:e1' && tl[0].rate === 30 && tl[0].otRate === 50 && tl[0].rateId === 'r2' && tl[0].rateEff === '2026-10-01' && L.lineAmount(tl[0]) === 135 && tl[0].kind === 'labor' && tl[0].cat === 'B' && /T1: Sandbag/.test(tl[0].desc) && tl[0].who === 'Ann, Equipment Operator', 'task time to labor lines at the matched position rate; open and already-added entries left out');
+ok(tl[1].needsRate && tl[1].rate === 0 && !tl[1].rateId, 'no rate for the position: comes in at $0, marked to edit');
+const tlx = L.linesFromTaskTime(TK, [], { labor: LR, exercise: true });
+ok(tlx.length === 1 && tlx[0].exercise && tlx[0].src === 'tt:t2:x1' && tlx[0].cat === 'B' && tl.every(l => !l.exercise), 'exercise tasks only into exercise lines, real tasks only into real lines');
+ok(L.linesFromTaskTime(TK, [...tl, { src: 'tt:t1:e4' }], { labor: LR }).length === 0, 'not added twice');
 if (fail) { console.log(`${fail} FAILED`); process.exit(1); } else console.log('ALL PASS');

@@ -26,6 +26,7 @@
       <button role="tab" data-tab="pa" class="on">Damage <span id="tnPa"></span></button>
       <button role="tab" data-tab="bld">Buildings <span id="tnBld"></span></button>
       <button role="tab" data-tab="deb">Debris <span id="tnDeb"></span></button>
+      <button role="tab" data-tab="inv">Inventory <span id="tnInv"></span></button>
       <button class="small" id="bStatus" title="Public works status in plain words for the briefing">Status</button>
     </div>
     <section id="statusBox" class="cform hidden"></section>
@@ -56,9 +57,22 @@
       <details class="pwest" id="estBox"><summary>Progress against the debris estimate</summary><div id="est"></div></details>
     </section>
 
+    <section class="pwtab hidden" id="tab-inv">
+      <p class="meta">Public roads, bridges, crossings, culverts, buildings, parks and utilities as they stand before an incident, with unit costs. Pick one with "From inventory" when adding a damaged site to fill it in and estimate the cost. Not tied to an incident.</p>
+      <div class="tally" id="iTally"></div>
+      <div class="evh"><h2>Public infrastructure inventory</h2><button class="small primary" data-add="asset">+ Asset</button><button class="small" id="bImp">Import CSV</button><button class="small" data-csv="asset">CSV</button></div>
+      <input type="file" id="impFile" accept=".csv,.txt,text/csv" hidden>
+      <section class="cform hidden" id="impBox"></section>
+      <section class="cform hidden" id="f-asset"></section>
+      <div class="cfilter"><label>Find<input id="aq" type="search" placeholder="Name, kind, owner" autocomplete="off"></label><label><input type="checkbox" id="aStale"> Only costs over 2 years old</label></div>
+      <div id="assets"></div>
+    </section>
+
     <details class="rhow"><summary>How this works</summary>
       <ol>
         <li><b>Damage:</b> each damaged public road, bridge, building, park or utility is a site, with its FEMA Public Assistance category, the work it needs and a cost estimate. The total is set against your county's per capita indicator, which FEMA uses with the statewide figure when it weighs a major disaster declaration. Estimates are for that decision and for the Texas damage report; they are not a claim.</li>
+        <li><b>Federal-aid highways:</b> damage on a federal-aid highway is repaired under FHWA Emergency Relief, not FEMA Public Assistance. Mark those sites; they show as FHWA ER, are totaled on their own line, and stay out of the FEMA PA total compared with the indicators.</li>
+        <li><b>Inventory:</b> keep your public assets here before an incident: kind, PA category, federal-aid status, location, size, unit cost and the year of that cost. Import a CSV (the page guesses which column is which; check it) or add them one by one. When a site is damaged, "From inventory" fills in the site and estimates the cost as damaged quantity x unit cost, or percent damaged x replacement cost. Unit costs more than 2 years old are flagged: construction prices change.</li>
         <li><b>Buildings:</b> log each building evaluated and the placard posted: Inspected (green), Restricted use (yellow) or Unsafe (red), with any restrictions. Unsafe buildings show in red on the map.</li>
         <li><b>Debris:</b> open each temporary debris site with its capacity. Record each load as it is ticketed: truck, capacity, how full, debris type and where it went. Volumes add up by type and by site, and a site warns as it fills.</li>
         <li><b>Place on the map</b> with the Place button in any form, then click the map. Private homes stay in Field Reports with their FEMA damage level.</li>
@@ -70,6 +84,7 @@
   <div class="evmap"><div id="map"></div><div class="evlegend" id="legend"></div><div class="placing hidden" id="placing">Click the map to place it. <button class="small" id="bPlaceCancel">Cancel</button></div></div>
 </main>
 <datalist id="dirNames"></datalist>
+<datalist id="assetList"></datalist>
 <div id="toast" class="toast hidden" role="status"></div>
 <script src="vendor/maplibre-gl.js"></script>
 <script type="module" src="js/publicworks.js"></script>

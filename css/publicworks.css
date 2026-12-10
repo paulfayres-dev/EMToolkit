@@ -29,3 +29,21 @@
 .evlegend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
 @media (max-width: 700px) { .pwload { grid-template-columns: 60px 1fr 70px auto; } .pwload > span:nth-child(3), .pwload > span:nth-child(5) { display: none; } }
 #statusBox textarea { width: 100%; font: 12.5px var(--mono, ui-monospace, monospace); background: rgba(5,9,14,.6); border: 1px solid var(--line); border-radius: 8px; color: var(--text); padding: 7px 9px; resize: vertical; }
+/* Inventory and FHWA ER */
+.pwtabs { flex-wrap: wrap; }
+.ast.fhwa { border-color: #c77dff; color: #c77dff; font-weight: 700; font-size: 10.5px; padding: 1px 6px; }
+.pwfhwa { font-size: 12.5px; margin: 6px 0 2px; border-left: 3px solid #c77dff; padding: 2px 8px; }
+.pwfhwa .faint { display: block; font-size: 11.5px; margin-top: 2px; }
+.pwwarn { font-size: 12.5px; border-left: 3px solid #ff9f1c; padding: 3px 8px; margin: 6px 0; color: var(--text); }
+.pwwarnt { color: #ff9f1c; }
+.pwinv { border: 1px dashed var(--line); border-radius: 10px; padding: 6px 8px 2px; margin: 0 0 8px; }
+.pwmap { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 0 10px; }
+.pwmap select { width: 100%; min-width: 0; }
+.cfilter input[type=search] { width: 180px; max-width: 100%; }
+.pwrates .cltab td, .pwrates .cltab th { white-space: nowrap; }
+.pwtime { list-style: none; margin: 0; padding: 0; font-size: 12.5px; }
+.pwex { display: inline-block; font-size: 10.5px; font-weight: 700; padding: 0 6px; border-radius: 999px; border: 1px solid #b98cff; color: #d6bcff; }
+.clrnote { font-size: 13px; border-left: 3px solid #ffd166; padding: 4px 10px; margin: 0 0 12px; }
+.cform .row.clr3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 700px) { .cform .row.clr3 { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .clx .cform .row[style] { grid-template-columns: 1fr 1fr !important; } .clx .cform .row[style] > label { min-width: 0; } }

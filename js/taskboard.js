@@ -5,7 +5,9 @@ import { esc } from './store.js';
 import { mountShell } from './shell.js';
 import { currentUser, setCurrentUser, directory, aliases, toRecipient, recipientLabel, seatsFor, groupsFor, currentPeriodOf } from './messaging.js';
 import { T_STATUS, PRIORITY, OPEN, tasksOf, childrenOf, updatesOf, ancestorsOf, descendantsOf, toLabel, fromLabel, isOverdue, isMine, isFromMe, touchersOf, touchedBy,
-  createTask, setStatus, cancelTree, reassign, addNote, editTask, notesFor, markNotesRead, searchText } from './tasks.js';
+  createTask, setStatus, cancelTree, reassign, addNote, editTask, notesFor, markNotesRead, searchText,
+  startWork, stopWork, openEntryOf, timeTotals, entryHours, time214Rows, TIME_WHO_NOTE } from './tasks.js';
+import { PA_CATS } from './costlib.js';
 import { when, localInput } from './when.js';
 
 mountShell({ module: 'tasks' });
@@ -17,6 +19,10 @@ const needMe = () => { if (me()) return true; toast('Type your name in "You are"
 const incs = () => store.list('incidents').sort((a, b) => (a.status === 'closed') - (b.status === 'closed') || b.updatedAt.localeCompare(a.updatedAt));
 const per = () => S.inc ? currentPeriodOf(S.inc)?.id || null : null;
 const sel = () => S.sel && store.get('tasks', S.sel);
+const hrs = (x) => `${Number(x || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })} h`;
+const hm = (iso) => iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+const qv = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+function download(name, text) { const u = URL.createObjectURL(new Blob([text], { type: 'text/csv' })); const l = document.createElement('a'); l.href = u; l.download = name; l.click(); setTimeout(() => URL.revokeObjectURL(u), 2000); }
 const fmtDue = (t) => t.due ? new Date(t.due).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
 
 function filtered() {
@@ -36,6 +42,7 @@ function renderIncidents() {
   const p = per();
   const opts = [...seatsFor(S.inc, p), ...(S.inc && p ? groupsFor(S.inc, p).map(g => g.label) : []), ...d.names];
   $('#toList').innerHTML = [...new Set(opts)].map(o => `<option>${esc(o)}</option>`).join('');
+  $('#posList').innerHTML = [...new Set(store.list('ratelabor').map(r => r.position).filter(Boolean))].sort().map(o => `<option>${esc(o)}</option>`).join('');
 }
 function render() {
   const list = filtered(), all = tasksOf(S.inc), name = me(), al = aliases(name);
@@ -51,11 +58,11 @@ function renderNotes() {
   $('#notes').innerHTML = ns.length ? `<div class="tknotes"><div class="tknh"><b>For you (${ns.length})</b><button class="small ghost" id="readAll">Mark all read</button></div>${ns.slice(0, 8).map(n => `<button class="tkn k-${n.kind}" data-note="${n.taskId}"><span>${esc(n.text)}</span><i>${esc(when(n.at))}</i></button>`).join('')}${ns.length > 8 ? `<p class="hint">${ns.length - 8} more.</p>` : ''}</div>` : '';
 }
 function card(t) {
-  const p = progress(t), anc = ancestorsOf(t), name = me();
+  const p = progress(t), anc = ancestorsOf(t), name = me(), working = (t.time || []).filter(e => !e.end).length;
   return `<button class="tkcard${t.id === S.sel ? ' on' : ''}${isOverdue(t) ? ' over' : ''}" data-t="${t.id}" style="--c:${T_STATUS[t.status].color};--p:${PRIORITY[t.priority]?.color || '#8b9bb0'}">
     <span class="tkc"><b>${esc(t.code)}</b>${t.priority !== 'normal' ? `<span class="pri">${PRIORITY[t.priority].label}</span>` : ''}${isMine(t, name) ? '<span class="you">For you</span>' : ''}${anc.length ? `<span class="par">in ${esc(anc[anc.length - 1].code)}</span>` : ''}</span>
     <span class="tkt">${esc(t.title)}</span>
-    <span class="tkm">To ${esc(toLabel(t))}${t.due ? ` · due ${esc(fmtDue(t))}` : ''}${p ? ` · ${p.done}/${p.n} subtasks` : ''}</span>
+    <span class="tkm">To ${esc(toLabel(t))}${t.due ? ` · due ${esc(fmtDue(t))}` : ''}${p ? ` · ${p.done}/${p.n} subtasks` : ''}${working ? ` · <b class="tkwork">${working} working now</b>` : ''}</span>
     ${p ? `<span class="bar"><i style="width:${Math.round(100 * p.done / p.n)}%"></i></span>` : ''}</button>`;
 }
 function board(list) {
@@ -96,6 +103,7 @@ function renderSide() {
       <dt>Given</dt><dd>${esc(when(t.createdAt))}${t.acceptedAt ? `; accepted ${esc(when(t.acceptedAt))}${t.acceptedBy ? ` by ${esc(t.acceptedBy)}` : ''}` : ''}${t.doneAt && t.status === 'done' ? `; done ${esc(when(t.doneAt))}` : ''}</dd>
       ${t.due ? `<dt>Due</dt><dd class="${isOverdue(t) ? 'warnl' : ''}">${esc(when(t.due))}${isOverdue(t) ? ' (overdue)' : ''}</dd>` : ''}
       ${t.priority !== 'normal' ? `<dt>Priority</dt><dd>${PRIORITY[t.priority].label}</dd>` : ''}
+      ${t.paCat ? `<dt>PA cat.</dt><dd>${esc(PA_CATS[t.paCat] || t.paCat)}</dd>` : ''}
     </dl>
     ${t.detail ? `<p class="tkdet">${esc(t.detail)}</p>` : ''}
     <div class="btns">
@@ -108,11 +116,22 @@ function renderSide() {
     ${p ? `<span class="bar big"><i style="width:${Math.round(100 * p.done / p.n)}%"></i></span>` : ''}
     ${kids.map(c => `<button class="subrow" data-t="${c.id}" style="--c:${T_STATUS[c.status].color}"><b>${esc(c.code)}</b><span>${esc(c.title)}<i>${esc(toLabel(c))}${c.due ? ` · due ${esc(fmtDue(c))}` : ''}</i></span><span class="ast" style="border-color:${T_STATUS[c.status].color}">${T_STATUS[c.status].label}</span></button>`).join('')}
     ${open ? `<button class="small" data-a="sub">+ Subtask${mine ? ': delegate part of this' : ''}</button>` : ''}
+    ${timeHTML(t, name, open)}
     <h3>People on this task</h3><p class="meta">${touchersOf(t).map(esc).join(', ') || 'None yet'}</p>
     <h3>Updates</h3>
     <ol class="ups">${ups.map(u => `<li class="u-${u.kind}"><span class="uw">${esc(u.by || 'Unknown')}${u.byPosition ? `, ${esc(u.byPosition)}` : ''} · ${esc(when(u.at))}</span>${esc(u.text)}</li>`).join('')}</ol>
     <div class="noteadd"><textarea id="note" rows="2" placeholder="Add an update. It goes to ${esc(mine && !isFromMe(t, name) ? t.from || 'the sender' : toLabel(t))}; everyone on the task can see it."></textarea><button class="small" data-a="note">Add update</button></div>`;
   if (name) markNotesRead(name, t.id);
+}
+function timeHTML(t, name, open) {
+  const E = t.time || [], tot = timeTotals(E), mine = name ? openEntryOf(t, name) : null;
+  return `<h3>Time${tot.hours ? ` <span class="faint">${hrs(tot.hours)} total${tot.open ? ', running' : ''}</span>` : ''}${t.exercise ? ' <span class="tkex">EX</span>' : ''}</h3>
+    ${mine ? `<div class="tkstart"><button class="primary" data-a="stop">Stop work</button><span class="meta">${esc(name)}${mine.position ? `, ${esc(mine.position)}` : ''}: working since ${esc(hm(mine.start))} (${hrs(entryHours(mine))} so far)</span></div>`
+      : open || E.length ? `<div class="tkstart">${open ? `<label>Position (optional)<input id="tw_pos" list="posList" placeholder="Equipment Operator" autocomplete="off"></label><button class="primary-soft" data-a="start">Start work${name ? ` as ${esc(name)}` : ''}</button>` : ''}</div>` : ''}
+    ${tot.people.length ? `<p class="meta tkppl">${tot.people.map(p => `<span><b>${esc(p.who)}</b> ${hrs(p.hours)}${p.open ? ' <i class="tkwork">working now</i>' : ''}</span>`).join('')}</p>` : ''}
+    ${E.length ? `<ul class="tktimes">${E.slice().sort((a, b) => String(b.start).localeCompare(String(a.start))).map(e => `<li><span><b>${esc(e.who)}</b>${e.position ? `, ${esc(e.position)}` : ''}</span><span class="faint">${esc(hm(e.start))} to ${e.end ? esc(hm(e.end)) : 'now'}</span><span>${hrs(e.end ? e.hours : entryHours(e))}</span>${!e.end && !(name && e.who.trim().toLowerCase() === name.trim().toLowerCase()) ? `<button class="small ghost" data-a="stopx" data-who="${esc(e.who)}">Stop</button>` : ''}</li>`).join('')}</ul>` : ''}
+    <p class="hint">${esc(TIME_WHO_NOTE)} ${t.incidentId ? 'Start and stop go on the incident log under that name, so they show on that person\'s ICS 214. Costs and Grants can turn finished time into labor costs.' : 'This is a day-to-day task: the time stays on the task. Put the task on an incident for the ICS 214 and Costs.'} No location is recorded.</p>
+    ${E.length ? '<button class="small" data-a="time214">214 lines (CSV)</button>' : ''}`;
 }
 function formHTML() {
   const f = S.form, parent = f.parentId && store.get('tasks', f.parentId), t = f.edit && store.get('tasks', f.edit);
@@ -123,6 +142,7 @@ function formHTML() {
     <label>Details<textarea id="f_detail" rows="3" placeholder="What done looks like, limits, who to work with">${esc(r.detail || '')}</textarea></label>
     ${t ? '' : `<label>To (position, group or person)<input id="f_to" list="toList" placeholder="${parent ? 'Operations Section Chief, Shelter Team, a name' : 'EOC Director, Logistics Section Chief, a name'}" autocomplete="off"></label>`}
     <div class="row"><label>Priority<select id="f_pri">${Object.entries(PRIORITY).map(([k, p]) => `<option value="${k}"${k === (r.priority || 'normal') ? ' selected' : ''}>${p.label}</option>`).join('')}</select></label><label>Due<input id="f_due" type="datetime-local" value="${r.due ? esc(localInput(r.due)) : ''}"></label></div>
+    <label>FEMA PA category (optional, for cost recovery)<select id="f_cat"><option value="">None</option>${Object.entries(PA_CATS).map(([k, l]) => `<option value="${k}"${k === (r.paCat || parent?.paCat || '') ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
     ${!t && !parent ? '<label>Received from (optional)<input id="f_recv" placeholder="Policy Group, County Judge, verbal at 14:05" autocomplete="off"></label>' : ''}
     <p class="hint">From ${esc(me() || 'you (type your name above)')}. ${t ? 'Changes to the task or due time notify the assignee.' : 'The assignee is notified; you are told when it is accepted, needs help or is done.'}</p>
     <div class="btns"><button class="primary" id="f_save">${t ? 'Save' : 'Give task'}</button><button class="ghost" id="f_cancel">Cancel</button></div></div>`;
@@ -159,6 +179,10 @@ $('#side').addEventListener('click', (e) => {
   try {
     if (a === 'sub') { if (!needMe()) return; S.form = { parentId: t.id }; renderSide(); return; }
     if (a === 'edit') { S.form = { edit: t.id }; renderSide(); return; }
+    if (a === 'time214') { download(`${t.code}_214_lines.csv`, time214Rows(t).map(r => r.map(qv).join(',')).join('\r\n')); return; }
+    if (a === 'stopx') { if (!needMe()) return; const who = e.target.closest('[data-who]').dataset.who; if (!confirm(`Stop ${who}'s time on ${t.code}? It is recorded that you stopped it.`)) return; const d = stopWork(t.id, who, me()); toast(`${esc(who)}: ${hrs(d.hours)} on ${esc(t.code)}.`); render(); return; }
+    if (a === 'start') { if (!needMe()) return; startWork(t.id, { who: me(), position: $('#tw_pos')?.value || '' }); toast(`Working on ${esc(t.code)}.${t.incidentId ? ' On the log.' : ''}`); render(); return; }
+    if (a === 'stop') { if (!needMe()) return; const d = stopWork(t.id, me(), me()); toast(`Stopped: ${hrs(d.hours)} on ${esc(t.code)}.`); render(); return; }
     if (a === 'note') { if (!needMe()) return; const v = $('#note').value.trim(); if (!v) return; addNote(t.id, v, me()); toast('Update added.'); document.activeElement?.blur(); render(); return; }
     if (!needMe()) return;
     if (a === 'accept') { setStatus(t.id, 'working', me()); toast(`${esc(t.code)} accepted. ${esc(t.from)} is told.`); }
@@ -184,15 +208,15 @@ function saveForm() {
   const f = S.form, v = (id) => $(`#${id}`)?.value.trim() || '';
   const dueMs = Date.parse(v('f_due')), due = isFinite(dueMs) ? new Date(dueMs).toISOString() : null;
   try {
-    if (f.edit) { editTask(f.edit, { title: v('f_title'), detail: v('f_detail'), priority: v('f_pri'), due }, me()); S.form = null; S.sel = f.edit; render(); toast('Saved.'); return; }
+    if (f.edit) { editTask(f.edit, { title: v('f_title'), detail: v('f_detail'), priority: v('f_pri'), due, paCat: v('f_cat') }, me()); S.form = null; S.sel = f.edit; render(); toast('Saved.'); return; }
     const to = toRecipient(v('f_to'), S.inc, per());
-    const t = createTask({ incidentId: S.inc, parentId: f.parentId, title: v('f_title'), detail: v('f_detail'), priority: v('f_pri'), due, to, receivedFrom: v('f_recv') }, me());
+    const t = createTask({ incidentId: S.inc, parentId: f.parentId, title: v('f_title'), detail: v('f_detail'), priority: v('f_pri'), due, to, receivedFrom: v('f_recv'), paCat: v('f_cat') }, me());
     S.form = null; S.sel = t.id; if (t.parentId) S.open.add(t.parentId);
     render(); toast(`${esc(t.code)} given to ${esc(recipientLabel(t.to))}.${t.toNames.length || t.to.k === 'person' ? ' They are notified.' : ' Nobody holds that seat on the org chart yet; whoever takes it will see it.'}`);
   } catch (err) { toast(esc(err.message), true); }
 }
-for (const c of ['tasks', 'taskupdates', 'tasknotes', 'incidents', 'org', 'roster']) store.on(c, () => { if (c === 'incidents' || c === 'org' || c === 'roster') renderIncidents(); if (S.form || document.activeElement?.closest('#inl, .noteadd')) { renderNotes(); return; } render(); });
-setInterval(() => { if (!S.form && !document.activeElement?.closest('#inl, .noteadd')) render(); }, 60000);
+for (const c of ['tasks', 'taskupdates', 'tasknotes', 'incidents', 'org', 'roster', 'ratelabor']) store.on(c, () => { if (c === 'incidents' || c === 'org' || c === 'roster' || c === 'ratelabor') renderIncidents(); if (S.form || document.activeElement?.closest('#inl, .noteadd')) { renderNotes(); return; } render(); });
+setInterval(() => { if (!S.form && !document.activeElement?.closest('#inl, .noteadd, .tkstart')) render(); }, 60000);
 
 // ── start ───────────────────────────────────────────────────────────────
 const qs = new URLSearchParams(location.search);

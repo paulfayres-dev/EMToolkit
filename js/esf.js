@@ -51,6 +51,8 @@ export const TOOLS = {
   hira: { label: 'Hazard Analysis', href: 'hira.html', icon: '⚖', esf: [5] },
   volunteers: { label: 'Volunteers & CERT', href: 'volunteers.html', icon: '🙋', esf: [6, 7, 15] },
   partner: { label: 'Partner View', href: 'partner.html', icon: '🔗', esf: [5, 7] },
+  structures: { label: 'Structure Inventory', href: 'structures.html', icon: '🏘', esf: [3, 5, 14] },
+  intake: { label: 'Public Damage Reports', href: 'intake.html', icon: '📨', esf: [5, 14, 15] },
   agencies: { label: 'Agencies & Sharing', href: 'agencies.html', icon: '🤝', esf: [5, 7] },
   assign: { label: 'Assignments', href: 'ops.html#assign', icon: '🚒', esf: [4, 9, 13], inc: true },
   publicworks: { label: 'Public Works', href: 'publicworks.html', icon: '🏗', esf: [3], inc: true },

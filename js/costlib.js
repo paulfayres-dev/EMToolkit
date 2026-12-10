@@ -5,6 +5,9 @@
 // Rates are what the agency enters: check FEMA's current Schedule of
 // Equipment Rates and the agency's pay rules before filing.
 
+import { guessMap } from './pwlib.js';
+export { guessMap };
+
 export const DAY = 86400000;
 export const PA_CATS = {
   A: 'A. Debris removal', B: 'B. Emergency protective measures', C: 'C. Roads and bridges', D: 'D. Water control facilities',
@@ -73,6 +76,100 @@ export function linesFromVolunteerHours(hours, existing, { rate, cat = 'B', name
   return hours.filter(h => !h.deleted_at && !h.deletedAt && h.approved_at && n(h.hours) > 0 && !have.has(`vh:${h.id}`))
     .map(h => ({ src: `vh:${h.id}`, kind: 'donated', cat, hours: n(h.hours), rate: n(rate), date: String(h.day || '').slice(0, 10), who: nameOf(h.person_id), desc: `Volunteer labor${h.task ? `: ${h.task}` : ''}`, exercise: !!h.exercise }));
 }
+// ── stored rate lists ──────────────────────────────────────────────────
+/** Shown wherever rates are entered. The Toolkit ships no rate numbers. */
+export const RATE_NOTE = 'Enter current FEMA Schedule of Equipment Rates yourself. The Toolkit does not ship rates because they change.';
+export const RATE_SOURCES = { fema: 'FEMA schedule', local: 'Local' };
+/** Labor rates by position (collection 'ratelabor'). */
+export const LABOR_FIELDS = {
+  position: { label: 'Position', re: /position|title|job|class|role/i },
+  rate: { label: 'Straight rate ($/h)', re: /straight|regular|base|^rate|hourly|wage|pay/i },
+  otRate: { label: 'Overtime rate ($/h)', re: /over.?time|^ot|o\.t\./i },
+  fringe: { label: 'Fringe note', re: /fringe|benefit/i },
+  effective: { label: 'Effective date', re: /effective|date|as.?of|from/i },
+  notes: { label: 'Notes', re: /note|comment/i },
+};
+/** Equipment rates (collection 'rateequip'). */
+export const EQUIP_FIELDS = {
+  code: { label: 'Code', re: /code|cost.?code|^id$|number|no\.?$/i },
+  desc: { label: 'Description', re: /desc|equipment|name|item/i },
+  size: { label: 'Size or class', re: /size|class|capacity|hp|cap/i },
+  rate: { label: 'Hourly rate ($/h)', re: /rate|hourly|\$/i },
+  effective: { label: 'Effective date', re: /effective|date|as.?of|from/i },
+  source: { label: 'Source', re: /source|schedule|origin/i },
+  notes: { label: 'Notes', re: /note|comment/i },
+};
+/** Overtime rate for a labor rate: the one given, else time and a half. */
+export const otRateOf = (r) => (n(r.otRate) > 0 ? n(r.otRate) : r2(n(r.rate) * 1.5));
+/** How a rate list entry is named on a cost line. */
+export function rateLabel(kind, r) {
+  if (!r) return '';
+  return kind === 'equipment' ? `${r.code ? `${r.code} ` : ''}${r.desc || ''}${r.size ? ` (${r.size})` : ''}`.trim() : String(r.position || '');
+}
+const d10 = (x) => String(x || '').slice(0, 10);
+/**
+ * The rate list entry for a position (labor) or code (equipment) that was in
+ * effect on a date: the newest effective date on or before it. Entries with no
+ * effective date count as always in effect. Returns null when none applies.
+ */
+export function matchRate(list, key, onDate = '', kind = 'labor') {
+  const k = String(key || '').trim().toLowerCase(); if (!k) return null;
+  const day = d10(onDate) || '9999-12-31';
+  const hits = list.filter(r => !r.deletedAt && String(kind === 'equipment' ? r.code : r.position || '').trim().toLowerCase() === k && (!r.effective || d10(r.effective) <= day));
+  return hits.sort((a, b) => d10(b.effective).localeCompare(d10(a.effective)))[0] || null;
+}
+/** Rate list records from CSV rows (header first) and a column map. Rows without a position or code, or a rate, are skipped. */
+export function ratesFromRows(kind, rows, map) {
+  const items = []; let skipped = 0;
+  const g = (r, f) => (map[f] >= 0 ? String(r[map[f]] ?? '').trim() : '');
+  const money0 = (x) => { const v = parseFloat(String(x).replace(/[$,\s]/g, '')); return Number.isFinite(v) && v >= 0 ? v : null; };
+  const date = (x) => { if (/^\d{4}-\d\d-\d\d/.test(x)) return x.slice(0, 10); const t = Date.parse(x); return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : ''; };
+  for (const r of rows.slice(1)) {
+    const rate = money0(g(r, 'rate'));
+    if (kind === 'equipment') {
+      const code = g(r, 'code'), desc = g(r, 'desc');
+      if ((!code && !desc) || rate == null) { skipped++; continue; }
+      items.push({ code, desc, size: g(r, 'size'), rate, effective: date(g(r, 'effective')), source: /fema|schedule/i.test(g(r, 'source')) ? 'fema' : 'local', notes: g(r, 'notes') });
+    } else {
+      const position = g(r, 'position');
+      if (!position || rate == null) { skipped++; continue; }
+      items.push({ position, rate, otRate: money0(g(r, 'otRate')), fringe: g(r, 'fringe'), effective: date(g(r, 'effective')), notes: g(r, 'notes') });
+    }
+  }
+  return { items, skipped };
+}
+/** CSV rows (header first) for a rate list; the import reads the same headers back. */
+export function rateRows(kind, list) {
+  const F = kind === 'equipment' ? EQUIP_FIELDS : LABOR_FIELDS;
+  const rows = [Object.values(F).map(f => f.label)];
+  for (const r of list.filter(x => !x.deletedAt)) rows.push(Object.keys(F).map(k => k === 'source' ? RATE_SOURCES[r.source] || r.source || '' : r[k] ?? ''));
+  return rows;
+}
+
+/**
+ * Task time entries as force account labor lines not yet brought in
+ * (src 'tt:<taskId>:<entryId>'). Only closed entries with hours count. The
+ * rate is the labor rate list entry for the entry's position in effect that
+ * day; with none, the line comes in at $0 with needsRate set, to be edited.
+ * Exercise tasks only become exercise lines and real tasks only real lines.
+ */
+export function linesFromTaskTime(tasks, existing, { labor = [], exercise = false, dateOf = d10 } = {}) {
+  const have = new Set(existing.filter(l => !l.deletedAt).map(l => l.src).filter(Boolean));
+  const out = [];
+  for (const t of tasks) {
+    if (t.deletedAt || !!t.exercise !== !!exercise) continue;
+    for (const e of t.time || []) {
+      const src = `tt:${t.id}:${e.id}`;
+      if (!e.end || !(n(e.hours) > 0) || have.has(src)) continue;
+      const date = dateOf(e.start), r = matchRate(labor, e.position, date);
+      out.push({ src, kind: 'labor', cat: t.paCat || 'B', date, hours: n(e.hours), rate: r ? n(r.rate) : 0, otHours: null, otRate: r ? otRateOf(r) : null,
+        rateId: r?.id || null, rateRef: r ? rateLabel('labor', r) : '', rateEff: r?.effective || '', needsRate: !r,
+        who: `${e.who}${e.position ? `, ${e.position}` : ''}`, desc: `Task ${t.code || ''}: ${t.title || ''}`.trim(), taskId: t.id, exercise: !!t.exercise });
+    }
+  }
+  return out;
+}
+
 /** Resource requests with a cost, as lines not yet brought in. */
 export function linesFromRequests(requests, existing) {
   const have = new Set(existing.filter(l => !l.deletedAt).map(l => l.src).filter(Boolean));

@@ -113,6 +113,10 @@ const MODULES = [
     text: 'The EOC on a normal day: weather and hazard levels, equipment checks due, the EOC sign-in sheet, the county event calendar and the daily log, with one button that turns a daily item into an incident and carries its log entries over.' },
   { id: 'volunteers', esf: [6, 7, 15], icon: '🙋', title: 'Volunteers & CERT', href: 'volunteers.html', phases: ['prepare', 'respond', 'recover'],
     text: 'Shared within your agency, with sign-in: CERT and other volunteers with their status, background check and credentials, training from Readiness, deployment by callout, and hours by day and incident that approve into donated-resource value for Costs & Grants.' },
+  { id: 'structures', esf: [3, 5, 14], icon: '🏘', title: 'Structure Inventory', href: 'structures.html', phases: ['prepare', 'recover'],
+    text: 'Every structure in the county from the appraisal district\'s GIS export, with address, improvement value, year built and use, so damage assessors pick a structure and Field fills in the rest. Owner names are dropped on import and never stored. Kept on this device, and shared within your agency with sign-in.' },
+  { id: 'intake', esf: [5, 14, 15], icon: '📨', title: 'Public Damage Reports', href: 'intake.html', phases: ['respond', 'recover'],
+    text: 'Shared within your agency, with sign-in: open a public form residents use to report damage to their home or business, share its link and QR code, and triage what comes in. Send a report to Field for a team to check. Callback numbers stay out of lists and exports.' },
   { id: 'partner', esf: [5, 7], icon: '🔗', title: 'Partner View', href: 'partner.html', phases: ['respond', 'recover'],
     text: 'For partner organizations, with sign-in: what the EOC chooses to publish (situation summary, map points and links) and a place to send requests. Partners see nothing else; the EOC answers requests and copies them into Resource Requests.' },
 ];
@@ -173,12 +177,12 @@ const ORG = [
     { k: 'pg', icon: '🏛', t: 'Policy Group', d: 'Elected and appointed officials: declarations, priorities, policy decisions, approving public messages and spending.', tools: ['policy', 'jic'] }] },
   { g: 'Command Staff', items: [
     { k: 'dir', icon: '⭐', t: 'EOC Director', d: 'Runs the EOC: sets objectives, the schedule and staffing, approves the plan and briefs the Policy Group.', tools: ['control', 'planningp', 'sitrep', 'policy', 'forms', 'daily', 'aar'] },
-    { k: 'pio', icon: '📢', t: 'Public Information', d: 'One voice to the public and the media: warnings, updates and rumor control. ESF 15 supports this position.', tools: ['jic', 'affairs', 'warn', 'evac'] },
+    { k: 'pio', icon: '📢', t: 'Public Information', d: 'One voice to the public and the media: warnings, updates and rumor control. ESF 15 supports this position.', tools: ['jic', 'affairs', 'warn', 'evac', 'intake'] },
     { k: 'safety', icon: '🦺', t: 'Safety', d: 'Watches for hazards to EOC and field staff and can stop unsafe work.', tools: ['field', 'plume'] },
     { k: 'liaison', icon: '🤝', t: 'Liaison', d: 'Point of contact for agency representatives, partners, volunteer groups and mutual aid.', tools: ['staging', 'requests', 'volunteers', 'partner'] }] },
   { g: 'Sections', items: [
     { k: 'ops', icon: '🚒', t: 'Operations', d: 'Directs the ESFs that do the work: field resources, assignments, protective actions.', tools: ['assign', 'field', 'staging', 'publicworks', 'fire', 'health', 'sar', 'hazmat', 'ag', 'energy', 'safety'], esfs: [1, 3, 4, 6, 8, 9, 10, 11, 12, 13, 15] },
-    { k: 'plan', icon: '🅿', t: 'Planning', d: 'Situation and resource status, the planning cycle, the Incident Action Plan and documentation.', tools: ['planningp', 'sitrep', 'boards', 'forms', 'field', 'pda', 'business', 'aar', 'plans'], esfs: [5, 14] },
+    { k: 'plan', icon: '🅿', t: 'Planning', d: 'Situation and resource status, the planning cycle, the Incident Action Plan and documentation.', tools: ['planningp', 'sitrep', 'boards', 'forms', 'field', 'pda', 'structures', 'intake', 'business', 'aar', 'plans'], esfs: [5, 14] },
     { k: 'log', icon: '📦', t: 'Logistics', d: 'Orders, staff, supplies, facilities and communications for the response.', tools: ['requests', 'staging', 'inventory', 'equipment', 'readiness', 'comms'], esfs: [2, 7] },
     { k: 'fin', icon: '💲', t: 'Finance & Admin', d: 'Time, costs, procurement and claims: the records that drive reimbursement.', tools: ['costs'], esfs: [] }] },
 ];

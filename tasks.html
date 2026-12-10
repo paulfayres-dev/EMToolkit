@@ -38,6 +38,8 @@
       <li><b>Delegate</b> by adding subtasks: the Director gives subtasks to section chiefs, chiefs give sub-subtasks to units and people, as many levels deep as needed. Numbers show the chain: T3, T3.1, T3.1.2.</li>
       <li><b>Notifications</b> go only to the people directly on each hand-off. The assignee is told when a task is given, reassigned, changed, reopened or cancelled. The sender, the level above, is told when it is accepted, needs help or is done. A note goes to the other side.</li>
       <li><b>Everyone who has touched a task</b> (gave it, received it or updated it) sees its full history, and the board is open to the whole EOC, so the picture is common.</li>
+      <li><b>Time:</b> press Start work when you begin on a task and Stop work when you stop. Several people can be on one task at once; each sees their own Stop button, and anyone can stop a time left running (it records who stopped it). The task shows total hours and hours per person. Pick your position from the labor rate list if there is one, so Costs and Grants can price the time. Names are the typed "You are" name, not verified. No location is recorded.</li>
+      <li><b>Costs and the ICS 214:</b> on an incident, start and stop go on the incident log under the worker's name, so they appear on that person's ICS 214 Activity Log. "214 lines (CSV)" on a task exports the same lines. On Costs and Grants, "Add labor from task time" turns finished time into force account labor at the position's rate; give the task a FEMA PA category so the cost lands in the right one.</li>
       <li>Task given, done and cancelled go on the incident log. Search covers numbers, words, names, positions and updates.</li>
       <li>No sign-in yet: a notification reaches whoever opens the toolkit under that name, or holding that seat, in this browser. Until the toolkit syncs between computers, use one shared EOC computer or pass backups.</li>
     </ol>
@@ -45,6 +47,7 @@
 </main>
 <datalist id="dirNames"></datalist>
 <datalist id="toList"></datalist>
+<datalist id="posList"></datalist>
 <div id="toast" class="toast hidden" role="status"></div>
 <script type="module" src="js/taskboard.js"></script>
 </body>

@@ -1,0 +1,93 @@
+/* Public Damage Reports (staff inbox). Builds on app.css, shell.css and cloud.css. */
+.inx { overflow-x: hidden; }
+.inwrap { max-width: 1240px; }
+.inx .btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.inx .meta { color: var(--muted); font-size: 12px; }
+.inx .hint { color: var(--muted); font-size: 12px; }
+.inx textarea { width: 100%; margin-top: 4px; background: rgba(5, 9, 14, .6); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; color: var(--text); font: inherit; resize: vertical; }
+.inx button.danger { color: #ff8095; border-color: rgba(255, 59, 92, .45); }
+.inx label > input[type=search] { min-width: 0; }
+
+.intag.ex { display: inline-block; font-size: 10.5px; font-weight: 700; padding: 0 6px; border-radius: 4px; border: 1px dashed #ffd60a; color: #ffd60a; margin: 0 4px; letter-spacing: .04em; vertical-align: middle; }
+.inpill { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--c); color: var(--c); white-space: nowrap; }
+.innew { font-size: 12px; font-weight: 700; background: #4cc9f0; color: #04131c; border-radius: 999px; padding: 1px 8px; text-transform: none; letter-spacing: 0; }
+.inopen { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line-hi); color: var(--muted); text-transform: none; letter-spacing: 0; }
+.inopen.on { border-color: #2ee6a6; color: #2ee6a6; }
+.inexnote { border: 1px dashed #ffd60a; color: #ffe27a; border-radius: 8px; padding: 6px 10px; font-size: 12.5px; margin: 6px 0; }
+
+/* settings card */
+.inlink { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.inlink label { flex: 1 1 320px; min-width: 0; margin: 0; }
+.inlink input { font-family: var(--mono); font-size: 12px; }
+.insetform { display: grid; gap: 4px; max-width: 720px; margin-top: 8px; }
+.inx .clcheck input, .incard .clcheck input { width: auto; flex: none; margin: 2px 0 0; }
+.inx .clcheck { color: var(--text); }
+.insetform .inrow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#setup details > summary { cursor: pointer; margin-top: 8px; font-weight: 600; }
+
+/* inbox */
+.inhead { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 8px; }
+.inhead h2 { font-size: 16px; margin: 0; display: flex; gap: 8px; align-items: center; }
+.inhead .btns { margin-left: auto; }
+.inx .clfilters label { min-width: 0; }
+.inx .clfilters #lastAt { align-self: center; }
+.inmapwrap { margin: 0 0 12px; }
+#inmap { height: 280px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.inmapnote { margin: 4px 2px 0; }
+.ingrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.inlist { display: grid; gap: 6px; max-height: 70vh; overflow-y: auto; padding-right: 2px; }
+.inrowb { display: grid; gap: 4px; width: 100%; text-align: left; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line); border-left: 4px solid var(--dc); background: var(--card); color: var(--text); }
+.inrowb.on { border-color: var(--accent); border-left-color: var(--dc); background: rgba(76, 201, 240, .1); }
+.inr1, .inr2 { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; min-width: 0; }
+.inref { font-family: var(--mono); letter-spacing: .05em; }
+.intime { margin-left: auto; color: var(--muted); font-size: 12px; }
+.inaddr { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.indetail { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: rgba(5, 9, 14, .35); position: sticky; top: 70px; max-height: calc(100vh - 84px); overflow-y: auto; }
+.indetail:focus { outline: none; }
+.indempty { margin: 20px 0; text-align: center; }
+.indh { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.indh h3 { margin: 0; font-family: var(--mono); font-size: 18px; letter-spacing: .06em; }
+.indh [data-close] { margin-left: auto; }
+.infacts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 6px 14px; margin: 10px 0; }
+.infacts div { min-width: 0; }
+.infacts dt { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.infacts dd { margin: 1px 0 0; overflow-wrap: anywhere; }
+.infacts a { color: var(--accent); }
+.indesc { white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px 10px; border-radius: 8px; background: rgba(0, 0, 0, .25); border: 1px solid var(--line); margin: 6px 0; }
+.inphoto { display: block; margin: 8px 0; }
+.inphoto img { display: block; max-width: 100%; max-height: 420px; border-radius: 8px; border: 1px solid var(--line); }
+.innote { font-size: 12.5px; overflow-wrap: anywhere; }
+.inacts { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 6px; display: grid; gap: 8px; }
+.indup { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; }
+.indup label { flex: 1 1 220px; min-width: 0; margin: 0; }
+.inret { margin-top: 14px; }
+
+/* overlays */
+.inmodal { position: fixed; inset: 0; z-index: 60; background: rgba(5, 9, 14, .78); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.inmodal.hidden { display: none; }
+.incard, .inqrcard { background: var(--panel-solid, #0d131c); border: 1px solid var(--line-hi); border-radius: 12px; padding: 16px 18px; width: 100%; max-width: 520px; max-height: 100%; overflow: auto; }
+.incard h2 { margin: 0 0 6px; font-size: 17px; }
+.incard .btns { margin-top: 12px; }
+.inqrcard { text-align: center; max-width: 420px; }
+.inqrcard h2 { margin: 4px 0; font-size: 18px; }
+.inqr { background: #fff; border-radius: 8px; padding: 8px; margin: 12px auto; width: min(300px, 100%); }
+.inqr svg { width: 100%; height: auto; display: block; }
+.inqrurl { word-break: break-all; font-size: 11px; font-family: var(--mono); }
+.inqrcard .btns { justify-content: center; }
+
+.inx .rhow { margin-top: 16px; border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; font-size: 12.5px; }
+.inx .rhow summary { cursor: pointer; font-weight: 600; }
+.inx .rhow li { margin: 4px 0; }
+
+@media (max-width: 900px) {
+  .ingrid { grid-template-columns: minmax(0, 1fr); }
+  .inlist { max-height: none; overflow: visible; }
+  .indetail { position: static; max-height: none; }
+  #inmap { height: 260px; }
+}
+@media (max-width: 520px) {
+  .insetform .inrow { grid-template-columns: 1fr; }
+  .inhead .btns { margin-left: 0; }
+  .inx .clfilters label { flex: 1 1 140px; }
+  .inx .clfilters input, .inx .clfilters select { width: 100%; }
+}

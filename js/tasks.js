@@ -67,7 +67,7 @@ function log(t, text, by) {
  * New task, or a subtask when parentId is given. `to` is a recipient from
  * messaging.toRecipient (person, position or group).
  */
-export function createTask({ incidentId = null, parentId = null, title, detail = '', priority = 'normal', due = null, to, receivedFrom = '' }, by = currentUser()) {
+export function createTask({ incidentId = null, parentId = null, title, detail = '', priority = 'normal', due = null, to, receivedFrom = '', paCat = '' }, by = currentUser()) {
   if (!by) throw new Error('Type your name in "You are" first, so the task is from you.');
   if (!String(title || '').trim()) throw new Error('Say what needs doing.');
   if (!to?.v) throw new Error('Who is it for? Pick a position, a group or a person.');
@@ -80,7 +80,7 @@ export function createTask({ incidentId = null, parentId = null, title, detail =
   const code = parent ? `${parent.code}.${seq}` : `T${seq}`;
   const t = store.put('tasks', {
     incidentId: incId || null, parentId: parent?.id || null, rootId: parent ? (parent.rootId || parent.id) : null, depth: parent ? (parent.depth || 0) + 1 : 0, seq, code,
-    title: title.trim(), detail: detail.trim(), priority, due: due || null, to, toNames: membersOf(to), receivedFrom: receivedFrom.trim(),
+    title: title.trim(), detail: detail.trim(), priority, due: due || null, paCat: paCat || (parent?.paCat || ''), to, toNames: membersOf(to), receivedFrom: receivedFrom.trim(),
     from: by.trim(), fromPosition: positionOf(by, incId) || '', status: 'new', createdAt: now(), exercise: !!(parent ? parent.exercise : inc?.exercise),
   });
   if (!parent) store.put('tasks', { id: t.id, rootId: t.id });
@@ -136,9 +136,71 @@ export function editTask(id, fields, by = currentUser()) {
   const ch = Object.entries(fields).filter(([k, v]) => (t[k] || '') !== (v || ''));
   if (!ch.length) return t;
   const r = store.put('tasks', Object.fromEntries([['id', id], ...ch]));
-  update(r, 'edited', `Changed ${ch.map(([k]) => ({ title: 'the task', detail: 'details', due: 'due time', priority: 'priority' })[k] || k).join(', ')}.`, by);
+  update(r, 'edited', `Changed ${ch.map(([k]) => ({ title: 'the task', detail: 'details', due: 'due time', priority: 'priority', paCat: 'PA category' })[k] || k).join(', ')}.`, by);
   if (ch.some(([k]) => k === 'due' || k === 'title')) notify(r, r.to, 'edited', `${r.code} changed by ${by}: ${r.title}${r.due ? `, due ${new Date(r.due).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}` : ''}`, by);
   return r;
+}
+
+// ── time on a task ──────────────────────────────────────────────────────
+// Each task keeps a list of time entries: { id, who, whoTyped, position,
+// start, end, hours, stoppedBy }. "who" is the name typed in "You are" on this
+// device: typed, not verified. No location is recorded. Starting and stopping
+// work go on the incident log from that person, so they appear on their
+// ICS 214 Activity Log; tasks with no incident keep the time on the task only.
+export const TIME_WHO_NOTE = 'Names are what was typed in "You are" on this device. They are not verified.';
+const r2 = (x) => Math.round(x * 100) / 100;
+/** Hours in one entry; an open entry counts up to `at`. */
+export function entryHours(e, at = Date.now()) {
+  const s = Date.parse(e.start), en = e.end ? Date.parse(e.end) : at;
+  return Number.isFinite(s) && Number.isFinite(en) && en > s ? r2((en - s) / 3600000) : 0;
+}
+/** The open entry for this person on a task, if any. */
+export const openEntryOf = (t, who) => (t?.time || []).find(e => !e.end && same(e.who, who)) || null;
+/** Total hours on a task and by person (open entries count up to `at`), and who is working now. */
+export function timeTotals(entries = [], at = Date.now()) {
+  const by = new Map();
+  let hours = 0, open = 0;
+  for (const e of entries) {
+    const h = entryHours(e, at), k = lc(e.who) || '?';
+    hours += h; if (!e.end) open++;
+    const p = by.get(k) || { who: e.who || '?', hours: 0, open: false, positions: new Set() };
+    p.hours += h; if (!e.end) p.open = true; if (e.position) p.positions.add(e.position);
+    by.set(k, p);
+  }
+  const people = [...by.values()].map(p => ({ ...p, hours: r2(p.hours), positions: [...p.positions] })).sort((a, b) => b.hours - a.hours);
+  return { hours: r2(hours), open, people };
+}
+/** ICS 214 style lines for a task's time: one for each start and stop. */
+export function time214Rows(t) {
+  const rows = [['Date/Time', 'Name (typed, not verified)', 'Position', 'Notable Activities', 'Hours', 'Exercise']];
+  const ev = [];
+  for (const e of t.time || []) {
+    ev.push([e.start, e.who, e.position || '', `Started work on task ${t.code}: ${t.title}`, '']);
+    if (e.end) ev.push([e.end, e.who, e.position || '', `Stopped work on task ${t.code}: ${t.title}${e.stoppedBy && !same(e.stoppedBy, e.who) ? ` (stopped by ${e.stoppedBy})` : ''}`, e.hours]);
+  }
+  ev.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+  return [rows[0], ...ev.map(r => [...r, t.exercise ? 'yes' : ''])];
+}
+/** Start work on a task as `who`. One open entry per person per task. */
+export function startWork(id, { who = currentUser(), position = '' } = {}, at = now()) {
+  if (!who?.trim()) throw new Error('Type your name in "You are" first, so the time is yours.');
+  const t = store.get('tasks', id); if (!t) throw new Error('That task is gone.');
+  if (openEntryOf(t, who)) throw new Error(`${who} is already working on ${t.code}.`);
+  const e = { id: store.uuid(), who: who.trim(), whoTyped: true, position: (position || '').trim(), start: at, end: null, hours: null };
+  const r = store.put('tasks', { id, time: [...(t.time || []), e] });
+  update(r, 'time', `Started work${e.position ? ` as ${e.position}` : ''}.`, who);
+  log(r, `Started work on task ${r.code}: ${r.title}${e.position ? ` (as ${e.position})` : ''}.`, who);
+  return e;
+}
+/** Stop the open entry of `who` on a task. `by` is whoever pressed Stop. */
+export function stopWork(id, who = currentUser(), by = currentUser() || who, at = now()) {
+  const t = store.get('tasks', id); if (!t) throw new Error('That task is gone.');
+  const e = openEntryOf(t, who); if (!e) throw new Error(`${who || 'Nobody'} is not working on ${t.code}.`);
+  const done = { ...e, end: at, hours: entryHours({ ...e, end: at }), stoppedBy: by || who };
+  const r = store.put('tasks', { id, time: (t.time || []).map(x => x.id === e.id ? done : x) });
+  update(r, 'time', `Stopped work: ${done.hours} h${same(by, who) ? '' : ` (${e.who}, stopped by ${by})`}.`, by || who);
+  log(r, `Stopped work on task ${r.code}: ${r.title} (${done.hours} h).${same(by, who) ? '' : ` Stopped by ${by}.`}`, e.who);
+  return done;
 }
 
 // ── notifications ───────────────────────────────────────────────────────
@@ -156,5 +218,5 @@ export function markNotesRead(name = currentUser(), taskId = null) {
 
 /** Search text for a task: number, words, who, and its updates. */
 export function searchText(t) {
-  return [t.code, t.title, t.detail, t.from, t.fromPosition, toLabel(t), ...(t.toNames || []), t.receivedFrom, T_STATUS[t.status]?.label, ...updatesOf(t.id).map(u => `${u.by} ${u.text}`)].join(' ').toLowerCase();
+  return [t.code, t.title, t.detail, t.from, t.fromPosition, toLabel(t), ...(t.toNames || []), ...(t.time || []).map(e => e.who), t.receivedFrom, T_STATUS[t.status]?.label, ...updatesOf(t.id).map(u => `${u.by} ${u.text}`)].join(' ').toLowerCase();
 }
