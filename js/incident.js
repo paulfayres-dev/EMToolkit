@@ -9,6 +9,7 @@ import { currentPeriodOf } from './periods.js';
 import { LEVELS, levelText, meansOf } from './eocstatus.js';
 import { hm, md, zoneAbbr } from './when.js';
 import * as A from './activation.js';
+import { LIFELINES, LL_STATUS, lifelinesNow } from './sitreplib.js';
 
 mountShell({ module: 'incident' });
 const $ = (s, r = document) => r.querySelector(s);
@@ -138,12 +139,37 @@ function renderHist() {
     ${h.map(a => `<tr><td>${a.exercise ? EX : ''}<b>${esc(A.shortOf(a))}</b>${a.kind === 'eoc' && a.levelChanges?.length ? ` <span class="faint">${a.levelChanges.length} level change${a.levelChanges.length === 1 ? '' : 's'}</span>` : ''}</td><td>${esc(at(a.activatedAt))}</td><td>${a.deactivatedAt ? esc(at(a.deactivatedAt)) : '<b class="okl">Active</b>'}</td><td data-hclock="${a.deactivatedAt ? '' : a.id}">${esc(A.elapsed(a))}</td><td class="hide-s">${esc(a.activatedBy)}${a.deactivatedBy ? ` / ${esc(a.deactivatedBy)}` : ''}</td></tr>`).join('')}</tbody></table></div>`
     : '<p class="hint">Nothing activated for this incident yet.</p>';
 }
+// The ESF pages that work each lifeline (FEMA Community Lifelines Toolkit 2.1 crosswalk, simplified).
+const LL_ESF = {
+  safety: [['Firefighting', 'firefighting.html', 4], ['Search & Rescue', 'sar.html', 9], ['Public Safety', 'safety.html', 13]],
+  food: [['Evacuation & Shelter', 'evacuation.html', 6], ['Agriculture & Animals', 'ag.html', 11], ['Business', 'business.html', 14]],
+  health: [['Public Health & Medical', 'health.html', 8]],
+  energy: [['Energy', 'energy.html', 12]],
+  comms: [['Communications', 'comms.html', 2]],
+  transport: [['Road Closures', 'roads.html', 1], ['Transportation', 'transport.html', 1]],
+  hazmat: [['Oil & Hazmat', 'hazmat.html', 10], ['Hazmat Plume', 'plume.html', 10]],
+  water: [['Public Works', 'publicworks.html', 3]],
+};
+function renderLifelines() {
+  const inc = cur(); if (!inc) return;
+  const now = lifelinesNow(store.list('lifelines', r => r.incidentId === inc.id));
+  const q = `?incident=${encodeURIComponent(inc.id)}`;
+  $('#llSet').href = `sitrep.html${q}`;
+  $('#ll').innerHTML = Object.entries(LIFELINES).map(([k, L]) => {
+    const r = now[k], st = LL_STATUS[r?.status] || LL_STATUS.unknown;
+    const when = r ? `${md(new Date(r.at))} ${hm(new Date(r.at))}` : '';
+    return `<div class="llcard" style="--c:${st.color}"><div class="llhead"><span class="llic" aria-hidden="true">${L.icon}</span><b>${esc(L.label)}</b></div>
+      <div class="llst"><i></i>${esc(st.label)}${when ? ` <small>${esc(when)}</small>` : ''}</div>
+      ${r?.note ? `<div class="llnote">${esc(r.note)}</div>` : ''}
+      <div class="llesf">${(LL_ESF[k] || []).map(([t, h, n]) => `<a href="${h}${q}" title="ESF ${n}">${esc(t)}</a>`).join('')}</div></div>`;
+  }).join('');
+}
 function render() {
   renderPick(); renderHead();
   if (!S.inc) return;
   $('#ics').innerHTML = ICS.map(tile).join('');
   $('#rec').innerHTML = REC.map(tile).join('');
-  renderActs(); renderHist();
+  renderLifelines(); renderActs(); renderHist();
 }
 function tick() {
   const now = Date.now();
@@ -152,6 +178,7 @@ function tick() {
   document.querySelectorAll('[data-since]').forEach(el => { el.textContent = A.duration(now - +el.dataset.since); });
 }
 setInterval(tick, 30000);
+store.on('lifelines', () => { if (S.inc) renderLifelines(); });
 
 // ── the modal: activate, notify, deactivate ──────────────────────────────
 function notifyOptions(kind) {
