@@ -61,7 +61,8 @@
         <div class="body">
           <label>Today's NFDRS forecast fire danger</label>
           <div class="wfdanger" id="dangerRow"></div>
-          <p class="hint">The plan's primary trigger (NFDRS, from the Energy Release Component and Burning Index). Read it off the <a href="https://twc.tamu.edu/tfs/rawsd/" target="_blank" rel="noopener">TFS forecast fire danger map</a> and set it here. TFS publishes it as a picture, not as data, so it is set by hand.</p>
+          <div class="wfsuggest" id="nfSuggest" aria-live="polite"></div>
+          <p class="hint">The plan's primary trigger (NFDRS, from the Energy Release Component and Burning Index). You set it: the forecast shown above is a suggestion, and "Use this" only fills in the pick. Check it on the <a href="https://twc.tamu.edu/tfs/rawsd/" target="_blank" rel="noopener">TFS forecast fire danger map</a>.</p>
           <label>Treat as Red Flag</label>
           <div class="wfseg" role="group" aria-label="Treat as Red Flag" id="rfRow">
             <button data-rf="auto" class="on">Auto (NWS)</button><button data-rf="yes">Yes</button><button data-rf="no">No</button>

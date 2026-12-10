@@ -8,6 +8,7 @@
 // in their own email program.
 
 import { encode as qrEncode } from './qr.js';
+import { SFP_COLORS, bandWords } from './nfdrsfeeds.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const num = (v) => (v === '' || v == null || !isFinite(+v) ? null : +v);
@@ -75,6 +76,8 @@ export const CELL = {
   kbdi: (k) => (num(k) == null ? null : +k >= 575 ? { color: '#d99594', word: 'Drought' } : { color: '#c2d69b', word: 'Below drought' }),
   pct: (p) => { const L = levelOfPercentile(p); return L ? { color: L.color, word: `Level ${L.n} ${L.name}` } : null; },
   level: (n) => { const L = levelN(n); return L ? { color: L.color, word: `Level ${L.n} ${L.name}` } : null; },
+  /** A percentile class 1 to 5 (TFS map class, or worked out from FEMS percentile levels) in the same colors as the levels. */
+  cls: (n) => CELL.level(n),
 };
 /** Response category colors in the sample (Routine green to Enhanced red). */
 export const CATEGORY_LEVEL = { 'Routine Operations': 1, 'Increased Awareness': 3, 'Proactive Response': 4, 'Enhanced Response': 5 };
@@ -212,7 +215,7 @@ export const TFS_MAPS = [
   { key: 'bifcstper', label: 'Forecast BI percentile', url: `${TFS}bifcstper.png` },
 ];
 export const FUEL_SOURCES = {
-  kbdi: 'https://twc.tamu.edu/tfs/kbdi_daily/', fm10: `${TFS}Tenfcstper.png`, fm100: `${TFS}hundfcstper.png`, fm1000: `${TFS}thouper.png`,
+  kbdi: 'https://twc.tamu.edu/tfs/kbdi_daily/', fm1: `${TFS}onefcst.png`, fm10: `${TFS}Tenfcstper.png`, fm100: `${TFS}hundfcstper.png`, fm1000: `${TFS}thouper.png`,
   dryness: `${TFS}dryfcst.png`, erc: `${TFS}ercfcstper.png`, bi: `${TFS}bifcstper.png`, sfp: 'https://ticc.tamu.edu/',
 };
 /** Device settings for the page, all blank except public links. */
@@ -596,7 +599,7 @@ export function blankAnalysis(date) {
   return {
     date, nfdrs: null, nfdrsSrc: '', circ: {}, circOther: '', redFlag: false,
     response: { category: '', actions: [], source: 'manual', reasons: [] },
-    fuel: { kbdiAvg: '', kbdiMin: '', kbdiMax: '', fm10: '', fm100: '', fm1000: '', dryness: '', erc: '', ercPct: '', bi: '', biPct: '', sfp: '', levels: {} },
+    fuel: { kbdiAvg: '', kbdiMin: '', kbdiMax: '', fm1: '', fm10: '', fm100: '', fm1000: '', dryness: '', erc: '', ercPct: '', ercClass: '', bi: '', biPct: '', biClass: '', sfp: '', sfpCode: '', sfpDays: [], levels: {} },
     wx: { tmax: '', rhmin: '', wind: '', gust: '', wind20: '', skyMin: '', skyMax: '', haines: '', levels: {} },
     src: {}, sigfireIds: null, notes: '',
   };
@@ -629,21 +632,41 @@ export const DEFINITIONS = [
   ['Temperature', '90° Fahrenheit or higher meets the critical fire weather threshold.'],
 ];
 const v0 = (x, unit = '') => (x === '' || x == null ? 'N/A' : `${x}${unit}`);
+const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** The 7-day SFP as one short line: "Thu Very dry · Fri Dry · Sat Dry (CRITICAL trigger) ...". */
+export function sfpStrip(days) {
+  if (!Array.isArray(days) || !days.length) return '';
+  return days.map(d => { const p = ymdParts(d.date); const w = p ? WD[new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay()] : `Day ${d.day}`; return `${w} ${d.na ? 'n/a' : d.valid === false ? 'not issued' : d.word}${d.trigger ? ` (${d.trigger.type} trigger)` : ''}`; }).join(' · ');
+}
+/** One line per data source behind the fuel values that were filled in automatically. */
+export function fuelSourcesText(a) {
+  const seen = new Set();
+  for (const [k, v] of Object.entries(a.src || {})) {
+    if (!v?.auto || k === 'wx' || k === 'kbdi' || v.typed) continue;
+    seen.add([v.source, (v.stations || []).join('; '), v.model, v.valid ? `valid ${v.valid}` : ''].filter(Boolean).join(', '));
+  }
+  return [...seen].join('. ');
+}
 /** The rows of the fuel and weather tables: [{label, link, cells:[{text, cell}]}]. Shared by HTML and PDF. */
 export function analysisRows(a, trend = null) {
   const f = a.fuel || {}, w = a.wx || {}, lv = (k, src) => (src.levels?.[k] ? CELL.level(src.levels[k]) : null);
   const kb = CELL.kbdi(f.kbdiAvg);
   const ercL = levelOfPercentile(f.ercPct), biL = levelOfPercentile(f.biPct);
+  // An exact percentile (typed) wins; else the class from the data feed (a band, not a number).
+  const pctText = (p, c) => (num(p) != null ? ` (${p}th percentile)` : levelN(c) ? ` (${bandWords(+c)})` : '');
+  const pctCell = (p, c, L0) => (L0 ? CELL.pct(p) : levelN(c) ? CELL.cls(+c) : null);
+  const sfpCell = lv('sfp', f) || (num(f.sfpCode) != null && SFP_COLORS[f.sfpCode] ? { color: SFP_COLORS[f.sfpCode], word: '' } : null);
   const fuel = [
     { label: 'Keetch-Byram Drought Index (KBDI)', link: FUEL_SOURCES.kbdi, cells: [
       { text: `Average: ${v0(f.kbdiAvg)}`, cell: kb }, { text: `Range: ${f.kbdiMin !== '' && f.kbdiMax !== '' && f.kbdiMin != null && f.kbdiMax != null ? `${f.kbdiMin} - ${f.kbdiMax}` : 'N/A'}`, cell: kb }, { text: `Trend: ${trend ? trend.text : 'N/A'}`, cell: kb }] },
+    ...(f.fm1 !== '' && f.fm1 != null ? [{ label: '1-Hour Fuel Moisture', link: FUEL_SOURCES.fm1, cells: [{ text: `Value: ${v0(f.fm1)}`, cell: null }] }] : []),
     { label: '10-Hour Fuel Moisture', link: FUEL_SOURCES.fm10, cells: [{ text: `Value: ${v0(f.fm10)}`, cell: lv('fm10', f) }] },
     { label: '100-Hour Fuel Moisture', link: FUEL_SOURCES.fm100, cells: [{ text: `Value: ${v0(f.fm100)}`, cell: lv('fm100', f) }] },
     { label: '1000-Hour Fuel Moisture', link: FUEL_SOURCES.fm1000, cells: [{ text: `Value: ${v0(f.fm1000)}`, cell: lv('fm1000', f) }] },
     { label: 'Forecast Fuel Dryness', link: FUEL_SOURCES.dryness, cells: [{ text: f.dryness ? `“${f.dryness}”` : 'N/A', cell: lv('dryness', f) }] },
-    { label: 'Forecast Energy Release Component (ERC)', link: FUEL_SOURCES.erc, cells: [{ text: `Value: ${v0(f.erc)}${num(f.ercPct) != null ? ` (${f.ercPct}th percentile)` : ''}`, cell: ercL ? CELL.pct(f.ercPct) : null }] },
-    { label: 'Forecast Burning Index (BI)', link: FUEL_SOURCES.bi, cells: [{ text: `Value: ${v0(f.bi)}${num(f.biPct) != null ? ` (${f.biPct}th percentile)` : ''}`, cell: biL ? CELL.pct(f.biPct) : null }] },
-    { label: 'Significant Fire Potential (SFP)', link: FUEL_SOURCES.sfp, cells: [{ text: f.sfp ? `“${f.sfp}”` : 'N/A', cell: lv('sfp', f) }] },
+    { label: 'Forecast Energy Release Component (ERC)', link: FUEL_SOURCES.erc, cells: [{ text: `Value: ${v0(f.erc)}${pctText(f.ercPct, f.ercClass)}`, cell: pctCell(f.ercPct, f.ercClass, ercL) }] },
+    { label: 'Forecast Burning Index (BI)', link: FUEL_SOURCES.bi, cells: [{ text: `Value: ${v0(f.bi)}${pctText(f.biPct, f.biClass)}`, cell: pctCell(f.biPct, f.biClass, biL) }] },
+    { label: 'Significant Fire Potential (SFP)', link: FUEL_SOURCES.sfp, cells: [{ text: f.sfp ? `“${f.sfp}”` : 'N/A', cell: sfpCell, sub: sfpStrip(f.sfpDays) }] },
   ];
   const wx = [
     { label: 'Temperature', cells: [{ text: `Afternoon Max: ${v0(w.tmax, '° F')}`, cell: CELL.temp(w.tmax) }] },
@@ -665,7 +688,7 @@ const S = {
   lab: 'border:1px solid #000;padding:3px 6px;text-align:center;background:#dbe5f1',
 };
 const wordTag = (c) => (c?.word ? ` <span style="font-size:8pt;font-weight:700">[${esc(c.word)}]</span>` : '');
-const cellTd = (c, colspan = 1) => `<td colspan="${colspan}" style="${S.td};background:${c.cell?.color || '#fff'}">${esc(c.text)}${wordTag(c.cell)}</td>`;
+const cellTd = (c, colspan = 1) => `<td colspan="${colspan}" style="${S.td};background:${c.cell?.color || '#fff'}">${esc(c.text)}${wordTag(c.cell)}${c.sub ? `<br><span style="font-size:8pt">${esc(c.sub)}</span>` : ''}</td>`;
 /** Letterhead HTML. Logos are data URLs (page) or cid: references (email). */
 export function letterheadHtml(s, { logoL = '', logoR = '' } = {}) {
   s = withDefaults(s);
@@ -702,7 +725,7 @@ export function analysisHtml(a, { settings = {}, trend = null, fires = [], photo
   const p2 = head
     + `<table style="${S.tab}"><tr><td colspan="4" style="${S.bar}">Fuel Analysis</td></tr>${rowsHtml(R.fuel)}</table>`
     + `<table style="${S.tab}"><tr><td colspan="4" style="${S.bar}">Weather Analysis</td></tr>${rowsHtml(R.wx)}</table>`
-    + `<p style="font-size:8.5pt;margin:2px 0 8px">Colors follow the reference thresholds (Reference Material). The bracketed word gives the same level in words.${a.src?.wx?.auto ? ` Weather values: ${esc(a.src.wx.source || 'NWS')}, ${esc(a.src.wx.at || '')}.` : ''}</p>`
+    + `<p style="font-size:8.5pt;margin:2px 0 8px">Colors follow the reference thresholds (Reference Material). The bracketed word gives the same level in words.${fuelSourcesText(a) ? ` Fuel values: ${esc(fuelSourcesText(a))}.` : ''}${a.src?.wx?.auto ? ` Weather values: ${esc(a.src.wx.source || 'NWS')}, ${esc(a.src.wx.at || '')}.` : ''}</p>`
     + `<table style="width:100%;border-collapse:collapse"><tr><td style="width:50%;vertical-align:top;padding-right:4px"><a href="${esc(s.links.spcPage)}" style="color:#0000ee;font-size:9pt"><img class="fwmap" src="${esc(SPC_DAY1_IMG)}" alt="SPC Day 1 fire weather outlook" style="width:100%;height:auto;border:0;display:block">SPC Day 1 fire weather outlook</a></td><td style="width:50%;vertical-align:top;padding-left:4px;font-size:9pt">${link(s.links.nwsFire, 'NWS fire weather risk graphic')}<br><span style="color:#444">Open the link for today's graphic.</span></td></tr></table>`;
   const firePages = fires.map((f) => {
     const yr = String(f.start || '').slice(0, 4);
@@ -732,7 +755,8 @@ export function analysisText(a, { trend = null, fires = [], exercise = false } =
   const circ = CIRCUMSTANCES.filter(c => a.circ?.[c.k]).map(c => c.label).concat(a.redFlag ? ['Red Flag Warning'] : []).concat(a.circOther ? [a.circOther] : []);
   out.push(`Accentuating circumstances: ${circ.join('; ') || 'None noted'}`, `Response category: ${a.response?.category || 'Not set'}`);
   for (const x of a.response?.actions || []) out.push(`* ${x}`);
-  out.push('', 'FUEL ANALYSIS'); for (const r of R.fuel) out.push(`${r.label}: ${r.cells.map(c => `${c.text}${c.cell?.word ? ` [${c.cell.word}]` : ''}`).join('; ')}`);
+  out.push('', 'FUEL ANALYSIS'); for (const r of R.fuel) out.push(`${r.label}: ${r.cells.map(c => `${c.text}${c.cell?.word ? ` [${c.cell.word}]` : ''}${c.sub ? ` (next days: ${c.sub})` : ''}`).join('; ')}`);
+  if (fuelSourcesText(a)) out.push(`Fuel values: ${fuelSourcesText(a)}.`);
   out.push('', 'WEATHER ANALYSIS'); for (const r of R.wx) out.push(`${r.label}: ${r.cells.map(c => `${c.text}${c.cell?.word ? ` [${c.cell.word}]` : ''}`).join('; ')}`);
   if (fires.length) { out.push('', 'SIGNIFICANT WILDLAND FIRES'); for (const f of fires) out.push(`${f.name}: ${fireWhen(f.start)}, ${f.approx ? '~' : ''}${v0(f.acres)} acres, cause ${f.cause || 'N/A'}`); }
   if (exercise) out.push('', EXERCISE_LINE);
@@ -744,7 +768,7 @@ export function analysesCsv(list) {
   return toCsv([FWA_COLS, ...sorted.map(a => {
     const f = a.fuel || {}, w = a.wx || {}, L = levelN(a.nfdrs), tr = kbdiTrend(a.date, f.kbdiAvg, sorted);
     const srcs = Object.entries(a.src || {}).map(([k, v]) => `${k}: ${v.auto ? 'auto' : 'manual'}${v.source ? ` (${v.source}${v.at ? ` ${v.at}` : ''})` : ''}`).join('; ');
-    return [a.date, a.nfdrs || '', L?.name || '', a.response?.category || '', f.kbdiAvg, f.kbdiMin, f.kbdiMax, tr ? tr.text : '', f.fm10, f.fm100, f.fm1000, f.dryness, f.erc, f.ercPct, levelOfPercentile(f.ercPct)?.n || '', f.bi, f.biPct, levelOfPercentile(f.biPct)?.n || '', f.sfp, w.tmax, w.rhmin, w.wind, w.gust, w.wind20, skyText(num(w.skyMin), num(w.skyMax)), w.haines, srcs, a.by ? `${a.by} (typed)` : '', a.exercise ? 'yes' : 'no'];
+    return [a.date, a.nfdrs || '', L?.name || '', a.response?.category || '', f.kbdiAvg, f.kbdiMin, f.kbdiMax, tr ? tr.text : '', f.fm10, f.fm100, f.fm1000, f.dryness, f.erc, f.ercPct, levelOfPercentile(f.ercPct)?.n || f.ercClass || '', f.bi, f.biPct, levelOfPercentile(f.biPct)?.n || f.biClass || '', f.sfp, w.tmax, w.rhmin, w.wind, w.gust, w.wind20, skyText(num(w.skyMin), num(w.skyMax)), w.haines, srcs, a.by ? `${a.by} (typed)` : '', a.exercise ? 'yes' : 'no'];
   })]);
 }
 
@@ -983,7 +1007,7 @@ export function analysisPdf(a, { settings = {}, trend = null, fires = [], images
   y = start(); const R = analysisRows(a, trend), LW = 190, VW = W - LW;
   const row = (r) => {
     const n = r.cells.length, cw = n === 2 ? [VW * 2 / 3, VW / 3] : Array(n).fill(VW / n);
-    const tx = (c) => `${c.text}${c.cell?.word ? `  [${c.cell.word}]` : ''}`;
+    const tx = (c) => `${c.text}${c.cell?.word ? `  [${c.cell.word}]` : ''}${c.sub ? `  ${c.sub}` : ''}`;
     const lines = Math.max(wrapText(r.label, 9.5, LW - 8).length, ...r.cells.map((c, i) => wrapText(tx(c), 9.5, cw[i] - 8).length));
     const lh = Math.max(18, lines * 11.5 + 6); let x = M + LW;
     box(y, r.label, { x: M, w: LW, h: lh, fill: '#dbe5f1', size: 9.5, url: r.link || '' });
@@ -992,7 +1016,7 @@ export function analysisPdf(a, { settings = {}, trend = null, fires = [], images
   };
   y = bar(y, 'Fuel Analysis'); R.fuel.forEach(row); y += 12;
   y = bar(y, 'Weather Analysis'); R.wx.forEach(row); y += 6;
-  y += pdf.para(M, y, `Colors follow the reference thresholds; the bracketed word gives the same level in words.${a.src?.wx?.auto ? ` Weather values: ${a.src.wx.source || 'NWS'}, ${a.src.wx.at || ''}.` : ''}`, { size: 8.5, width: W }) + 8;
+  y += pdf.para(M, y, `Colors follow the reference thresholds; the bracketed word gives the same level in words.${fuelSourcesText(a) ? ` Fuel values: ${fuelSourcesText(a)}.` : ''}${a.src?.wx?.auto ? ` Weather values: ${a.src.wx.source || 'NWS'}, ${a.src.wx.at || ''}.` : ''}`, { size: 8.5, width: W }) + 8;
   y = box(y, 'SPC Day 1 fire weather outlook (open the link)', { url: s.links.spcPage, size: 9.5 });
   y = box(y, 'NWS fire weather risk graphic (open the link)', { url: s.links.nwsFire, size: 9.5 });
   // significant fires

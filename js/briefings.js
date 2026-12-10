@@ -26,14 +26,14 @@ const needMe = () => { if (me()) return true; toast('Type your name in "You are"
 
 // Libraries that belong to other pages are loaded on demand and checked export by export.
 const lazy = (p) => { let x; return () => (x ||= import(p).catch((e) => { console.warn(p, e); return {}; })); };
-const firewxlib = lazy('./firewxlib.js'), firewxfeeds = lazy('./firewxfeeds.js'), photosLib = lazy('./photos.js'), richtext = lazy('./richtext.js'), cloudLib = lazy('./cloud.js');
+const firewxlib = lazy('./firewxlib.js'), firewxfeeds = lazy('./firewxfeeds.js'), nfdrsLib = lazy('./nfdrsfeeds.js'), txLib = lazy('./txcounties.js'), watchLib = lazy('./watcharea.js'), photosLib = lazy('./photos.js'), richtext = lazy('./richtext.js'), cloudLib = lazy('./cloud.js');
 const fnOf = (m, k) => (typeof m?.[k] === 'function' ? m[k] : null);
 
 // ── state and settings ─────────────────────────────────────────────────
 const S = {
   tab: 'compose', inc: '',
   c: { tplId: '', values: {}, manual: {}, picked: null, mode: 'each', overrides: {}, files: [], attOff: {}, session: null, fwaId: '', editing: {} },
-  fwa: null, fires: { year: String(new Date().getFullYear()), edit: null },
+  fwa: null, fires: { year: String(new Date().getFullYear()), edit: null }, fd: null, fdTried: {},
   tplEdit: null, listEdit: null, bulletins: null,
 };
 const BS = () => L.withDefaults(store.settings().briefings || {});
@@ -391,10 +391,14 @@ function fwaFor(date) {
 }
 const getPath = (o, p) => p.split('.').reduce((x, k) => (x == null ? x : x[k]), o);
 const setPath = (o, p, v) => { const ks = p.split('.'), last = ks.pop(); const t = ks.reduce((x, k) => (x[k] ||= {}), o); t[last] = v; };
-function fIn(path, label, { unit = '', link = '', lvl = '', src = '' } = {}) {
-  const a = S.fwa, v = getPath(a, path) ?? '', s = a.src?.[src || path];
-  const chip = s?.auto ? `<span class="tag auto">auto</span> <span class="src">${esc(s.source || '')}${s.at ? `, ${esc(s.at)}` : ''}</span>` : '';
-  const lv = lvl ? `<select class="lvl" data-fp="${esc(lvl)}" aria-label="${esc(label)} level"><option value="">Level</option>${L.LEVELS.map(l => `<option value="${l.n}" ${+getPath(a, lvl) === l.n ? 'selected' : ''}>${l.n} ${esc(l.name)}</option>`).join('')}</select>` : '';
+/** Where an automatic value came from, in one line: source, station(s), model, date, when fetched. */
+const srcText = (s) => [s.source, (s.stations || []).join('; '), s.model, s.valid ? `valid ${s.valid}` : '', s.at].filter(Boolean).join(', ');
+const BANDS = { pct: ['0-49th', '50-74th', '75-89th', '90-96th', '97th+'], fm: ['51-100th', '26-50th', '11-25th', '4-10th', '3rd or below'] };
+function fIn(path, label, { unit = '', link = '', lvl = '', src = '', kind = '' } = {}) {
+  const a = S.fwa, v = getPath(a, path) ?? '', s = a.src?.[src || path], na = S.fd?.na?.[path];
+  const chip = s?.auto ? `<span class="tag auto">auto</span> <span class="src">${esc(srcText(s))}</span>` : s?.typed ? '<span class="tag typed">typed</span>' : na ? `<span class="src na">${esc(na)}</span>` : '';
+  const opt = (l) => `${l.n} ${l.name}${kind ? ` (${BANDS[kind][l.n - 1]} pct)` : ''}`;
+  const lv = lvl ? `<select class="lvl" data-fp="${esc(lvl)}" aria-label="${esc(label)} ${kind ? 'class' : 'level'}"><option value="">${kind ? 'Class' : 'Level'}</option>${L.LEVELS.map(l => `<option value="${l.n}" ${+getPath(a, lvl) === l.n ? 'selected' : ''}>${esc(opt(l))}</option>`).join('')}</select>` : '';
   return `<label><span class="lh">${link ? `<a href="${esc(link)}" target="_blank" rel="noopener">${esc(label)}</a>` : esc(label)}${unit ? ` (${esc(unit)})` : ''} ${chip}</span><span class="brfield"><input data-fp="${esc(path)}" value="${esc(v)}" ${/dryness|sfp/.test(path) ? '' : 'inputmode="decimal"'}>${lv}</span></label>`;
 }
 function renderFwa() {
@@ -404,7 +408,7 @@ function renderFwa() {
   const fires = sigfires().sort((x, y) => String(y.start).localeCompare(String(x.start))), chosen = new Set(firesOf(a).map(f => f.id));
   const hist = analyses().sort((x, y) => y.date.localeCompare(x.date));
   box.innerHTML = `<div class="clsec"><h2>Fire Weather Analysis</h2>
-    <p class="hint">The daily product: forecast fire danger, the response category, fuels and the afternoon weather, with significant fires and the reference page. Values marked <span class="tag auto">auto</span> came from the source named. Fuel moisture, ERC, BI, dryness and SFP come from TFS map pictures with no open data feed: read them off the linked maps and type them in.</p>
+    <p class="hint">The daily product: forecast fire danger, the response category, fuels and the afternoon weather, with significant fires and the reference page. Values marked <span class="tag auto">auto</span> came from the source, station and fuel model named; change any of them and it is marked <span class="tag typed">typed</span>. In Texas the values come from the Texas A&amp;M Forest Service; elsewhere from USFS FEMS (fuel model Y). Significant Fire Potential comes from NWCG. Anything not available is left for you to type.</p>
     <div class="row"><label>Date<input type="date" id="f_date" value="${esc(a.date)}"></label>
     <div class="btns"><button class="primary" id="f_save">Save</button><button id="f_print">Print</button><button id="f_pdf">Download PDF</button><button id="f_mail">Send it (Compose)</button></div></div>
     ${saved ? `<p class="hint">Saved ${esc(new Date(saved.updatedAt).toLocaleString())}${a.exercise ? ' as an EXERCISE analysis' : ''}.</p>` : '<p class="hint">Not saved yet.</p>'}
@@ -412,7 +416,7 @@ function renderFwa() {
   <div class="brcols"><div>
   <div class="clsec"><h2>Forecast fire danger (NFDRS)</h2>
     <div class="btns" id="f_nfdrs">${L.LEVELS.map(l => `<button class="small${a.nfdrs === l.n ? ' primary' : ''}" data-nfdrs="${l.n}" aria-pressed="${a.nfdrs === l.n}" style="border-left:6px solid ${l.color}">${l.n} ${esc(l.name)}</button>`).join('')}</div>
-    <p class="hint">${a.nfdrsSrc ? `From ${esc(a.nfdrsSrc)}. ` : ''}Read it off the <a href="${esc(s.links.tfs)}" target="_blank" rel="noopener">TFS forecast fire danger map</a>.</p>
+    <p class="hint">${a.src?.nfdrs?.auto ? '<span class="tag auto">auto</span> ' : ''}${a.nfdrsSrc ? `From ${esc(a.nfdrsSrc)}. ` : ''}${S.fd?.r && !S.fd.r.texas ? 'Texas only: the' : 'Check it on the'} <a href="${esc(s.links.tfs)}" target="_blank" rel="noopener">TFS forecast fire danger map</a>${S.fd?.na?.nfdrs ? `. ${esc(S.fd.na.nfdrs)}: pick it by hand` : ''}.</p>
   </div>
   <div class="clsec"><h2>Accentuating circumstances</h2>
     ${L.CIRCUMSTANCES.map(c => `<label class="chk"><input type="checkbox" data-circ="${esc(c.k)}" ${a.circ?.[c.k] ? 'checked' : ''}> ${esc(c.label)}</label>`).join('')}
@@ -427,11 +431,13 @@ function renderFwa() {
     <label>Plan actions (one per line)<textarea id="f_acts" rows="4">${esc((a.response?.actions || []).join('\n'))}</textarea></label>
   </div>
   <div class="clsec"><h2>Fuel analysis</h2>
-    <div class="btns"><button class="small" id="f_kbdi">Get KBDI</button><span class="hint">${esc(agency().county || store.settings().wildland?.county || 'Set the county in Agency settings')}</span></div>
+    <div class="btns"><button class="small" id="f_fdget">Get fire danger data</button><button class="small" id="f_kbdi">Get KBDI</button><span class="hint">${esc(agency().county || store.settings().wildland?.county || 'Set the county in Agency settings')}</span></div>
+    <div id="f_fdstat" class="brfd">${fdStatusHtml()}</div>
     <div class="brph">${fIn('fuel.kbdiAvg', 'KBDI average', { link: L.FUEL_SOURCES.kbdi, src: 'kbdi' })}${fIn('fuel.kbdiMin', 'KBDI low', { src: 'kbdi' })}${fIn('fuel.kbdiMax', 'KBDI high', { src: 'kbdi' })}
-    ${fIn('fuel.fm10', '10-hour fuel moisture', { unit: '%', link: L.FUEL_SOURCES.fm10, lvl: 'fuel.levels.fm10' })}${fIn('fuel.fm100', '100-hour fuel moisture', { unit: '%', link: L.FUEL_SOURCES.fm100, lvl: 'fuel.levels.fm100' })}${fIn('fuel.fm1000', '1000-hour fuel moisture', { unit: '%', link: L.FUEL_SOURCES.fm1000, lvl: 'fuel.levels.fm1000' })}
-    ${fIn('fuel.dryness', 'Forecast fuel dryness', { link: L.FUEL_SOURCES.dryness, lvl: 'fuel.levels.dryness' })}${fIn('fuel.erc', 'ERC', { link: L.FUEL_SOURCES.erc })}${fIn('fuel.ercPct', 'ERC percentile')}
-    ${fIn('fuel.bi', 'Burning Index (BI)', { link: L.FUEL_SOURCES.bi })}${fIn('fuel.biPct', 'BI percentile')}${fIn('fuel.sfp', 'Significant fire potential', { link: L.FUEL_SOURCES.sfp, lvl: 'fuel.levels.sfp' })}</div>
+    ${fIn('fuel.fm1', '1-hour fuel moisture', { unit: '%', link: L.FUEL_SOURCES.fm1 })}${fIn('fuel.fm10', '10-hour fuel moisture', { unit: '%', link: L.FUEL_SOURCES.fm10, lvl: 'fuel.levels.fm10', kind: 'fm' })}${fIn('fuel.fm100', '100-hour fuel moisture', { unit: '%', link: L.FUEL_SOURCES.fm100, lvl: 'fuel.levels.fm100', kind: 'fm' })}${fIn('fuel.fm1000', '1000-hour fuel moisture', { unit: '%', link: L.FUEL_SOURCES.fm1000, lvl: 'fuel.levels.fm1000', kind: 'fm' })}
+    ${fIn('fuel.dryness', 'Forecast fuel dryness', { link: L.FUEL_SOURCES.dryness, lvl: 'fuel.levels.dryness' })}${fIn('fuel.erc', 'ERC', { link: L.FUEL_SOURCES.erc, lvl: 'fuel.ercClass', kind: 'pct' })}${fIn('fuel.ercPct', 'ERC percentile (exact, if you have it)')}
+    ${fIn('fuel.bi', 'Burning Index (BI)', { link: L.FUEL_SOURCES.bi, lvl: 'fuel.biClass', kind: 'pct' })}${fIn('fuel.biPct', 'BI percentile (exact, if you have it)')}${fIn('fuel.sfp', 'Significant fire potential', { link: L.FUEL_SOURCES.sfp, lvl: 'fuel.levels.sfp' })}</div>
+    ${a.fuel?.sfpDays?.length ? `<div class="brsfp" aria-label="7-day Significant Fire Potential">${a.fuel.sfpDays.map(d => `<span class="brsfpd" style="--c:${esc(d.color || '#bdbdbd')}"><b>${esc(sfpDay(d))}</b>${esc(d.na ? 'n/a' : d.valid === false ? 'not issued' : d.word)}${d.trigger ? `<i>${esc(d.trigger.type)} trigger: ${esc(d.trigger.text.toLowerCase())}</i>` : ''}</span>`).join('')}</div>` : ''}
   </div>
   <div class="clsec"><h2>Weather (afternoon, ${esc(hourText(s.afternoonFrom))} to ${esc(hourText(s.afternoonTo))})</h2>
     <div class="btns"><button class="small" id="f_nws">Get the NWS forecast</button><span class="hint">${pointOf() ? `Forecast point ${esc(pointOf().lat)}, ${esc(pointOf().lon)}` : 'Set the forecast point in Settings'}</span></div>
@@ -452,6 +458,92 @@ function renderFwa() {
     ${hist.map(h => `<tr><td>${h.exercise ? '<span class="tag ex">EX</span> ' : ''}${esc(L.dayDate(h.date))}</td><td>${esc(levelText(h.nfdrs) || 'Not rated')}</td><td>${esc(h.response?.category || '')}</td><td>${esc(h.fuel?.kbdiAvg ?? '')}</td><td><button class="small" data-fopen="${esc(h.id)}">Open</button></td></tr>`).join('') || '<tr><td colspan="5" class="hint">None yet.</td></tr>'}</table></div>
   </div>`;
   renderFwaPreview();
+  // Fill a new analysis automatically once per date (never over typed values).
+  if (!saved && !S.fdTried[a.date] && a.date === today()) { S.fdTried[a.date] = true; fwaFireData({ quiet: true }).catch(fail); }
+}
+const sfpDay = (d) => { const t = new Date(`${d.date}T12:00:00Z`); return d.date && !isNaN(t) ? t.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short' }) : `Day ${d.day}`; };
+// ── fire danger data (js/nfdrsfeeds.js) ────────────────────────────────
+const nfSettings = () => store.settings().nfdrs || {};
+const normSt = (s) => { const t = String(s || '').trim().toUpperCase(); return t === 'TEXAS' ? 'TX' : /^[A-Z]{2}$/.test(t) ? t : ''; };
+/** The place the fire danger data is for: the forecast point, else the agency watch area, else the county center. */
+async function nfPlace() {
+  const a = agency(), wa = a.watchArea || null, st = normSt(a.state || wa?.st || '');
+  const p = pointOf(); if (p) return { lat: +p.lat, lon: +p.lon, state: st, label: `forecast point ${p.lat}, ${p.lon}` };
+  if (wa?.kind === 'point' && isFinite(+wa.lat) && isFinite(+wa.lon)) return { lat: +wa.lat, lon: +wa.lon, state: st, label: wa.label || 'the agency watch area' };
+  if (wa && ['county', 'city', 'state', 'multi'].includes(wa.kind)) {
+    try { const r = await (await watchLib()).resolve?.(wa); if (r && isFinite(r.lat)) return { lat: r.lat, lon: r.lon, state: st || normSt(r.st), label: `${r.label} (center)` }; } catch { /* fall through */ }
+  }
+  const cn = String(a.county || store.settings().wildland?.county || '').replace(/\s+county$/i, '').trim(), T = await txLib();
+  if (cn && (!st || st === 'TX')) { const c = T.county?.(cn); if (c) return { lat: c.lat, lon: c.lon, state: 'TX', label: `${c.name} County, TX (center)` }; }
+  return null;
+}
+function fdStatusHtml() {
+  const d = S.fd, links = `<a href="https://twc.tamu.edu/tfs/rawsd/" target="_blank" rel="noopener">TFS fire danger maps</a> · <a href="https://fems.fs2c.usda.gov/" target="_blank" rel="noopener">USFS FEMS</a> · <a href="https://fsapps.nwcg.gov/psp/npsg/forecast/" target="_blank" rel="noopener">NWCG 7-day outlook</a>`;
+  if (!d) return `<p class="hint">ERC, BI, fuel moisture, fuel dryness, SFP and the NFDRS level for the place in Settings. ${links}</p>`;
+  if (d.busy) return `<p class="hint">Getting fire danger data for ${esc(d.place?.label || 'the place')}...</p>`;
+  if (d.err) return `<p class="brnote warn">${esc(d.err)}</p><p class="hint">${links}</p>`;
+  const r = d.r, st = r.stations || [];
+  const stn = st.length ? `${r.family === 'TFS' ? 'TFS' : 'FEMS'} stations: ${st.map(x => `${esc(x.name || x.id)} (${esc(x.id)}${x.distMi != null ? `, ${esc(x.distMi)} mi` : ''})${x.used ? ' <b>used</b>' : ''}`).join(', ')}${st[0]?.manual ? ' (your list)' : ' (nearest)'}. Change them in Settings.` : 'No station values.';
+  const na = Object.entries(d.na || {}), days = (r.days || []).filter(x => !x.na && x.n);
+  return `<p class="hint">For ${esc(d.place.label)}${r.texas ? ' (Texas: Texas A&amp;M Forest Service)' : ' (outside Texas: USFS FEMS, fuel model Y)'}, fetched ${esc(d.at)}. ${stn}</p>
+    ${days.length ? `<p class="hint">Coming days: ${days.map(x => `${esc(sfpDay(x))} ${esc(L.levelN(x.n) ? `Level ${x.n} ${L.levelN(x.n).name}` : '')}`).join(' · ')} <span class="src">(${esc(days[0].source)}${days[0].how === 'computed' ? ', computed from the ERC percentile' : ''})</span></p>` : ''}
+    ${(d.off || []).length ? `<p class="brnote warn">Not filled, the data is for another day: ${esc(d.off.join('; '))}.</p>` : ''}
+    ${na.length ? `<p class="brnote warn">Not available, type these if you have them: ${esc(na.map(([k, m]) => `${FD_LABEL[k] || k} (${m})`).join('; '))}.</p>` : ''}
+    ${(r.notes || []).map(x => `<p class="hint">${esc(x)}</p>`).join('')}
+    <p class="hint">${links}</p>`;
+}
+const FD_LABEL = { nfdrs: 'Fire danger level', 'fuel.erc': 'ERC', 'fuel.bi': 'BI', 'fuel.fm1': '1-hour', 'fuel.fm10': '10-hour', 'fuel.fm100': '100-hour', 'fuel.fm1000': '1000-hour', 'fuel.dryness': 'Fuel dryness', 'fuel.sfp': 'SFP', 'fuel.kbdiAvg': 'KBDI' };
+function renderFdStatus() { const b = $('#f_fdstat'); if (b) b.innerHTML = fdStatusHtml(); }
+const blank = (x) => x === '' || x == null;
+/** Put the fetched values into the analysis: only into empty fields or ones filled automatically before, never over typed ones. */
+function applyFd(a, r) {
+  const na = {}, off = [], V = r.values; let changed = false;
+  const meta = (v) => ({ auto: true, source: v.source, stations: v.stations || [], model: v.model || '', valid: v.valid || '', family: v.family || '', via: v.via || '', url: v.url || '', note: v.note || '', at: nowText() });
+  const usable = (path, v) => {
+    if (!v || v.na) { na[path] = v?.msg || 'not available'; return false; }
+    if (v.valid && v.valid !== a.date) { off.push(`${FD_LABEL[path] || path} is for ${v.valid}`); return false; }
+    if (!v.valid && a.date !== today()) { off.push(`${FD_LABEL[path] || path} (no date given)`); return false; }
+    return true;
+  };
+  const free = (path, key = path) => { const s = a.src?.[key]; return blank(getPath(a, path)) || (s?.auto && !s.typed); };
+  const put = (path, v, value, extra = {}) => {
+    if (!usable(path, v) || !free(path)) return;
+    setPath(a, path, value); (a.src ||= {})[path] = meta(v);
+    for (const [p2, v2] of Object.entries(extra)) setPath(a, p2, v2);
+    changed = true;
+  };
+  put('fuel.erc', V.erc, V.erc?.value, { 'fuel.ercClass': V.erc?.n || '' });
+  put('fuel.bi', V.bi, V.bi?.value, { 'fuel.biClass': V.bi?.n || '' });
+  put('fuel.fm1', V.fm1, V.fm1?.value);
+  for (const k of ['fm10', 'fm100', 'fm1000']) put(`fuel.${k}`, V[k], V[k]?.value, { [`fuel.levels.${k}`]: V[k]?.n || '' });
+  put('fuel.dryness', V.dryness, V.dryness?.label || V.dryness?.value, { 'fuel.levels.dryness': V.dryness?.n || '' });
+  const days = (r.sfpDays || []).map(d => ({ day: d.day, date: d.date || '', code: d.code ?? '', word: d.word || '', color: d.color || '', valid: d.na ? null : d.valid, trigger: d.trigger || null, na: !!d.na }));
+  put('fuel.sfp', V.sfp, V.sfp?.label, { 'fuel.sfpCode': V.sfp?.n ?? '', 'fuel.sfpDays': days });
+  if (usable('nfdrs', V.level) && (a.nfdrs == null || (a.src?.nfdrs?.auto && !a.src.nfdrs.typed))) {
+    a.nfdrs = V.level.n; (a.src ||= {}).nfdrs = meta(V.level); changed = true;
+    a.nfdrsSrc = `${V.level.source}${V.level.note ? ` (${V.level.note})` : ''}${V.level.stations?.length ? `, ${V.level.stations.join('; ')}` : ''}, ${V.level.model}, valid ${V.level.valid || 'date not given'}, fetched ${nowText()}`;
+  }
+  if (blank(a.fuel.kbdiAvg) && !r.texas && usable('fuel.kbdiAvg', V.kbdi)) {
+    a.fuel.kbdiAvg = Math.round(V.kbdi.value); (a.src ||= {}).kbdi = { ...meta(V.kbdi), source: `${V.kbdi.source}, station KBDI, not a county average` }; changed = true;
+  }
+  return { changed, na, off };
+}
+/** Fetch the fire danger data and fill the analysis. quiet: no toast (the automatic run when the tab opens). */
+async function fwaFireData({ quiet = false } = {}) {
+  const N = await nfdrsLib(); if (typeof N.fireDangerToday !== 'function') { if (!quiet) toast('Fire danger data is not available here. Type the values.', true); return; }
+  const a = S.fwa, place = await nfPlace();
+  if (!place) { S.fd = { err: 'Set the forecast point (latitude and longitude) in Settings, or the agency county, to get fire danger data.' }; renderFdStatus(); if (!quiet) toast(S.fd.err, true); return; }
+  S.fd = { busy: true, place }; renderFdStatus();
+  let r;
+  try { r = await N.fireDangerToday({ lat: place.lat, lon: place.lon, state: place.state, stations: nfSettings().stations || '', today: a.date }); }
+  catch (e) { S.fd = { err: `Fire danger data did not load: ${e.message || e}. Type the values.`, place }; renderFdStatus(); if (!quiet) toast(S.fd.err, true, 9000); return; }
+  if (S.fwa !== a) return;   // another analysis was opened meanwhile
+  const { changed, na, off } = applyFd(a, r);
+  S.fd = { r, place, at: nowText(), na, off };
+  if (r.texas && blank(a.fuel.kbdiAvg)) await fwaKbdi({ quiet: true });
+  if (S.fwa !== a) return;
+  if (changed) renderFwa(); else { renderFdStatus(); fwaChanged(); }
+  if (!quiet) toast(Object.keys(na).length ? `Filled in what was available. Not available: ${Object.keys(na).map(k => FD_LABEL[k] || k).join(', ')}.` : 'Fire danger data filled in.', !!Object.keys(na).length, 8000);
 }
 const hourText = (h) => { h = +h || 0; return h === 0 ? 'midnight' : h === 12 ? 'noon' : h < 12 ? `${h} am` : `${h - 12} pm`; };
 function pointOf() {
@@ -487,11 +579,12 @@ async function fwaPlan() {
   a.response = { category: r.cat.n, actions: acts, source: 'plan', reasons: a.redFlag && !reasons.length ? ['Red Flag Warning'] : reasons, plan: plan.name || '' };
   renderFwa();
 }
-async function fwaKbdi() {
+async function fwaKbdi({ quiet = false } = {}) {
   const county = String(agency().county || store.settings().wildland?.county || '').replace(/\s+county$/i, '').trim();
-  if (!county) return toast('Set the county in Agency settings first.', true);
+  if (!county) return quiet ? null : toast('Set the county in Agency settings first.', true);
   const X = await firewxfeeds(), k = fnOf(X, 'kbdiCounty');
-  if (!k) return toast('The KBDI feed is not available here. Type the values from the KBDI map.', true);
+  if (!k) return quiet ? null : toast('The KBDI feed is not available here. Type the values from the KBDI map.', true);
+  if (quiet) { try { const r = await k(county); Object.assign(S.fwa.fuel, { kbdiAvg: r.mean != null ? Math.round(r.mean) : '', kbdiMin: r.min != null ? Math.round(r.min) : '', kbdiMax: r.max != null ? Math.round(r.max) : '' }); (S.fwa.src ||= {}).kbdi = { auto: true, source: `${r.source || 'TFS'}, ${county} County${r.date ? ` ${r.date}` : ''}`, at: nowText() }; renderFwa(); } catch (e) { (S.fd ||= {}).na = { ...(S.fd.na || {}), 'fuel.kbdiAvg': `not available: ${e.message || e}` }; renderFdStatus(); } return null; }
   toast('Getting KBDI...');
   try {
     const r = await k(county);
@@ -695,6 +788,10 @@ function renderSettings() {
   <div class="clsec"><h2>Fire Weather Analysis</h2><div class="brph">
     ${inp('lat', 'Forecast point latitude', { ph: store.settings().wildland?.lat ? `Wildland Fire: ${store.settings().wildland.lat}` : '' })}${inp('lon', 'Forecast point longitude', { ph: store.settings().wildland?.lon ? `Wildland Fire: ${store.settings().wildland.lon}` : '' })}
     <label>Afternoon from (hour, 0 to 23)<input data-s="afternoonFrom" inputmode="numeric" value="${esc(s.afternoonFrom)}"></label><label>Afternoon to<input data-s="afternoonTo" inputmode="numeric" value="${esc(s.afternoonTo)}"></label></div>
+    <div class="flbl">Fire danger stations</div>
+    <div class="brph"><label class="wide">Stations to use, by station number, first one used first (leave blank for the nearest 3)<input data-nf="stations" value="${esc(nfSettings().stations || '')}" placeholder="For example 419703, 419701" inputmode="numeric"></label></div>
+    <div class="btns"><button class="small" id="s_nfnear">Show the nearest stations</button></div><div id="s_nflist" class="hint"></div>
+    <p class="hint">Texas places use Texas A&amp;M Forest Service stations (fuel model V/Y); other places use USFS FEMS weather stations (fuel model Y). The two give different numbers for the same station, so they are never mixed. Also used on the Wildland Fire page.</p>
     <div class="flbl">Page one maps</div><div class="brph">${L.TFS_MAPS.map((m, i) => `<label class="wide">${esc(m.label)}<input data-map="${i}" type="url" value="${esc(s.maps[i] || '')}"></label>`).join('')}</div>
     <div class="flbl">Links</div><div class="brph">${Object.keys(L.DEFAULT_LINKS).map(k => `<label class="wide">${esc(L.LINK_LABELS[k] || k)}<input data-link="${k}" type="url" value="${esc(s.links[k] || '')}" placeholder="https://"></label>`).join('')}</div>
   </div>`;
@@ -771,15 +868,24 @@ C$.addEventListener('click', async (e) => {
 
 // FWA events
 const F$ = $('#tab-fwa');
+/** A value the user changed is no longer "auto": mark it typed (the chip changes on the next render). */
+function markTyped(path, { fromClass = false } = {}) {
+  const key = /^fuel\.kbdi/.test(path) ? 'kbdi' : path, s = S.fwa.src?.[key];
+  if (s?.auto) {
+    S.fwa.src[key] = { typed: true, was: s.source || '' };
+    // a typed value must not keep the source's class beside it: clear the class for the user to pick
+    const cl = { 'fuel.erc': 'fuel.ercClass', 'fuel.bi': 'fuel.biClass', 'fuel.fm10': 'fuel.levels.fm10', 'fuel.fm100': 'fuel.levels.fm100', 'fuel.fm1000': 'fuel.levels.fm1000', 'fuel.dryness': 'fuel.levels.dryness' }[path];
+    if (cl && !fromClass) { setPath(S.fwa, cl, ''); const sel = F$.querySelector(`select[data-fp="${cl}"]`); if (sel) sel.value = ''; } const lab = F$.querySelector(`[data-fp="${CSS.escape(path)}"]`)?.closest('label')?.querySelector('.lh'); if (lab) { lab.querySelector('.tag.auto')?.replaceWith(Object.assign(document.createElement('span'), { className: 'tag typed', textContent: 'typed' })); lab.querySelector('.src')?.remove(); } }
+}
 F$.addEventListener('input', (e) => {
   const t = e.target;
-  if (t.dataset.fp && t.tagName !== 'SELECT') { const v = t.value.trim(); setPath(S.fwa, t.dataset.fp, v); const g = t.dataset.fp.split('.'); if (g[0] === 'wx' && S.fwa.src?.wx) S.fwa.src.wx.edited = true; return fwaChanged(); }
+  if (t.dataset.fp && t.tagName !== 'SELECT') { const v = t.value.trim(); setPath(S.fwa, t.dataset.fp, v); const g = t.dataset.fp.split('.'); if (g[0] === 'wx' && S.fwa.src?.wx) S.fwa.src.wx.edited = true; markTyped(t.dataset.fp); return fwaChanged(); }
   if (t.id === 'f_acts') { S.fwa.response = { ...(S.fwa.response || {}), actions: t.value.split('\n').map(x => x.trim()).filter(Boolean), source: 'manual' }; return fwaChanged(); }
 });
 F$.addEventListener('change', (e) => {
   const t = e.target;
-  if (t.id === 'f_date') { if (!t.value) return; S.fwa = fwaFor(t.value); return renderFwa(); }
-  if (t.dataset.fp && t.tagName === 'SELECT') { setPath(S.fwa, t.dataset.fp, t.value ? +t.value : ''); return fwaChanged(); }
+  if (t.id === 'f_date') { if (!t.value) return; S.fwa = fwaFor(t.value); S.fd = null; return renderFwa(); }
+  if (t.dataset.fp && t.tagName === 'SELECT') { setPath(S.fwa, t.dataset.fp, t.value ? +t.value : ''); markTyped(t.dataset.fp.replace(/^fuel\.levels\./, 'fuel.').replace(/^fuel\.(erc|bi)Class$/, 'fuel.$1'), { fromClass: true }); return fwaChanged(); }
   if (t.dataset.circ) { (S.fwa.circ ||= {})[t.dataset.circ] = t.checked; return fwaChanged(); }
   if (t.id === 'f_rf') { S.fwa.redFlag = t.checked; return fwaChanged(); }
   if (t.id === 'f_cat') { S.fwa.response = { ...(S.fwa.response || {}), category: t.value, source: 'manual', reasons: [] }; return renderFwa(); }
@@ -788,7 +894,8 @@ F$.addEventListener('change', (e) => {
 F$.addEventListener('click', async (e) => {
   const b = e.target.closest('button'); if (!b) return;
   try {
-    if (b.dataset.nfdrs) { const n = +b.dataset.nfdrs; S.fwa.nfdrs = S.fwa.nfdrs === n ? null : n; S.fwa.nfdrsSrc = ''; return renderFwa(); }
+    if (b.dataset.nfdrs) { const n = +b.dataset.nfdrs; S.fwa.nfdrs = S.fwa.nfdrs === n ? null : n; S.fwa.nfdrsSrc = ''; if (S.fwa.src?.nfdrs) S.fwa.src.nfdrs = { typed: true }; return renderFwa(); }
+    if (b.id === 'f_fdget') return await fwaFireData();
     if (b.id === 'f_plan') return await fwaPlan();
     if (b.id === 'f_kbdi') return await fwaKbdi();
     if (b.id === 'f_nws') return await fwaNws();
@@ -797,7 +904,7 @@ F$.addEventListener('click', async (e) => {
     if (b.id === 'f_pdf') { await loadPhotos(firesOf(S.fwa)); download(`Fire Weather Analysis ${S.fwa.date}.pdf`, fwaPdf(S.fwa), 'application/pdf'); return toast('PDF downloaded. Outside map pictures are links in the PDF.'); }
     if (b.id === 'f_mail') { const r = saveFwa({ quiet: true }); S.c = { ...S.c, tplId: 'shipped-fwa', fwaId: r.id, values: {}, manual: {}, picked: null, overrides: {}, attOff: {}, session: null, editing: {} }; return showTab('compose'); }
     if (b.id === 'f_csv') return download(`Fire Weather Analyses ${today()}.csv`, L.analysesCsv(analyses()), 'text/csv');
-    if (b.dataset.fopen) { const a = store.get('fwanalyses', b.dataset.fopen); if (a) { S.fwa = JSON.parse(JSON.stringify(a)); renderFwa(); } }
+    if (b.dataset.fopen) { const a = store.get('fwanalyses', b.dataset.fopen); if (a) { S.fwa = JSON.parse(JSON.stringify(a)); S.fd = null; renderFwa(); } }
   } catch (err) { fail(err); }
 });
 
@@ -931,11 +1038,22 @@ ST$.addEventListener('change', async (e) => {
   try {
     if (t.dataset.s) { const k = t.dataset.s; let v = t.type === 'checkbox' ? t.checked : t.value.trim(); if (['afternoonFrom', 'afternoonTo'].includes(k)) v = Math.max(0, Math.min(24, parseInt(v, 10) || 0)); saveBS({ [k]: v }); return; }
     if (t.dataset.link) { saveBS({ links: { ...BS().links, [t.dataset.link]: t.value.trim() } }); return; }
+    if (t.dataset.nf) { store.saveSettings({ nfdrs: { ...nfSettings(), [t.dataset.nf]: t.value.trim() } }); S.fdTried = {}; return; }
     if (t.dataset.map != null) { const m = [...BS().maps]; m[+t.dataset.map] = t.value.trim(); saveBS({ maps: m }); return; }
     if (t.dataset.logo && t.files[0]) { const u = await shrinkLogo(t.files[0]); saveBS({ [t.dataset.logo]: u }); toast('Logo saved on this device.'); return renderSettings(); }
   } catch (err) { fail(err); }
 });
-ST$.addEventListener('click', (e) => { const b = e.target.closest('[data-nologo]'); if (b) { e.preventDefault(); saveBS({ [b.dataset.nologo]: '' }); renderSettings(); } });
+ST$.addEventListener('click', (e) => { const b = e.target.closest('[data-nologo]'); if (b) { e.preventDefault(); saveBS({ [b.dataset.nologo]: '' }); renderSettings(); } if (e.target.closest('#s_nfnear')) nearestList().catch(fail); });
+/** List the stations near the place (Settings), with their numbers to copy. */
+async function nearestList() {
+  const box = $('#s_nflist'), N = await nfdrsLib(), place = await nfPlace();
+  if (!place) { box.textContent = 'Set the forecast point above, or the agency county, first.'; return; }
+  box.textContent = 'Looking up stations...';
+  try {
+    const r = await N.fireDangerToday({ lat: place.lat, lon: place.lon, state: place.state, stations: '', n: 6 });
+    box.innerHTML = r.stations.length ? `Near ${esc(place.label)} (${r.family === 'TFS' ? 'Texas A&amp;M Forest Service' : 'USFS FEMS'}): ${r.stations.map(x => `${esc(x.name || 'Station')} <b>${esc(x.id)}</b> (${esc(x.distMi)} mi)`).join(', ')}` : `No stations found near ${esc(place.label)}.`;
+  } catch (e) { box.textContent = `Station list not available: ${e.message || e}`; }
+}
 
 // Keep the page in step with other tabs and pages.
 for (const col of ['brieftemplates', 'brieflists', 'fwanalyses', 'sigfires', 'incidents']) store.on(col, () => { clearTimeout(render.h); render.h = setTimeout(() => { if (!document.querySelector('.cform, .rte-ed:focus') && !document.activeElement?.closest?.('.brtab')) render(); }, 300); });

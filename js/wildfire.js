@@ -21,6 +21,7 @@ import { kbdiBand } from './firelib.js';
 import { TX_COUNTIES, county as countyOf, areaSet, nearestCounty } from './txcounties.js';
 import * as L from './firewxlib.js';
 import * as F from './firewxfeeds.js';
+import * as NF from './nfdrsfeeds.js';
 import { migrateWfmsApparatus, migrateWfmsSettings, cloudFor, hasOldData } from './wfmsmigrate.js';
 
 mountShell({ module: 'wildfire' });
@@ -42,7 +43,7 @@ const S = {
   hours: [], obs: [], idx: 0, pt: null, at: null,
   alerts: null, rfAuto: null, txAlerts: [], kbdi: null, fires: null, firesAt: 0,
   feeds: {}, area: null, draw: null, poly: [], picking: false,
-  scan: null, kbdiMap: null, structs: { rows: [], meta: null, idx: null }, busy: false, scope: 'county',
+  scan: null, kbdiMap: null, structs: { rows: [], meta: null, idx: null }, busy: false, scope: 'county', nf: null, nfErr: '',
 };
 const plans = () => [L.KAUFMAN_PLAN, ...store.list('wfplans')];
 const plan = () => plans().find(p => p.id === W().planId) || L.KAUFMAN_PLAN;
@@ -110,6 +111,7 @@ function syncSetup() {
   $('#planSel').innerHTML = plans().map(x => `<option value="${esc(x.id)}"${x.id === plan().id ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
   if (document.activeElement !== $('#rain')) $('#rain').value = rain() ?? '';
   $('#sumPlan').textContent = di == null ? 'Danger not set' : L.NFDRS.levels[di];
+  $('#nfSuggest').innerHTML = suggestHTML(di);
   $('#critOnly').checked = w.critOnly !== false;
   $('#showStruct').checked = w.showStruct !== false;
   if (document.activeElement !== $('#radius')) $('#radius').value = w.radius || 1;
@@ -119,6 +121,12 @@ $$('[data-mode]').forEach(b => b.addEventListener('click', () => { saveW({ mode:
 $('#county').addEventListener('change', (e) => { saveW({ county: e.target.value, mode: 'county' }); syncSetup(); clearResults(); refresh(); });
 for (const id of ['lat', 'lon']) $(`#${id}`).addEventListener('change', () => { saveW({ lat: $('#lat').value, lon: $('#lon').value, mode: 'point' }); syncSetup(); clearResults(); });
 $('#btnPickPoint').addEventListener('click', () => { S.picking = !S.picking; setDraw(null); $('#btnPickPoint').classList.toggle('on', S.picking); if (S.picking) { toast('Click the map to set the point.'); if (innerWidth <= 860) map.getCanvas().scrollIntoView({ block: 'center' }); } });
+$('#nfSuggest').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-nfuse]'); if (!b) return;
+  const v = S.nf?.values?.level; if (!v || v.na || !v.n || v.valid !== today()) return;
+  saveW({ nfdrs: { i: v.n - 1, date: today(), src: `${v.source}${v.note ? ` (${v.note})` : ''}, valid ${v.valid}`, setBy: 'use-suggestion' } });
+  syncSetup(); render(); toast(`Set to ${L.NFDRS.levels[v.n - 1]} from the ${v.family === 'TFS' ? 'TFS forecast' : 'FEMS-computed class'}. The response category follows it.`);
+});
 $('#dangerRow').addEventListener('click', (e) => { const b = e.target.closest('[data-danger]'); if (!b) return; const i = +b.dataset.danger; saveW({ nfdrs: dangerIdx() === i ? null : { i, date: today() } }); syncSetup(); render(); });
 $$('[data-rf]').forEach(b => b.addEventListener('click', () => { saveW({ rfOverride: b.dataset.rf === 'auto' ? null : b.dataset.rf === 'yes' }); syncSetup(); render(); }));
 $('#circRow').addEventListener('change', (e) => { const k = e.target.dataset.circ; if (!k) return; saveW({ circ: { ...(W().circ || {}), [k]: e.target.checked } }); render(); });
@@ -179,6 +187,9 @@ async function refresh(force = false) {
   const jobs = [
     F.nwsAlertsAt(p.lat, p.lon).then(a => { S.alerts = a; const rf = a.find(x => /red flag warning/i.test(x.event)); S.rfAuto = rf ? { ends: rf.ends, headline: rf.headline } : false; feed('NWS alerts', true, `${a.length} active`); }, e => { S.alerts = null; S.rfAuto = null; feed('NWS alerts', false, e.message); }),
     F.kbdiCounty(p.county).then(k => { S.kbdi = k; feed('TFS KBDI', true, `${p.county} County from ${k.source}`); }, e => { S.kbdi = null; feed('TFS KBDI', false, e.message); }),
+    NF.fireDangerToday({ lat: p.lat, lon: p.lon, state: p.point ? (agency().state || '') : 'TX', stations: store.settings().nfdrs?.stations || '', today: today() })
+      .then(r => { S.nf = r; S.nfErr = ''; const na = Object.entries(r.values).filter(([, v]) => v.na).map(([k]) => k); feed('Fire danger data', true, `${r.texas ? 'Texas A&M Forest Service' : 'USFS FEMS'}${r.stations.find(s => s.used) ? `, station ${r.stations.find(s => s.used).id}` : ''}${na.length ? `; not available: ${na.join(', ')}` : ''}`); syncSetup(); },
+        e => { S.nf = null; S.nfErr = e.message || String(e); feed('Fire danger data', false, S.nfErr); syncSetup(); }),
     F.nwsFireAlertsTX().then(a => { S.txAlerts = a; feed('NWS Texas fire alerts', true, `${a.length} in effect`); drawAlerts(); }, e => { S.txAlerts = []; feed('NWS Texas fire alerts', false, e.message); drawAlerts(); }),
   ];
   if (force || !S.fires || Date.now() - S.firesAt > 15 * 60000) jobs.push(F.wfigs().then(f => { S.fires = f; S.firesAt = Date.now(); feed('NIFC active fires', true, `${f.length} wildfires`); drawFires(); }, e => { if (!S.fires) S.fires = null; feed('NIFC active fires', false, e.message); drawFires(); }));
@@ -218,6 +229,7 @@ function render() {
     responseHTML(p),
     dangerHTML(p, m),
     metricsHTML(m),
+    nfdrsHTML(),
     changesHTML(m),
     chartHTML(),
     windowsHTML(),
@@ -259,6 +271,45 @@ function dangerHTML(p, m) {
     ${badge}${nws}${oth}
     <ul class="wfacts small">${pc.ops.map(o => `<li>${esc(o)}</li>`).join('')}</ul>
     <p class="hint">Weather severity score: supporting, not the plan trigger (the plan uses NFDRS). 35% FFWI, 25% KBDI, 20% wind (the larger of wind and 0.75 x gust, of 40 mph), 20% dryness, plus up to 10 for days since rain. Posture 2 at 30, 3 at 50, 4 at 70 or when the local red flag check is met.${m.noKbdi ? ' <b>KBDI not available: counted as 0.</b>' : ''}${m.noRain ? ' <b>Days since wetting rain not set: counted as 0.</b>' : ''}${m.gustKnown ? '' : ' No gust forecast: wind used.'}</p>`);
+}
+// ── fire danger data (NFDRS values from TFS or FEMS, SFP from NWCG) ───
+/** The forecast level next to the manual pick, with "Use this" only when it is for today. Never sets the pick by itself. */
+function suggestHTML(di) {
+  if (!S.nf) return S.nfErr ? `<p class="hint">Forecast fire danger not available: ${esc(S.nfErr)}. Set it by hand.</p>` : '';
+  const v = S.nf.values.level;
+  if (!v || v.na) return `<p class="hint">Forecast fire danger ${esc(v?.msg || 'not available')}. Set it by hand.</p>`;
+  const who = v.family === 'TFS' ? `TFS forecast ${NF.whenWords(v.valid, today())}` : `Worked out ${NF.whenWords(v.valid, today())}`;
+  const from = `${v.source}${v.note ? ` (${v.note})` : ''}${v.stations?.length ? `, ${v.stations.join('; ')}` : ''}`;
+  const fetched = v.fetchedAt ? new Date(v.fetchedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '';
+  const isToday = v.valid === today(), same = di === v.n - 1;
+  return `<div class="wfsug" style="--c:${esc(L.NFDRS.colors[v.n - 1] || '#888')}"><span><b>${esc(who)}: ${esc(NF.levelName(v.n))} (Level ${esc(v.n)})</b>, from ${esc(from)}, ${esc(v.model || '')}, map date ${esc(v.valid || 'not given')}${fetched ? `, fetched ${esc(fetched)}` : ''}.</span>
+    ${isToday ? (same ? '<em>In use</em>' : '<button class="small" data-nfuse>Use this</button>') : '<em>Not for today, so it is not offered as today\'s level.</em>'}</div>`;
+}
+function nfdrsHTML() {
+  const r = S.nf;
+  if (!r) return sec('NFDRS values', `<p class="hint">${S.nfErr ? `Not available: ${esc(S.nfErr)}.` : 'Refresh to look them up.'}</p>`);
+  const V = r.values;
+  const row = (name, v, unit = '') => {
+    if (!v || v.na) return `<li class="na"><b>${esc(name)}</b> ${esc(v?.msg || 'not available')}</li>`;
+    const val = typeof v.value === 'number' ? `${v.value}${unit}` : v.value;
+    return `<li><b>${esc(name)}</b> <span class="v">${esc(val)}</span>${v.label && v.label !== v.value ? ` <span class="c">${esc(v.label)}</span>` : ''}<br><span class="hint">${esc(NF.srcLine(v))}</span></li>`;
+  };
+  const sfp = (r.sfpDays || []).length ? `<div class="wfsfp">${r.sfpDays.map(d => `<span style="--c:${esc(d.color || '#bdbdbd')}"><b>${esc(d.date ? new Date(`${d.date}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short' }) : `Day ${d.day}`)}</b>${esc(d.na ? 'n/a' : d.valid === false ? 'not issued' : d.word)}${d.trigger ? `<i>${esc(d.trigger.type)}</i>` : ''}</span>`).join('')}</div>` : '';
+  const trig = (r.sfpDays || []).filter(d => d.trigger);
+  const days = (r.days || []).filter(d => !d.na && d.n);
+  const st = r.stations || [];
+  return sec('NFDRS values', `<ul class="wfnf">
+    ${row('Fire danger level', V.level && !V.level.na ? { ...V.level, value: `${NF.levelName(V.level.n)} (Level ${V.level.n})`, label: '' } : V.level)}
+    ${row('ERC', V.erc)}${row('BI', V.bi)}${row('Fuel dryness', V.dryness)}
+    ${row('1-hour fuel moisture', V.fm1, '%')}${row('10-hour fuel moisture', V.fm10, '%')}${row('100-hour fuel moisture', V.fm100, '%')}${row('1000-hour fuel moisture', V.fm1000, '%')}
+    ${row('Significant Fire Potential (Day 1)', V.sfp)}</ul>
+    ${sfp ? `<p class="wfk">7-day Significant Fire Potential${V.sfp?.psa ? `, PSA ${esc(V.sfp.psa)}` : ''}</p>${sfp}` : ''}
+    ${trig.length ? `<p class="wfwarn">SFP triggers: ${trig.map(d => `${esc(d.date)} ${esc(d.trigger.type)} (${esc(d.trigger.text.toLowerCase())})`).join('; ')}.</p>` : ''}
+    ${days.length ? `<p class="hint">Coming days: ${days.map(d => `${esc(d.date)} ${esc(NF.levelName(d.n))}`).join(', ')} (${esc(days[0].source)}${days[0].how === 'computed' ? ', computed from the ERC percentile' : ''}).</p>` : ''}
+    <p class="hint">${st.length ? `Stations (${st[0].manual ? 'your list' : 'nearest'}): ${st.map(s => `${esc(s.name || s.id)} ${esc(s.id)}${s.distMi != null ? ` (${esc(s.distMi)} mi)` : ''}${s.used ? ' used' : ''}`).join(', ')}. Change them in Briefings, Settings.` : ''}
+    ${r.texas ? 'Texas: Texas A&amp;M Forest Service (fuel model V/Y).' : 'Outside Texas: USFS FEMS (fuel model Y); the level is computed from the ERC percentile.'} TFS and FEMS numbers are never mixed.</p>
+    ${(r.notes || []).map(n => `<p class="hint">${esc(n)}</p>`).join('')}
+    <p class="hint"><a href="${esc(NF.PAGES.tfs)}" target="_blank" rel="noopener">TFS fire danger maps</a> · <a href="${esc(NF.PAGES.fems)}" target="_blank" rel="noopener">USFS FEMS</a> · <a href="${esc(NF.PAGES.sfp)}" target="_blank" rel="noopener">NWCG 7-day outlook</a></p>`);
 }
 function metricsHTML(m) {
   const k = kbdiNow(), kd = S.kbdi, kn = S.feeds['TFS KBDI'];

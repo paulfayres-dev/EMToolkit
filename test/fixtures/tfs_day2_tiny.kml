@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+ xsi:schemaLocation="http://www.opengis.net/kml/2.2 http://schemas.opengis.net/kml/2.2.0/ogckml22.xsd http://www.google.com/kml/ext/2.2 http://code.google.com/apis/kml/schema/kml22gx.xsd">
+<Document id="Forecast Fire Danger for December 11, 2026">
+  <name>Forecast Fire Danger for December 11, 2026</name>
+  <snippet></snippet>
+  
+  <Folder id="FeatureLayer0">
+    <name>Forecast Fire Danger for December 11, 2026</name>
+    <snippet></snippet>
+    
+    <Placemark id="ID_00007">
+      <name>Very High</name>
+      <snippet></snippet>
+      
+      <styleUrl>#PolyStyle07</styleUrl>
+      <MultiGeometry>
+        <Polygon>
+          <extrude>0</extrude><altitudeMode>clampToGround</altitudeMode>
+          <outerBoundaryIs><LinearRing><coordinates> -95.42654703233748,33.88127537026129,0 -95.44709501590202,33.82634580900123,0 -95.49407262952057,33.79342287458336,0 -95.54099445022072,33.66739039008327,0 -95.64583725177994,33.51386909174256,0 -96.20857152740292,33.46679300062293,0 -96.2801782856679,33.26805680545304,0 -96.26635501051497,33.13026532483642,0 -96.27543569124407,33.03285392258802,0 -96.57079877035933,32.87728034273635,0 -96.89621871102462,32.89696827727725,0 -97.07339010800227,32.88356209745719,0 -97.33287371039201,32.7258798901341,0 -97.29201095851764,32.36282301045907,0 -97.06813059024159,32.20470452581985,0 -96.86297323184768,32.22034321662306,0 -96.57131814299073,32.35956181503615,0 -96.35482107595423,32.42953256319671,0 -96.08460432778116,32.52555159236588,0 -95.88115994011189,32.76242421602235,0 -95.88816505438076,32.83630129961086,0 -95.69800655187136,32.97221723486271,0 -95.62561729912976,32.96715903200145,0 -95.45525065506013,33.07705044968125,0 -95.37087725478123,33.07097864427527,0 -95.22964825117869,33.15288311732023,0 -95.23851286426255,33.25469524672953,0 -95.01011086656656,33.33706782547847,0 -94.83064982330235,33.43985763296475,0 -94.73259341322711,33.6967277662964,0 -94.87430394173262,33.76466559531157,0 -94.96702397761172,33.86216363268139,0 -95.05854605890273,33.89478386749692,0 -95.20265597441004,33.9658200711459,0 -95.27154388863396,33.89632158179582,0 -95.42654703233748,33.88127537026129,0</coordinates></LinearRing></outerBoundaryIs>
+        </Polygon>
+      </MultiGeometry>
+    </Placemark>
+<Placemark id="ID_00010">
+      <name>Low</name>
+      <snippet></snippet>
+      
+      <styleUrl>#PolyStyle010</styleUrl>
+      <MultiGeometry>
+        <Polygon>
+          <extrude>0</extrude><altitudeMode>clampToGround</altitudeMode>
+          <outerBoundaryIs><LinearRing><coordinates> -94.4879094928057,30.60643865469196,0 -94.47006461974745,30.6271637362183,0 -94.26071844162114,30.69309380524873,0 -94.29786050223387,30.8714464103054,0 -94.53546339655294,30.91003206665632,0 -94.64627239754356,30.78144310461487,0 -94.6231433863217,30.67264142996817,0 -94.4879094928057,30.60643865469196,0</coordinates></LinearRing></outerBoundaryIs>
+        </Polygon>
+      </MultiGeometry>
+    </Placemark>
+  </Folder>
+  <Style id="PolyStyle00">
+    <LabelStyle>
+      <color>00000000</color>
+      <scale>0.000000</scale>
+    </LabelStyle>
+    <PolyStyle>
+      <color>fffdb600</color>
+      <outline>0</outline>
+    </PolyStyle>
+  </Style>
+  <Style id="PolyStyle02">
+    <LabelStyle>
+      <color>00000000</color>
+      <scale>0.000000</scale>
+    </LabelStyle>
+    <PolyStyle>
+      <color>ffa5faff</color>
+      <outline>0</outline>
+    </PolyStyle>
+  </Style>
+  <Style id="PolyStyle07">
+    <LabelStyle>
+      <color>00000000</color>
+      <scale>0.000000</scale>
+    </LabelStyle>
+    <PolyStyle>
+      <color>ff6f9afd</color>
+      <outline>0</outline>
+    </PolyStyle>
+  </Style>
+  <Style id="PolyStyle010">
+    <LabelStyle>
+      <color>00000000</color>
+      <scale>0.000000</scale>
+    </LabelStyle>
+    <PolyStyle>
+      <color>ff00c003</color>
+      <outline>0</outline>
+    </PolyStyle>
+  </Style>
+</Document>
+</kml>
