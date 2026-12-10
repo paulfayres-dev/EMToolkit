@@ -93,7 +93,7 @@ const SECTIONS = {
     <p class="lead">${esc(store.STORAGE_NOTE)}</p>
     <div class="stcard"><h2>On this device</h2>
       <dl class="kv"><dt>Incidents</dt><dd>${n('incidents')} (${store.list('incidents', i => i.exercise).length} exercises)</dd><dt>Field reports</dt><dd>${n('reports')}</dd><dt>Log entries</dt><dd>${n('log')}</dd>
-      <dt>Messages</dt><dd>${n('messages')}</dd><dt>Day-to-day activity</dt><dd>${store.list('log', x => !x.incidentId).length}</dd><dt>Check-ins</dt><dd>${n('roster')}</dd><dt>Assignments</dt><dd>${n('assignments')}</dd><dt>Facilities</dt><dd>${fac}</dd><dt>Wildland Fire items</dt><dd>${wf} saved groups</dd>
+      <dt>Messages</dt><dd>${n('messages')}</dd><dt>Day-to-day activity</dt><dd>${store.list('log', x => !x.incidentId).length}</dd><dt>Check-ins</dt><dd>${n('roster')}</dd><dt>Assignments</dt><dd>${n('assignments')}</dd><dt>Activations</dt><dd>${n('activations')} (EOC, Policy Group, JIC, MAC)</dd><dt>Facilities</dt><dd>${fac}</dd><dt>Wildland Fire items</dt><dd>${wf} saved groups</dd>
       <dt>Space used</dt><dd>${kb < 1024 ? `${kb.toFixed(0)} KB` : `${(kb / 1024).toFixed(1)} MB`} of about 5 MB</dd></dl></div>
     <div class="stcard"><h2>Backup</h2>
       <p class="hint" style="margin-top:0">One file with every incident, report, log entry, check-in, assignment, facility, scenario and Wildland Fire record. Restoring merges: for each record the most recently edited copy is kept.</p>

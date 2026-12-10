@@ -62,9 +62,10 @@ export const history = (n = 20) => store.list('eocstatus').sort(byTime).slice(0,
 /**
  * Set the status. Not a sign-in: `by` is a typed name. If the person is not
  * seated as EOC Director, `authority` names the Director it was set for.
- * Logged as a key decision on every open incident of the same kind (real or exercise).
+ * Logged as a key decision on every open incident of the same kind (real or exercise),
+ * except `except` (an incident id that logs its own, fuller entry, as an activation does).
  */
-export function setStatus({ level, by = '', position = '', authority = '', note = '', soc = '', exercise = false }) {
+export function setStatus({ level, by = '', position = '', authority = '', note = '', soc = '', exercise = false, except = null }) {
   level = LEGACY[level] || level;
   if (!LEVELS[level]) throw new Error('Unknown level');
   const was = exercise ? (exerciseStatus() || NORMAL) : current();
@@ -73,7 +74,7 @@ export function setStatus({ level, by = '', position = '', authority = '', note 
   const rec = store.put('eocstatus', { level, by: by.trim(), position, authority: authority.trim(), note: note.trim(), soc: String(soc || ''), at, from: was.level, exercise: !!exercise });
   const who = `${rec.by || 'someone (no name given)'}${position ? ` (${position})` : ''}${rec.authority ? ` on the authority of ${rec.authority}` : ''}`;
   const text = `${exercise ? 'EXERCISE: ' : ''}EOC status ${was.level === level ? 'confirmed at' : 'changed to'} ${levelText(level)}${was.level !== level ? ` (was ${levelText(was.level)})` : ''}, set by ${who}.${rec.soc ? ` Texas SOC: ${TX_SOC[rec.soc]}.` : ''}${rec.note ? ` ${rec.note}` : ''}`;
-  for (const inc of store.list('incidents', i => i.status !== 'closed' && !!i.exercise === !!exercise)) {
+  for (const inc of store.list('incidents', i => i.status !== 'closed' && !!i.exercise === !!exercise && i.id !== except)) {
     store.put('log', { incidentId: inc.id, kind: 'decision', text, at, from: rec.by, fromPosition: position, key: true, auto: true, esf: 5, exercise: !!exercise });
   }
   return rec;

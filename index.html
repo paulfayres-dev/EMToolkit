@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EM Toolkit</title>
-<meta name="description" content="Emergency management toolkit: incident log with ICS forms, field reports, hazmat plume modelling, wildland fire, critical facilities, evacuation routes and public warnings.">
+<meta name="description" content="Emergency management toolkit. The Office home for prevention, protection and preparedness work, with a New incident button: each incident opens its ICS page, where the EOC, a Joint Information Center or a MAC Group can be activated. Also: incident log with ICS forms, field reports, hazmat plume modelling, wildland fire, critical facilities, evacuation routes and public warnings.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' rx='7' fill='%230d131c' stroke='%234cc9f0' stroke-width='2'/%3E%3Cpath d='M9 21 L16 9 L23 21 Z' fill='none' stroke='%23ff9f1c' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -18,19 +18,28 @@
   <nav class="phases" role="tablist" aria-label="Emergency management phase">
     <button data-phase="prevent">Prevent</button>
     <button data-phase="protect">Protect</button>
-    <button data-phase="prepare">Prepare</button>
-    <button data-phase="rr" class="on" title="Response and recovery overlap: one view, organized by Emergency Support Function">Respond &amp; Recover</button>
+    <button data-phase="prepare" class="on">Prepare</button>
   </nav>
 </header>
 
 <main class="hubmain noside" id="hubMain">
   <section class="hcol">
-    <h2 id="phaseTitle">Respond &amp; Recover</h2>
+    <section class="office" id="office" aria-label="Incidents"></section>
+    <h2 id="phaseTitle">Prepare</h2>
     <p class="phasehint" id="phaseHint"></p>
     <div class="cards" id="cards"></div>
   </section>
 </main>
 <footer class="hubfoot">Planning and training aid. Model results and field-report analysis support, and do not replace, the judgement of incident command and official sources.</footer>
+<div id="newInc" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="niT"><div class="modal-card">
+  <h3 id="niT">New incident</h3>
+  <p class="hint ni-sub">Everything starts with an incident. This opens its Incident page, where you can activate the EOC, a Joint Information Center or a MAC Group if it needs them.</p>
+  <label>Name<input id="ni_name" autocomplete="off" placeholder="e.g. Brazos River Flood"></label>
+  <div class="row two"><label>Type<select id="ni_type"></select></label><label>Location<input id="ni_loc" autocomplete="off" placeholder="Where, in words"></label></div>
+  <div class="row two"><label>Incident Commander<input id="ni_ic" autocomplete="off" placeholder="Name (typed, not verified)"></label><label>Your name<input id="ni_by" autocomplete="off" placeholder="Who is creating it"></label></div>
+  <label class="chk ni-ex"><input type="checkbox" id="ni_ex"> Exercise (everything it produces is stamped EXERCISE and never changes real status)</label>
+  <div class="row btns"><button class="primary" id="ni_go">Create and open</button><button id="ni_cancel">Cancel</button></div>
+</div></div>
 <div id="toast" class="toast hidden" role="status"></div>
 <script type="module" src="js/hub.js"></script>
 </body>

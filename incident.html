@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Incident · EM Toolkit</title>
+<meta name="description" content="One incident from the incident command perspective: its ICS tools, and buttons to activate the EOC, convene the Policy Group, and activate a Joint Information Center or a Multi-Agency Coordination Group, each documented with a clock, a checklist and notifications.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='%230d131c' stroke='%234cc9f0' stroke-width='2'/%3E%3Cpath d='M16 7 L19 16 L16 25 L13 16 Z' fill='%23ff9f1c'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/cloud.css">
+<link rel="stylesheet" href="css/incident.css">
+</head>
+<body class="clx icx">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="clwrap icwrap">
+  <div class="clwho icpick">
+    <label>Incident <select id="inc"></select></label>
+    <label>You are <input id="me" list="dirNames" placeholder="Your name" autocomplete="off"></label>
+    <a class="btnlink" href="./?new=1">+ New incident</a>
+  </div>
+  <datalist id="dirNames"></datalist>
+  <div id="exNote"></div>
+  <section id="head" class="ichead" aria-live="polite"></section>
+  <div id="body">
+    <section class="clsec">
+      <h2>Incident Command (ICS)</h2>
+      <div class="ictiles" id="ics"></div>
+    </section>
+    <section class="clsec">
+      <h2>Activate</h2>
+      <p class="hint ichint">Not every incident needs these. Each one is logged as a key decision, starts a clock and a checklist, and can notify people in the app.</p>
+      <div class="actgrid" id="acts"></div>
+    </section>
+    <section class="clsec">
+      <h2>Recovery</h2>
+      <div class="ictiles" id="rec"></div>
+    </section>
+    <section class="clsec">
+      <h2>Activation history <span class="btns"><button class="small" id="csv">CSV</button></span></h2>
+      <div id="hist"></div>
+    </section>
+  </div>
+</main>
+<div id="actModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="amT"><div class="modal-card icmodal"></div></div>
+<div id="toast" class="toast hidden" role="status"></div>
+<script type="module" src="js/incident.js"></script>
+</body>
+</html>

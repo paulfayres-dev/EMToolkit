@@ -1,11 +1,17 @@
-// Toolkit home: Prevent, Protect and Prepare show tools by phase. Respond & Recover is one view, because
-// the two overlap with no clean cutoff: pick an ESF and see its job aid, the incidents and its tools.
+// Toolkit home: the Office. Routine work (Prevent, Protect, Prepare) by phase, with a New incident
+// button and the open incidents on top. Everything starts with an incident: a new one opens its
+// Incident page (incident.html), where the EOC, a JIC or a MAC Group is activated if it needs one.
+// The EOC view by position (Policy Group, Command Staff, Sections with their ESFs) is reached from
+// the Incident page as index.html?view=eoc&incident=ID.
 import * as store from './store.js';
 import { esc } from './store.js';
 import { mountShell } from './shell.js';
 import { ESFS, workflowFor, esfLabel } from './esf.js';
 import { LEVELS, current as eocNow, exerciseStatus, levelText, saPeriod } from './eocstatus.js';
 import { hm, zoneAbbr } from './when.js';
+import { createIncident, summary as actSummary, duration } from './activation.js';
+import { INCIDENT_TYPES } from './fieldlib.js';
+import { currentUser, setCurrentUser } from './messaging.js';
 
 mountShell({ module: 'home', header: document.querySelector('.hubhead'), brandSel: '.hbrand' });
 const $ = (s) => document.querySelector(s);
@@ -15,8 +21,8 @@ const PHASES = {
   prevent: 'Stop an incident from happening: hazard identification and fire-danger awareness.',
   protect: 'Reduce harm to people and critical sites before something happens.',
   prepare: 'Watch the jurisdiction and plan, train and exercise: the situational awareness map shows the EOC status and anything above normal this Operational Period; know your facilities, shelters and likely scenarios before the call comes.',
-  rr: 'During and after an incident. Response and recovery overlap, so they share one view, organized by Emergency Support Function: pick your position or ESF and its job aid and tools follow. ESFs sit under the section that directs them. Each incident shows whether it is in response or recovery.',
 };
+const EOC_HINT = 'The EOC organized by position: pick your position or ESF and its job aid and tools follow. ESFs sit under the section that directs them.';
 
 // href null = planned, not built yet.
 const MODULES = [
@@ -89,10 +95,10 @@ const MODULES = [
   { id: 'evac', esf: [1, 6, 13], icon: '🚗', title: 'Evacuation & shelter', href: 'evacuation.html', phases: ['respond', 'prepare'],
     text: 'Protective action areas for any incident: order and lift evacuations and shelter in place, plan exits, traffic control points and shelters on real roads, and warn the public.' },
   { id: 'fac', esf: [6, 8], icon: '🏫', title: 'Critical facilities & shelters', href: 'plume.html?open=facilities', phases: ['prepare', 'protect', 'respond'],
-    text: 'Schools, hospitals, nursing homes, utilities, shelters with capacity, and STEER registrants. Feeds the ICS 206 hospital list and the Field reports map.' },
+    text: 'Schools, hospitals, nursing homes, utilities, shelters with capacity, and STEAR registrants. Feeds the ICS 206 hospital list and the Field reports map.' },
   { id: 'wfms', esf: [4], icon: '🔥', title: 'Wildland fire', href: 'wildland.html', phases: ['prevent', 'protect', 'prepare', 'respond', 'recover'],
     text: 'Fire weather and danger, assets, response tools and disaster declaration support (WFMS).' },
-  { id: 'exer', esf: [], icon: '🎯', title: 'Exercises', href: 'ops.html?new=1&exercise=1', phases: ['prepare'],
+  { id: 'exer', esf: [], icon: '🎯', title: 'Exercises', href: './?new=1&exercise=1', phases: ['prepare'],
     text: 'Run a tabletop or functional exercise with the real tools. Everything it produces is stamped EXERCISE, from the log to every ICS form.', note: 'Starts an exercise incident' },
   { id: 'scen', esf: [10], icon: '🧪', title: 'Hazmat scenarios', href: 'plume.html', phases: ['prepare'],
     text: 'Build and save release scenarios for exercises and planning.', note: 'In Hazmat plume' },
@@ -128,7 +134,7 @@ function incidentRow(i) {
   const asg = store.list('assignments', a => a.incidentId === i.id && !['complete', 'cancelled'].includes(a.status)).length;
   const w = i.status !== 'closed' ? workflowFor(i) : null, n = w?.next;
   return `<div class="inc ${i.status === 'closed' ? 'closed' : ''}">
-    <div class="in">${i.exercise ? '<span class="ex">EX</span>' : ''}<a href="ops.html?incident=${encodeURIComponent(i.id)}">${esc(i.name)}</a>${i.status !== 'closed' ? `<span class="iph ${i.phase === 'recovery' ? 'rec' : ''}">${i.phase === 'recovery' ? 'Recovery' : 'Response'}</span>` : ''}</div>
+    <div class="in">${i.exercise ? '<span class="ex">EX</span>' : ''}<a href="incident.html?incident=${encodeURIComponent(i.id)}">${esc(i.name)}</a>${i.status !== 'closed' ? `<span class="iph ${i.phase === 'recovery' ? 'rec' : ''}">${i.phase === 'recovery' ? 'Recovery' : 'Response'}</span>` : ''}</div>
     <div class="im">${esc(i.type || 'Other')}${rs.length ? ` · ${rs.length} report${rs.length === 1 ? '' : 's'}` : ''}${needs ? ` · <span class="needs">${needs} need a response</span>` : ''}${asg ? ` · ${asg} active assignment${asg === 1 ? '' : 's'}` : ''}${i.status === 'closed' ? ' · closed' : ''}</div>
     ${w ? `<div class="im">${n ? `Next: <a href="${n.href}">${esc(n.title)} →</a>` : 'First steps done'} <span class="faint">(${w.steps.filter(x => x.done).length} of ${w.steps.length})</span></div>` : ''}</div>`;
 }
@@ -136,7 +142,7 @@ function incidentRow(i) {
 function incidentsCard() {
   const all = store.list('incidents').sort((a, b) => (a.status === 'closed') - (b.status === 'closed') || b.updatedAt.localeCompare(a.updatedAt));
   const list = all.filter(i => i.status !== 'closed'), closed = all.length - list.length;
-  return `<div class="mcard inccard"><div class="ichead"><span class="mi">🗂</span><h3>Incidents</h3><a class="btnlink" href="ops.html?new=1">+ New incident</a></div>
+  return `<div class="mcard inccard"><div class="ichead"><span class="mi">🗂</span><h3>Incidents</h3><button class="btnlink" data-newinc>+ New incident</button></div>
     <div class="incs">${list.slice(0, 6).map(incidentRow).join('') || `<p class="muted">No open incidents. Create one and pick its type: the first steps follow from it.</p>`}</div>
     ${list.length > 6 ? `<p class="hint">${list.length - 6} more in the Incident log.</p>` : ''}${closed ? `<p class="hint">${closed} closed in the Incident log.</p>` : ''}
     <div class="mfoot"><a class="go" href="ops.html">Incident log →</a></div></div>`;
@@ -220,34 +226,81 @@ function esfView() {
   const body = `${head}${note.startsWith('<div') ? note : ''}<div class="cards">${ms.map(m => cardHTML(m)).join('')}</div>${note.startsWith('<p') ? note : ''}`;
   return `<div class="esfwrap${esfOpen ? '' : ' collapsed'}">${side}<div class="esfbody">${body}</div></div>`;
 }
+/** The Office: New incident, and the open incidents with what is active for each. */
+function officeHTML() {
+  const open = store.list('incidents', i => i.status !== 'closed').sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+  const row = (i) => {
+    const sum = actSummary(i.id), start = Date.parse(i.startedAt || i.createdAt);
+    return `<a class="oinc${i.exercise ? ' isex' : ''}" href="incident.html?incident=${encodeURIComponent(i.id)}">
+      <span class="on">${i.exercise ? '<span class="ex">EX</span>' : ''}${esc(i.name || 'Untitled incident')}</span>
+      <span class="om">${esc(i.type || 'Other')} · ${esc(duration(Date.now() - start))}${i.phase === 'recovery' ? ' · Recovery' : ''}</span>
+      ${sum ? `<span class="oc">${sum.split(' · ').map(x => `<b>${esc(x)}</b>`).join('')}</span>` : '<span class="oc none">Nothing activated</span>'}</a>`;
+  };
+  return `<div class="ohead"><div><h2>Office</h2><p class="phasehint">Routine work: prevention, protection and preparedness. When something happens, start an incident.</p></div>
+      <button class="primary onew" data-newinc>+ New incident</button></div>
+    ${open.length ? `<div class="olist">${open.slice(0, 8).map(row).join('')}</div>${open.length > 8 ? `<p class="hint">${open.length - 8} more open in the <a href="ops.html">Incident Log</a>.</p>` : ''}` : '<p class="hint onone">No open incidents.</p>'}
+    <p class="hint olinks"><a href="ops.html">Incident Log</a> · <a href="control.html">Control Room</a> · <a href="./?view=eoc">EOC view by position</a></p>`;
+}
+const viewEoc = () => new URLSearchParams(location.search).get('view') === 'eoc';
 function setPhase(p) {
-  $$('[data-phase]').forEach(b => { const on = b.dataset.phase === p; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
-  $('#phaseTitle').textContent = p === 'rr' ? 'Respond & Recover' : p[0].toUpperCase() + p.slice(1);
-  $('#phaseHint').textContent = PHASES[p];
-  $('#cards').classList.toggle('esfmode', p === 'rr');
-  document.body.classList.toggle('esfon', p === 'rr');
-  document.body.classList.toggle('esfshut', p === 'rr' && !esfOpen);
+  const eoc = p === 'eoc';
+  $$('[data-phase]').forEach(b => { const on = !eoc && b.dataset.phase === p; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+  const incId = new URLSearchParams(location.search).get('incident'), inc = eoc && incId ? store.get('incidents', incId) : null;
+  $('#office').classList.toggle('hidden', eoc);
+  if (!eoc) $('#office').innerHTML = officeHTML();
+  $('#phaseTitle').innerHTML = eoc ? `EOC view${inc ? `: ${inc.exercise ? '<span class="ex">EX</span> ' : ''}${esc(inc.name)}` : ''}` : p[0].toUpperCase() + p.slice(1);
+  $('#phaseHint').innerHTML = eoc ? `${esc(EOC_HINT)} ${inc ? `<a href="incident.html?incident=${encodeURIComponent(inc.id)}">← Back to the Incident page</a>` : '<a href="./">← Office</a>'}` : esc(PHASES[p]);
+  $('#cards').classList.toggle('esfmode', eoc);
+  document.body.classList.toggle('esfon', eoc);
+  document.body.classList.toggle('esfshut', eoc && !esfOpen);
   setHeaderH();
-  if (p === 'rr') $('#cards').innerHTML = esfView();
+  if (eoc) $('#cards').innerHTML = esfView();
   else {
     const ms = MODULES.filter(m => m.phases.includes(p)).sort((a, b) => (b.id === 'sa') - (a.id === 'sa') || (b.id === 'incidents') - (a.id === 'incidents') || (!a.href || !!a.planned) - (!b.href || !!b.planned));
     $('#cards').innerHTML = ms.map(m => cardHTML(m)).join('');
+    try { sessionStorage.setItem('emt:phase', p); } catch { /* storage unavailable */ }
   }
-  try { sessionStorage.setItem('emt:phase', p); } catch { /* storage unavailable */ }
 }
+
+// ── New incident ─────────────────────────────────────────────────────────
+function openNew(exercise = false) {
+  $('#ni_type').innerHTML = INCIDENT_TYPES.map(t => `<option>${esc(t)}</option>`).join('');
+  $('#ni_name').value = ''; $('#ni_loc').value = ''; $('#ni_ic').value = ''; $('#ni_type').value = 'Severe weather';
+  $('#ni_by').value = currentUser() || ''; $('#ni_ex').checked = !!exercise;
+  $('#newInc').classList.remove('hidden'); setTimeout(() => $('#ni_name').focus(), 30);
+}
+function closeNew() { $('#newInc').classList.add('hidden'); }
+function saveNew() {
+  const by = $('#ni_by').value.trim();
+  if (!$('#ni_name').value.trim()) { $('#ni_name').focus(); return; }
+  if (by && by !== currentUser()) setCurrentUser(by);
+  const inc = createIncident({ name: $('#ni_name').value, type: $('#ni_type').value, location: $('#ni_loc').value, exercise: $('#ni_ex').checked, ic: $('#ni_ic').value, by });
+  location.href = `incident.html?incident=${encodeURIComponent(inc.id)}`;
+}
+$('#newInc').addEventListener('click', (e) => { if (e.target.id === 'newInc' || e.target.id === 'ni_cancel') closeNew(); if (e.target.id === 'ni_go') saveNew(); });
+$('#newInc').addEventListener('keydown', (e) => { if (e.key === 'Escape') closeNew(); if (e.key === 'Enter' && e.target.matches('input:not([type=checkbox])')) { e.preventDefault(); saveNew(); } });
+document.addEventListener('click', (e) => { if (e.target.closest('[data-newinc]')) { e.preventDefault(); openNew(); } });
 
 /** The ESF sidebar runs from the bottom of the header to the bottom of the window. */
 function setHeaderH() { const h = document.querySelector('.hubhead'); if (h) document.body.style.setProperty('--hh', `${h.getBoundingClientRect().height}px`); }
 window.addEventListener('resize', setHeaderH);
-let phase = 'rr';
-$$('[data-phase]').forEach(b => b.addEventListener('click', () => { phase = b.dataset.phase; setPhase(phase); }));
+let phase = 'prepare';
+$$('[data-phase]').forEach(b => b.addEventListener('click', () => {
+  phase = b.dataset.phase;
+  if (viewEoc()) history.replaceState(null, '', location.pathname);
+  setPhase(phase);
+}));
 $('#cards').addEventListener('click', (e) => {
-  if (e.target.closest('.esftog')) { esfOpen = !esfOpen; try { localStorage.setItem('emt:esfOpen', esfOpen ? '1' : '0'); } catch { /* storage unavailable */ } setPhase('rr'); return; }
+  if (e.target.closest('.esftog')) { esfOpen = !esfOpen; try { localStorage.setItem('emt:esfOpen', esfOpen ? '1' : '0'); } catch { /* storage unavailable */ } setPhase('eoc'); return; }
   const b = e.target.closest('[data-sel]'); if (!b) return;
   rrSel = b.dataset.sel; try { localStorage.setItem('emt:rrSel', rrSel); } catch { /* storage unavailable */ }
   if (matchMedia('(max-width: 960px)').matches) esfOpen = false;
-  setPhase('rr');
+  setPhase('eoc');
 });
-for (const c of ['incidents', 'reports', 'assignments', 'areas', 'log', 'eocstatus']) store.on(c, () => setPhase(phase));
-try { phase = sessionStorage.getItem('emt:phase') || 'rr'; } catch { /* storage unavailable */ }
-setPhase(PHASES[phase] ? phase : 'rr');
+const cur = () => (viewEoc() ? 'eoc' : phase);
+for (const c of ['incidents', 'reports', 'assignments', 'areas', 'log', 'eocstatus', 'activations']) store.on(c, () => { if ($('#newInc').classList.contains('hidden')) setPhase(cur()); });
+try { phase = sessionStorage.getItem('emt:phase') || 'prepare'; } catch { /* storage unavailable */ }
+if (!PHASES[phase]) phase = 'prepare';
+setPhase(cur());
+setInterval(() => { if (!viewEoc() && $('#newInc').classList.contains('hidden')) $('#office').innerHTML = officeHTML(); }, 60000);
+{ const q = new URLSearchParams(location.search); if (q.get('new') === '1') { openNew(q.get('exercise') === '1'); history.replaceState(null, '', location.pathname); } }

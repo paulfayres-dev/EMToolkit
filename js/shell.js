@@ -11,10 +11,13 @@ import { chipInput, splitNames } from './chips.js';
 import { zoneAbbr, utcOffset, zoneNote, zone } from './when.js';
 import { localInput } from './when.js';
 import { LEVELS, current as eocNow, exerciseStatus, levelShort, levelText } from './eocstatus.js';
+import { active as activeOf, summary as actSummary } from './activation.js';
+import { menuGroups, searchItems } from './nav.js';
 
 export const APP_NAME = 'EM Toolkit';
 export const MODULES = [
-  { id: 'home', label: 'Home', href: './', icon: '⌂' },
+  { id: 'home', label: 'Office', href: './', icon: '⌂' },
+  { id: 'incident', label: 'Incident', href: 'incident.html', icon: '🧭', incident: true },
   { id: 'sa', label: 'Situational Awareness', href: 'sa.html', icon: '◎' },
   { id: 'hazards', label: 'Hazard Awareness', href: 'hazards.html', icon: '⚠' },
   { id: 'ops', label: 'Incident Log', href: 'ops.html', icon: '🗂', incident: true },
@@ -66,10 +69,42 @@ const LOGO = `<svg viewBox="0 0 40 40" class="shlogo" aria-hidden="true"><rect x
 export function profile() { return { name: '', title: '', agency: '', callSign: '', phone: '', email: '', ...(store.settings().profile || {}) }; }
 const initials = (n) => (n || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
 
-function hrefFor(m) {
-  if (!m.incident) return m.href;
-  const id = store.settings().lastIncident;
-  return id ? `${m.href}?incident=${encodeURIComponent(id)}` : m.href;
+/** The incident the header works with: ?incident= on this page, else the last one picked, if it is open. */
+export function currentIncident() {
+  const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('incident') : null;
+  for (const id of [q, store.settings().lastIncident]) {
+    const inc = id ? store.get('incidents', id) : null;
+    if (inc && inc.status !== 'closed') return inc;
+  }
+  return null;
+}
+
+/** The tool menu: a search box, then groups for where you are (Office, the incident, and what is active for it). */
+function menuHTML(module) {
+  const inc = currentIncident();
+  const groups = menuGroups({ incident: inc, activations: inc ? activeOf(inc.id) : [], modules: MODULES });
+  const item = (it) => `<a role="menuitem" href="${esc(it.href)}" class="${it.id === module ? 'on' : ''}"><span>${it.icon}</span>${esc(it.label)}</a>`;
+  return `<div class="shsearch"><input type="search" placeholder="Find a page (press /)" aria-label="Find a page" autocomplete="off"></div>
+    <div class="shres hidden" role="group" aria-label="Matches"></div>
+    <div class="shgroups">${groups.map(g => g.collapsed
+    ? `<details class="shall"><summary class="shgrp">${esc(g.label)}</summary>${g.items.map(item).join('')}</details>`
+    : `<div class="shgrp${g.ex ? ' ex' : ''}">${g.ex ? '<b class="shex">EX</b> ' : ''}${esc(g.label)}</div>${g.items.map(item).join('')}`).join('')}</div>`;
+}
+function bindMenu(menu, module) {
+  const groups = () => { const inc = currentIncident(); return menuGroups({ incident: inc, activations: inc ? activeOf(inc.id) : [], modules: MODULES }); };
+  menu.addEventListener('input', (e) => {
+    if (!e.target.matches('.shsearch input')) return;
+    const q = e.target.value, res = menu.querySelector('.shres'), hits = searchItems(groups(), q);
+    menu.querySelector('.shgroups').classList.toggle('hidden', !!q.trim());
+    res.classList.toggle('hidden', !q.trim());
+    res.innerHTML = hits.length ? hits.map(it => `<a role="menuitem" href="${esc(it.href)}" class="${it.id === module ? 'on' : ''}"><span>${it.icon}</span>${esc(it.label)}</a>`).join('') : '<p class="shnone">No page matches.</p>';
+  });
+  menu.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.matches('.shsearch input')) {
+      const first = menu.querySelector('.shres a');
+      if (first) { e.preventDefault(); location.href = first.getAttribute('href'); }
+    }
+  });
 }
 
 /**
@@ -83,16 +118,21 @@ export function mountShell({ module, header = document.querySelector('header'), 
   const brand = document.createElement('div');
   brand.className = 'shbrandwrap';
   brand.innerHTML = `<a class="shbrand" href="./" title="${APP_NAME} home">${LOGO}<span class="shname">${APP_NAME}</span></a>
-    ${module !== 'home' ? `<div class="shmod">
-      <button class="shmodbtn" aria-haspopup="true" aria-expanded="false" title="Switch tool"><span class="shsep">/</span><span class="shmi">${cur?.icon || ''}</span><span class="shml">${cur?.label || ''}</span><span class="shcar">▾</span></button>
-      <div class="shmenu hidden" role="menu">${MODULES.map(m => `<a role="menuitem" href="${hrefFor(m)}" class="${m.id === module ? 'on' : ''}"><span>${m.icon}</span>${m.label}</a>`).join('')}</div>
-    </div>` : ''}`;
+    <div class="shmod">
+      <button class="shmodbtn" aria-haspopup="true" aria-expanded="false" title="Switch tool (press /)"><span class="shsep">/</span><span class="shmi">${cur?.icon || ''}</span><span class="shml">${cur?.label || ''}</span><span class="shcar">▾</span></button>
+      <div class="shmenu shnav hidden" role="menu"></div>
+    </div>`;
   const old = header.querySelector(brandSel);
   if (old) old.replaceWith(brand); else header.prepend(brand);
+  // The tool menu lives on the page body, fixed under its button: the header can scroll
+  // sideways on phones, and a menu inside it would be clipped.
+  const navMenu = brand.querySelector('.shnav'), navBtn = brand.querySelector('.shmodbtn');
+  document.body.append(navMenu);
+  bindMenu(navMenu, module);
 
   const tools = document.createElement('div');
   tools.className = 'shtools';
-  tools.innerHTML = `<a class="sheoc" href="sa.html"></a><span class="shtz" title="">${zoneAbbr()}</span>
+  tools.innerHTML = `<a class="sheoc" href="sa.html"></a><a class="shinc hidden" href="incident.html"></a><span class="shtz" title="">${zoneAbbr()}</span>
     <div class="shactg" role="group" aria-label="Activity">
       <a class="shbtn shactlog${module === 'activity' ? ' on' : ''}" href="activity.html" title="Your Activity Log: calls, emails, meetings and posts for any dates, with your ICS 214"><span class="shi" aria-hidden="true">📋</span><span class="shl">Activity Log</span></a>
       <button class="shbtn shlog" title="Quick add: log a call, email, meeting or anything you did. Works any time, with or without an incident."><span class="shi" aria-hidden="true">＋</span><span class="shl">Quick Add</span></button>
@@ -123,11 +163,24 @@ export function mountShell({ module, header = document.querySelector('header'), 
   // EOC status for everyone, on every page. Set on the Situational Awareness page by the EOC Director.
   const chip = tools.querySelector('.sheoc'), eocTick = () => {
     const st = eocNow(), ex = exerciseStatus(), L = LEVELS[st.level];
-    chip.style.setProperty('--c', ex ? LEVELS[ex.level].color : L.color); chip.classList.toggle('ex', !!ex);
-    chip.innerHTML = `<i></i><span class="t">${ex ? `EXERCISE: ${levelShort(ex.level)}` : `EOC: ${levelShort(st.level)}`}</span>`;
+    // The real status always leads; an exercise in play shows beside it, never in its place.
+    chip.style.setProperty('--c', L.color); chip.classList.toggle('ex', !!ex);
+    chip.innerHTML = `<i></i><span class="t">EOC: ${levelShort(st.level)}</span>${ex ? `<span class="x" style="--xc:${LEVELS[ex.level].color}">EX ${LEVELS[ex.level].roman}</span>` : ''}`;
     chip.title = `EOC status: ${levelText(st.level)}${st.at ? ` (set ${new Date(st.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}${st.by ? ` by ${st.by}` : ''})` : ''}${ex ? `. Exercise: ${LEVELS[ex.level].label}` : ''}. Open situational awareness.`;
   };
   eocTick(); store.on('eocstatus', eocTick);
+  // The current incident, with what is active for it: "Flood · EOC II · JIC".
+  const incChip = tools.querySelector('.shinc'), incTick = () => {
+    const inc = currentIncident();
+    incChip.classList.toggle('hidden', !inc || module === 'incident');
+    if (!inc) return;
+    const sum = actSummary(inc.id);
+    incChip.href = `incident.html?incident=${encodeURIComponent(inc.id)}`;
+    incChip.classList.toggle('ex', !!inc.exercise);
+    incChip.innerHTML = `${inc.exercise ? '<b class="shex">EX</b>' : ''}<span class="n">${esc(inc.name || 'Incident')}</span>${sum ? `<span class="s">${esc(sum)}</span>` : ''}`;
+    incChip.title = `${inc.exercise ? 'Exercise incident: ' : 'Incident: '}${inc.name}${sum ? `. Active: ${sum}` : '. Nothing activated'}. Open the Incident page.`;
+  };
+  incTick(); store.on('activations', incTick); store.on('incidents', incTick); store.on('settings', incTick);
   window.addEventListener('storage', (e) => { if (e.key?.startsWith('emt:eocstatus')) eocTick(); });
   renderAvatar(av); badge();
   store.on('settings', () => { renderAvatar(av); badge(); });
@@ -135,15 +188,35 @@ export function mountShell({ module, header = document.querySelector('header'), 
   window.addEventListener('storage', (e) => { if (e.key === 'emt:settings') { renderAvatar(av); badge(); } });
   tools.querySelector('.shlog').addEventListener('click', () => openActivity({ module }));
 
-  const closeAll = () => header.querySelectorAll('.shmenu').forEach(m => { m.classList.add('hidden'); m.previousElementSibling?.setAttribute('aria-expanded', 'false'); });
+  const closeAll = () => {
+    header.querySelectorAll('.shmenu').forEach(m => { m.classList.add('hidden'); m.previousElementSibling?.setAttribute('aria-expanded', 'false'); });
+    navMenu.classList.add('hidden'); navBtn.setAttribute('aria-expanded', 'false');
+  };
   header.addEventListener('click', (e) => {
     const b = e.target.closest('.shmodbtn, .shavbtn');
     if (!b) return;
-    const m = b.nextElementSibling, open = m.classList.contains('hidden');
+    const m = b === navBtn ? navMenu : b.nextElementSibling, open = m.classList.contains('hidden');
     closeAll();
-    if (open) { m.classList.remove('hidden'); b.setAttribute('aria-expanded', 'true'); }
+    if (open) openMenu(m, b);
   });
-  document.addEventListener('click', (e) => { if (!e.target.closest('.shmod, .shav')) closeAll(); });
+  const openMenu = (m, b) => {
+    if (m === navMenu) {
+      m.innerHTML = menuHTML(module);
+      const r = b.getBoundingClientRect(), w = Math.min(320, innerWidth - 16);
+      m.style.top = `${Math.max(8, r.bottom + 6)}px`; m.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`; m.style.width = `${w}px`;
+      m.style.maxHeight = `${innerHeight - Math.max(8, r.bottom + 6) - 10}px`;
+    }
+    m.classList.remove('hidden'); b.setAttribute('aria-expanded', 'true');
+    if (m === navMenu) setTimeout(() => m.querySelector('.shsearch input')?.focus(), 0);
+  };
+  // "/" opens the tool menu with the search box ready, unless you are typing in a field.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = e.target, typing = t?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
+    if (typing || !navMenu) return;
+    e.preventDefault(); closeAll(); openMenu(navMenu, navBtn);
+  });
+  document.addEventListener('click', (e) => { if (!e.target.closest('.shmod, .shav, .shnav')) closeAll(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAll(); });
   // The new-warning alarm on every page; Hazard Awareness and Situational Awareness run their own.
   if (!['hazards', 'sa'].includes(module)) import('./alertwatch.js').then(m => m.watchEverywhere()).catch(() => { /* the alarm is extra: never break the page */ });

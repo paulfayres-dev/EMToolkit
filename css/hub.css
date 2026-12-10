@@ -136,3 +136,26 @@ a.mcard:hover { border-color: var(--line-hi); background: var(--card-hi); transf
 .saeoc { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 .saeoc i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; }
 .saex { font-size: 11px; font-weight: 700; color: #ffd166; border: 1px dashed #ffd166; border-radius: 6px; padding: 1px 6px; }
+/* Office: New incident and the open incidents */
+.office { margin: 0 0 22px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.ohead { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.ohead > div { flex: 1; min-width: 200px; }
+.ohead .phasehint { margin: 2px 0 0; }
+button.onew { font-size: 15px; padding: 10px 18px; border-radius: 10px; }
+.olist { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; margin-top: 12px; }
+.oinc { display: flex; flex-direction: column; gap: 3px; padding: 9px 11px; border: 1px solid rgba(255, 159, 28, .45); border-left: 4px solid #ff9f1c; border-radius: 10px; color: var(--text) !important; text-decoration: none !important; background: rgba(5, 9, 14, .35); min-width: 0; }
+.oinc.isex { border-style: dashed; border-left-style: solid; border-left-color: #ffd60a; }
+.oinc:hover { background: var(--card-hi); }
+.oinc .on { font-weight: 600; overflow-wrap: anywhere; }
+.oinc .om { color: var(--muted); font-size: 11.5px; }
+.oinc .oc { display: flex; flex-wrap: wrap; gap: 4px; }
+.oinc .oc b { font-size: 11px; border: 1px solid #ff9f1c; color: #ffd29a; border-radius: 999px; padding: 0 7px; }
+.oinc .oc.none { color: var(--faint); font-size: 11.5px; }
+.ex { color: #1b1300; background: #ffd60a; font-size: 10px; font-weight: 700; border-radius: 4px; padding: 0 4px; margin-right: 4px; vertical-align: 1px; }
+.onone { margin-top: 10px; }
+.olinks { margin-top: 10px; }
+#phaseTitle .ex { font-size: 12px; vertical-align: 4px; }
+.ni-sub { margin: 0 0 6px; }
+.ni-ex { margin-top: 10px; font-size: 12.5px; align-items: flex-start; }
+.ni-ex input { margin-top: 3px; }
+@media (max-width: 960px) { .office { padding: 12px; } button.onew { width: 100%; } }
