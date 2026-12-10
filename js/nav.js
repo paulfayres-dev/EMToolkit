@@ -5,12 +5,12 @@
 // passes in the module list, the incident and its activations.
 
 /** Office: the routine work, with or without an incident. */
-export const OFFICE = ['home', 'daily', 'plans', 'hira', 'declarations', 'aar', 'readiness', 'equipment', 'inventory', 'volunteers', 'structures', 'agencies', 'partner', 'hazards', 'sa', 'plume', 'wildfire', 'wildland', 'tasks', 'messages', 'activity'];
+export const OFFICE = ['home', 'daily', 'plans', 'hira', 'declarations', 'briefings', 'aar', 'readiness', 'equipment', 'inventory', 'volunteers', 'structures', 'agencies', 'partner', 'hazards', 'sa', 'plume', 'wildfire', 'wildland', 'tasks', 'messages', 'activity'];
 /** Incident command (ICS) tools for the incident, the Incident page first. */
 export const INCIDENT = ['incident', 'ops', 'field', 'planning', 'resources', 'staging', 'boards', 'evac', 'roads', 'costs', 'intake'];
 /** EOC tools, with the ESF pages. `policy` (Policy Room) only when the Policy Group is convened. */
 export const EOC = ['eocview', 'sitrep', 'declarations', 'boards', 'control', 'resources', 'staging', 'policy', 'comms', 'transport', 'publicworks', 'fire', 'health', 'sar', 'hazmat', 'ag', 'energy', 'safety', 'business'];
-export const JIC = ['jic', 'affairs', 'intake'];
+export const JIC = ['jic', 'briefings', 'affairs', 'intake'];
 export const MAC = ['policy', 'declarations', 'partner', 'agencies', 'resources'];
 
 /** Entries that are not modules of their own. */

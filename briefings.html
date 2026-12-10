@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Briefings · EM Toolkit</title>
+<meta name="description" content="Briefings for departments: burn ban updates, the daily Fire Weather Analysis, red flag and response notices, and the bilingual burn ban flyer. Build an email file to send from your own email program, post to Messages, or share a bulletin with partner agencies.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='7' width='24' height='18' rx='3' fill='%230d131c' stroke='%23ff9f1c' stroke-width='2'/%3E%3Cpath d='M5 9l11 8 11-8' fill='none' stroke='%23ff9f1c' stroke-width='2'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/cloud.css">
+<link rel="stylesheet" href="css/briefings.css">
+</head>
+<body class="clx brx">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="clwrap">
+  <h1>Briefings</h1>
+  <p class="hint">Burn ban updates, the daily Fire Weather Analysis, red flag and response notices, and the burn ban flyer, for fire departments, dispatch, precincts, law enforcement and others. <b>The Toolkit does not send email itself.</b> It builds an email file you open and send in your own email program, posts to Messages in this browser, or shares a bulletin on the shared server.</p>
+  <div class="clwho">
+    <label>Incident <select id="inc" aria-label="Incident"></select></label>
+    <label>You are <input id="me" list="dirNames" placeholder="Your name" autocomplete="off"></label>
+    <label class="chk" id="exWrap"><input type="checkbox" id="exDay"> This is an exercise</label>
+  </div>
+  <div id="exNote"></div>
+
+  <div class="pwtabs brtabs" role="tablist" aria-label="Briefings">
+    <button role="tab" data-tab="compose" class="on">Compose</button>
+    <button role="tab" data-tab="fwa">Fire Weather Analysis</button>
+    <button role="tab" data-tab="fires">Significant Fires</button>
+    <button role="tab" data-tab="flyer">Burn Ban Flyer</button>
+    <button role="tab" data-tab="templates">Templates</button>
+    <button role="tab" data-tab="lists">Lists</button>
+    <button role="tab" data-tab="sent">Sent</button>
+    <button role="tab" data-tab="settings">Settings</button>
+  </div>
+
+  <section class="brtab" id="tab-compose"></section>
+  <section class="brtab hidden" id="tab-fwa"></section>
+  <section class="brtab hidden" id="tab-fires"></section>
+  <section class="brtab hidden" id="tab-flyer"></section>
+  <section class="brtab hidden" id="tab-templates"></section>
+  <section class="brtab hidden" id="tab-lists"></section>
+  <section class="brtab hidden" id="tab-sent"></section>
+  <section class="brtab hidden" id="tab-settings"></section>
+
+  <details class="rhow"><summary>How this works</summary>
+    <ol>
+      <li><b>Pick a template, fill the blanks, pick the lists, preview.</b> Values filled in for you are marked <i>auto</i> with where they came from and when; change any of them. Anything still in [brackets] is a blank for you to fill.</li>
+      <li><b>Email:</b> download the email file (.eml) and open it in Outlook or your email program. Everyone on the lists is on the Bcc line; check it, then press Send there. The Toolkit cannot tell whether it was sent or delivered. You can also copy the message as formatted text, or open a short plain text message in your email program.</li>
+      <li><b>In-system:</b> post it to Messages for the in-system names on the lists. <b>Shared bulletin:</b> post it on the shared server for your agency and the partner agencies on the lists; it shows who opened it, not who received it.</li>
+      <li><b>Each audience gets its sections.</b> A separate message for each list leaves out sections meant for other audiences. Or send one combined message with every section.</li>
+      <li><b>Shipped templates</b> are your own wording with the specifics as placeholders. Make a copy to change them. The red flag, burn ban lifted and response notices are short starting drafts: edit them before use.</li>
+      <li><b>Phone numbers and contact details are never built in.</b> Add them in Settings on this device. They go in your signature, letterhead and the flyer.</li>
+      <li><b>Exercise</b> briefings carry EXERCISE in the subject and at the top and bottom of the message, and never read as real.</li>
+      <li>Every briefing you prepare is listed under Sent and on the incident log (or the day-to-day log). Names are typed, not verified.</li>
+      <li>Saved in this browser on this device. Use Backup in Settings to keep a copy. Fire photos stay on this device and are not in Backup.</li>
+    </ol>
+  </details>
+</main>
+<div id="printArea" aria-hidden="true"></div>
+<datalist id="dirNames"></datalist>
+<div id="toast" class="toast hidden" role="status"></div>
+<script type="module" src="js/briefings.js"></script>
+</body>
+</html>

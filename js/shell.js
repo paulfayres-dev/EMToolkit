@@ -25,6 +25,7 @@ export const MODULES = [
   { id: 'planning', label: 'Planning P', href: 'planning.html', icon: '🅿', incident: true },
   { id: 'sitrep', label: 'Situation Report', href: 'sitrep.html', icon: '📋', incident: true },
   { id: 'declarations', label: 'Declarations', href: 'declarations.html', icon: '📜' },
+  { id: 'briefings', label: 'Briefings', href: 'briefings.html', icon: '✉' },
   { id: 'boards', label: 'Plays & Boards', href: 'boards.html', icon: '▦', incident: true },
   { id: 'control', label: 'Control Room', href: 'control.html', icon: '🖥' },
   { id: 'policy', label: 'Policy Room', href: 'policy.html', icon: '📺', incident: true },
