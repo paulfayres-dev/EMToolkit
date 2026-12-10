@@ -3,7 +3,7 @@
 -- tool needs. Each can be flagged as critical infrastructure with a CISA
 -- sector and the Community Lifeline it supports.
 --
--- STEER registrants (people who need help evacuating) are never stored here:
+-- STEAR registrants (people who need help evacuating) are never stored here:
 -- the check constraint refuses that category, so they stay on the device.
 -- Incident status (on diversion, shelter open with 140 of 200) is not kept on
 -- the facility; it belongs to the incident.

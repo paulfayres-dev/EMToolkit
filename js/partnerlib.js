@@ -36,7 +36,7 @@ export const viewOf = (role) => (role === 'admin' || role === 'editor' ? 'staff'
 /**
  * Map points that are safe to share: open road closures and restrictions on the
  * incident, open public health sites, and facilities marked as shelters. Never
- * STEER registrants or any other facility kind (those can be homes).
+ * STEAR registrants or any other facility kind (those can be homes).
  */
 export function pointsFrom({ closures = [], phactions = [], facilities = [] } = {}) {
   const out = [];

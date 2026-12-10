@@ -75,7 +75,7 @@ function renderSteer() {
   const ar = areasOf(S.inc).filter(a => a.status === 'ordered' && a.action !== 'shelter');
   const rows = ar.map(a => { const s = fac.filter(f => contains(a.geometry, f.lon, f.lat)); return { a, n: s.length, people: s.reduce((t, f) => t + (+f.pop || 1), 0) }; }).filter(x => x.n);
   const tot = rows.reduce((t, x) => t + x.people, 0);
-  $('#steer').innerHTML = rows.length ? `<div class="steerbox"><b>STEER:</b> ${rows.reduce((t, x) => t + x.n, 0)} registrants (${tot} people) inside ordered evacuation areas: ${rows.map(x => `${esc(x.a.name)} ${x.n}`).join(', ')}. Plan vehicles and accessible seats for them; names stay in the registry.</div>` : '';
+  $('#steer').innerHTML = rows.length ? `<div class="steerbox"><b>STEAR:</b> ${rows.reduce((t, x) => t + x.n, 0)} registrants (${tot} people) inside ordered evacuation areas: ${rows.map(x => `${esc(x.a.name)} ${x.n}`).join(', ')}. Plan vehicles and accessible seats for them; names stay in the registry.</div>` : '';
 }
 function pill(st, map) { const s = map[st] || {}; return `<span class="ast" style="border-color:${s.color};color:${s.color}">${esc(s.label || st)}</span>`; }
 function rideCard(r) {
@@ -83,7 +83,7 @@ function rideCard(r) {
   const needs = (r.needs || []).map(k => NEEDS.find(n => n[0] === k)?.[1]).filter(Boolean);
   const free = vehs().filter(x => x.status === 'available' || x.status === 'assigned');
   return `<div class="ccard${on ? ' on' : ''}${DONE.includes(r.status) ? ' re' : ''}" style="--c:${R_STATUS[r.status]?.color}" data-open="${r.id}">
-    <div class="ch"><span class="an">R${r.n}</span><div class="am"><b>${esc(p ? `Pickup: ${p.name}` : r.addr || 'No address')}</b><span>${+r.people || 1} ${+r.people === 1 || !r.people ? 'person' : 'people'}${+r.wc ? ` · ${r.wc} wheelchair${+r.wc === 1 ? '' : 's'}` : ''}${needs.filter(n => n !== 'Wheelchair').length ? ` · ${esc(needs.filter(n => n !== 'Wheelchair').join(', '))}` : ''}${r.steer ? ' · STEER' : ''}${v ? ` · ${esc(vName(v))}` : ''}</span></div>${pill(r.status, R_STATUS)}</div>
+    <div class="ch"><span class="an">R${r.n}</span><div class="am"><b>${esc(p ? `Pickup: ${p.name}` : r.addr || 'No address')}</b><span>${+r.people || 1} ${+r.people === 1 || !r.people ? 'person' : 'people'}${+r.wc ? ` · ${r.wc} wheelchair${+r.wc === 1 ? '' : 's'}` : ''}${needs.filter(n => n !== 'Wheelchair').length ? ` · ${esc(needs.filter(n => n !== 'Wheelchair').join(', '))}` : ''}${r.steer ? ' · STEAR' : ''}${v ? ` · ${esc(vName(v))}` : ''}</span></div>${pill(r.status, R_STATUS)}</div>
     ${on ? `<div class="cd">
       <p>${r.who ? `<b>${esc(r.who)}</b>` : '<span class="faint">No name</span>'}${r.phone ? ` · <a href="tel:${esc(r.phone)}">${esc(fmtPhone(r.phone))}</a>` : ''}${p && r.addr ? ` · ${esc(r.addr)}` : ''}</p>
       ${r.dest ? `<p>To: ${esc(r.dest)}</p>` : ''}${r.note ? `<p class="meta">${esc(r.note)}</p>` : ''}
@@ -134,7 +134,7 @@ function openForm(kind, rec = null) {
       <label>Pick up at<select id="r_pick"><option value="">Their address (door to door)</option>${picks().filter(p => p.open || p.id === r.pickupId).map(p => `<option value="${p.id}"${p.id === r.pickupId ? ' selected' : ''}>Pickup point: ${esc(p.name)}</option>`).join('')}</select></label>
       <label>Address<input id="r_addr" value="${v('addr')}" placeholder="Street, apartment, gate code" autocomplete="off"></label>
       <div class="row three"><label>People<input id="r_people" type="number" min="1" value="${r.people ?? 1}"></label><label>Wheelchairs<input id="r_wc" type="number" min="0" value="${r.wc ?? 0}"></label><label>Going to<input id="r_dest" list="destList" value="${v('dest')}" placeholder="Shelter"></label></div>
-      <div class="needs">${NEEDS.filter(n => n[0] !== 'wc').map(([k, t]) => `<label class="chk"><input type="checkbox" data-need="${k}"${(r.needs || []).includes(k) ? ' checked' : ''}> ${t}</label>`).join('')}<label class="chk"><input type="checkbox" id="r_steer"${r.steer ? ' checked' : ''}> STEER registrant</label></div>
+      <div class="needs">${NEEDS.filter(n => n[0] !== 'wc').map(([k, t]) => `<label class="chk"><input type="checkbox" data-need="${k}"${(r.needs || []).includes(k) ? ' checked' : ''}> ${t}</label>`).join('')}<label class="chk"><input type="checkbox" id="r_steer"${r.steer ? ' checked' : ''}> STEAR registrant</label></div>
       <label>Notes<input id="r_note" value="${v('note')}" placeholder="Second floor, needs help on stairs"></label>
       <p class="hint">Needs a stretcher, a medic or hospital transfer? That is medical transport: save it, then Refer to ESF 8.</p>
       <div class="btns"><button class="primary" data-save>${rec ? 'Save' : 'Add request'}</button><button class="ghost" data-cancel>Cancel</button></div>`;
@@ -238,7 +238,7 @@ $('#bCsvV').addEventListener('click', () => {
 });
 $('#bCsvR').addEventListener('click', () => {
   if (!S.inc) return;
-  const rows = [['No.', 'Name or reference', 'Phone', 'Address', 'Pickup point', 'People', 'Wheelchairs', 'Needs', 'STEER', 'Going to', 'Status', 'Vehicle', 'Requested', 'Assigned', 'Picked up', 'Delivered', 'Taken by', 'Notes', 'Exercise']];
+  const rows = [['No.', 'Name or reference', 'Phone', 'Address', 'Pickup point', 'People', 'Wheelchairs', 'Needs', 'STEAR', 'Going to', 'Status', 'Vehicle', 'Requested', 'Assigned', 'Picked up', 'Delivered', 'Taken by', 'Notes', 'Exercise']];
   for (const r of rides().sort((a, b) => a.n - b.n)) rows.push([`R${r.n}`, r.who, r.phone, r.addr, store.get('pickups', r.pickupId)?.name || '', r.people, r.wc, (r.needs || []).map(k => NEEDS.find(n => n[0] === k)?.[1]).join('; '), r.steer ? 'yes' : '', r.dest, R_STATUS[r.status]?.label, vName(store.get('vehicles', r.vehicleId)), r.requestedAt, r.assignedAt || '', r.pickedAt || '', r.deliveredAt || '', r.takenBy, r.note, r.exercise ? 'yes' : '']);
   download(`${(inc().name || 'incident').replace(/[^\w-]+/g, '_')}_ride_requests.csv`, rows.map(r => r.map(q).join(',')).join('\r\n'), 'text/csv');
 });

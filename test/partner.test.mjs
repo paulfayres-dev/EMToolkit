@@ -28,7 +28,7 @@ const pts = L.pointsFrom({ closures, phactions, facilities });
 ok(pts.length === 5, 'five safe points: two roads, a cooling center, an open POD and a shelter');
 ok(pts.some(p => p.kind === 'closure' && /FM 148 \(Flooding\)/.test(p.label)) && pts.some(p => p.kind === 'restricted' && p.lat === 32.5), 'closed and restricted roads, string coordinates read');
 ok(!pts.some(p => /CR 10[123]/.test(p.label)), 'reopened, unplaced and removed closures left out');
-ok(!pts.some(p => /resident|Elementary/i.test(p.label)) && pts.some(p => p.label === 'Shelter: Civic Center'), 'STEER registrants and other facilities never shared; shelters are');
+ok(!pts.some(p => /resident|Elementary/i.test(p.label)) && pts.some(p => p.label === 'Shelter: Civic Center'), 'STEAR registrants and other facilities never shared; shelters are');
 ok(!pts.some(p => /Water district|High school/.test(p.label)) && pts.some(p => /Fairgrounds/.test(p.label)), 'only open site kinds (not boil notices, not ended PODs)');
 
 const period = { n: 2, objectives: ['Keep FM 148 closed until water recedes', { text: 'Open a second shelter' }], situation: 'period text' };
