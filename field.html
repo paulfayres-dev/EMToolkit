@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Field Reports — EM Toolkit</title>
+<title>Field Reports · EM Toolkit</title>
 <meta name="description" content="Log 911, responder radio, amateur radio and spotter reports against an incident and see damage patterns on a map.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='10' cy='12' r='4' fill='%23ff9f1c'/%3E%3Ccircle cx='20' cy='18' r='4' fill='%23ff3b5c'/%3E%3Ccircle cx='14' cy='24' r='3' fill='%234cc9f0'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -74,6 +74,15 @@
         <label>Location description <input id="locText" placeholder="Cross streets, landmark, or address"></label>
       </div>
 
+      <div class="fsec" id="structRow" hidden>
+        <div class="flabel">Structure <span class="hint">pick one to fill the address and value</span></div>
+        <div id="structPicked" class="spicked hidden"></div>
+        <div id="structNear" class="slist"></div>
+        <div class="searchline" id="structSearch"><input id="structQ" placeholder="Search address or property ID" aria-label="Search structures"></div>
+        <div id="structHits" class="slist"></div>
+        <div class="hint" id="structNote"></div>
+      </div>
+
       <div class="fsec" id="magRow" hidden>
         <div class="row two">
           <label><span id="magLabel">Magnitude</span><input id="mag" type="number" step="any" min="0" inputmode="decimal"></label>
@@ -83,6 +92,21 @@
       <div class="fsec" id="dmgRow">
         <label>Damage level (FEMA PDA)<select id="damage"></select></label>
         <div class="hint" id="dmgHint"></div>
+      </div>
+      <div class="fsec" id="iaRow" hidden>
+        <div class="flabel">Home details (FEMA IA) <span class="hint">optional</span></div>
+        <div class="row two">
+          <label>Owner or renter<select id="iaTenure"><option value="">Not known</option><option value="own">Owner</option><option value="rent">Renter</option></select></label>
+          <label>Primary residence<select id="iaPrimary"><option value="">Not known</option><option value="yes">Yes</option><option value="no">No, second home</option></select></label>
+        </div>
+        <div class="row two">
+          <label>Insured<select id="iaInsured"><option value="">Not known</option><option value="yes">Yes</option><option value="no">No</option><option value="unsure">Unsure</option></select></label>
+          <label>Water depth inside (in)<input id="iaWater" type="number" min="0" step="0.5" inputmode="decimal"></label>
+        </div>
+      </div>
+      <div class="fsec" id="revRow" hidden>
+        <label class="chk"><input type="checkbox" id="revComplete"> Assessment complete, ready for review</label>
+        <div class="hint" id="revNow"></div>
       </div>
 
       <div class="fsec">
@@ -176,14 +200,16 @@
       <button data-tab="trends">Trends</button>
       <button data-tab="needs">Needs <span class="badge red" id="nNeeds">0</span></button>
       <button data-tab="areas">Areas <span class="badge" id="nAreas">0</span></button>
+      <button data-tab="ia">IA <span class="badge red" id="nReturned"></span></button>
     </div>
     <div class="tabpane" id="tab-log">
       <div class="filters">
         <input id="fText" placeholder="Search text, unit, call sign, #number">
-        <div class="row three">
+        <div class="row four">
           <select id="fGroup"><option value="">All types</option></select>
           <select id="fSource"><option value="">All sources</option></select>
           <select id="fStatus"><option value="">Any status</option></select>
+          <select id="fReview" aria-label="Review state"><option value="">Any review</option></select>
         </div>
       </div>
       <div id="logList" class="loglist"></div>
@@ -191,11 +217,12 @@
     <div class="tabpane hidden" id="tab-trends"></div>
     <div class="tabpane hidden" id="tab-needs"></div>
     <div class="tabpane hidden" id="tab-areas"></div>
+    <div class="tabpane hidden" id="tab-ia"></div>
   </aside>
 </main>
 
 <nav class="mobtabs" aria-label="Sections">
-  <button data-mob="entry" class="on">＋ Report</button><button data-mob="map">Map</button><button data-mob="log">Log</button><button data-mob="trends">Trends</button><button data-mob="areas">Areas</button>
+  <button data-mob="entry" class="on">＋ Report</button><button data-mob="map">Map</button><button data-mob="log">Log</button><button data-mob="trends">Trends</button><button data-mob="areas">Areas</button><button data-mob="ia">IA</button>
 </nav>
 
 <!-- Incident editor -->

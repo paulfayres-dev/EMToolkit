@@ -18,7 +18,7 @@ export const TYPES = [
   { id: 'lines', label: 'Power lines down', icon: '⚡', color: '#ffd60a', group: 'Utilities', lsr: 'TSTM WND DMG', damage: true },
   { id: 'gas', label: 'Gas leak', icon: '⚠', color: '#f4a261', group: 'Utilities' },
   { id: 'road', label: 'Road blocked', icon: '🚧', color: '#e9c46a', group: 'Access' },
-  { id: 'flood', label: 'Flooding', icon: '🌊', color: '#3a86ff', group: 'Flood', lsr: 'FLASH FLOOD', mag: { unit: 'ft', label: 'Water depth (ft)' } },
+  { id: 'flood', label: 'Flooding', icon: '🌊', color: '#3a86ff', group: 'Flood', lsr: 'FLASH FLOOD', mag: { unit: 'ft', label: 'Water depth (ft)' }, level: true, flood: true },
   { id: 'rain', label: 'Heavy rain', icon: '🌧', color: '#5e9bff', group: 'Flood', lsr: 'HEAVY RAIN', mag: { unit: 'in', label: 'Rain total (in)' } },
   { id: 'rescue', label: 'Trapped / rescue needed', icon: '🆘', color: '#ff1744', group: 'Life safety', life: true },
   { id: 'water_rescue', label: 'Water rescue', icon: '🛟', color: '#2979ff', group: 'Life safety', life: true },
@@ -54,8 +54,10 @@ export const DAMAGE = [
   { id: 'minor', label: 'Minor', hint: 'Repairable, may be livable with repairs' },
   { id: 'major', label: 'Major', hint: 'Structural damage, not livable' },
   { id: 'destroyed', label: 'Destroyed', hint: 'Total loss' },
+  { id: 'inaccessible', label: 'Inaccessible', hint: 'Cannot be reached to assess' },
 ];
-export const DAMAGE_W = { '': 1, affected: 1, minor: 2, major: 3, destroyed: 4 };
+export const DAMAGE_W = { '': 1, affected: 1, minor: 2, major: 3, destroyed: 4, inaccessible: 1 };
+export const damageLabel = (id) => DAMAGE.find(d => d.id === (id || ''))?.label || id || 'Not assessed';
 
 export const STATUS = [
   { id: 'unverified', label: 'Unverified' },
@@ -63,6 +65,40 @@ export const STATUS = [
   { id: 'duplicate', label: 'Duplicate' },
   { id: 'false', label: 'False / unfounded' },
 ];
+
+// Assessment review. Old reports with no review field read as draft.
+export const REVIEW = [
+  { id: 'draft', label: 'Draft' },
+  { id: 'complete', label: 'Complete' },
+  { id: 'validated', label: 'Validated' },
+  { id: 'returned', label: 'Returned' },
+];
+export const reviewState = (r) => (REVIEW.some(x => x.id === r?.review?.state) ? r.review.state : 'draft');
+/** A damage assessment: from a damage assessment team, or carrying a damage level. */
+export const isAssessment = (r) => r?.source === 'pda' || !!r?.damage;
+/** A new review object. `by` is a typed name, never a verified identity. */
+export function makeReview(state, { note = '', by = '', at = new Date().toISOString() } = {}) {
+  return { state: REVIEW.some(x => x.id === state) ? state : 'draft', note: String(note || '').trim(), by: String(by || '').trim(), byVerified: false, at };
+}
+/** Reports that get the Structure step and the home (IA) details. */
+export const wantsStructure = (type, source) => !!(TYPE[type]?.damage || TYPE[type]?.level || source === 'pda');
+
+// Structure uses that are homes for FEMA Individual Assistance.
+export const HOME_USES = ['residential', 'mobile_home', 'multifamily'];
+/** The structure fields a report keeps. Never owner names. */
+export function pickStructure(s) {
+  if (!s) return null;
+  const n = (v) => (v == null || v === '' || !isFinite(+v) ? null : +v);
+  return { id: String(s.id ?? ''), propId: String(s.propId ?? ''), address: String(s.address ?? ''), city: String(s.city ?? ''), value: n(s.value), use: String(s.use || 'other'), yearBuilt: n(s.yearBuilt) };
+}
+/** Clean an IA details object: { tenure, primary, insured, waterIn }. */
+export function cleanIA(ia) {
+  if (!ia || typeof ia !== 'object') return null;
+  const w = ia.waterIn === '' || ia.waterIn == null ? null : +ia.waterIn;
+  const out = { tenure: ['own', 'rent'].includes(ia.tenure) ? ia.tenure : '', primary: ia.primary === true || ia.primary === false ? ia.primary : null,
+    insured: ['yes', 'no', 'unsure'].includes(ia.insured) ? ia.insured : '', waterIn: isFinite(w) && w >= 0 ? Math.round(w * 10) / 10 : null };
+  return out.tenure || out.primary != null || out.insured || out.waterIn != null ? out : null;
+}
 
 export const INCIDENT_TYPES = ['Severe weather', 'Tornado', 'Flood', 'Winter storm', 'Hurricane / tropical', 'Wildland fire', 'Hazmat', 'Earthquake', 'Other'];
 
@@ -184,15 +220,21 @@ export function damageAreas(reports, { eps = 1500, min = 3, buffer = 200 } = {})
 }
 
 // ── Exports ──────────────────────────────────────────────────────────────
-const csvCell = (v) => { const s = String(v ?? ''); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+export const csvCell = (v) => { const s = String(v ?? ''); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 
-export const CSV_COLS = ['seq', 'observedAt', 'receivedAt', 'type', 'magnitude', 'magUnit', 'magKind', 'damage', 'status', 'needsResponse', 'resolved', 'injured', 'trapped', 'fatalities', 'source', 'sourceDetail', 'enteredBy', 'location', 'lat', 'lon', 'usng', 'narrative', 'exercise', 'id', 'incidentId'];
+export const CSV_COLS = ['seq', 'observedAt', 'receivedAt', 'type', 'magnitude', 'magUnit', 'magKind', 'damage', 'status', 'needsResponse', 'resolved', 'injured', 'trapped', 'fatalities', 'source', 'sourceDetail', 'enteredBy', 'location', 'lat', 'lon', 'usng', 'narrative', 'exercise', 'id', 'incidentId',
+  'structureId', 'propId', 'structureAddress', 'structureCity', 'structureValue', 'structureUse', 'yearBuilt',
+  'ownerOrRenter', 'primaryResidence', 'insured', 'waterInsideIn', 'reviewState', 'reviewNote', 'reviewBy', 'reviewByVerified', 'reviewAt'];
 export function reportsCSV(reports, usngFn) {
   const rows = [CSV_COLS.join(',')];
   for (const r of reports) {
     const t = typeOf(r.type);
     const v = { ...r, type: t.label, source: SOURCE[r.source]?.label || r.source, magUnit: r.magnitude != null ? t.mag?.unit || '' : '',
-      usng: r.lat != null && usngFn ? usngFn(r.lat, r.lon) : '', lat: r.lat?.toFixed(6), lon: r.lon?.toFixed(6) };
+      usng: r.lat != null && usngFn ? usngFn(r.lat, r.lon) : '', lat: r.lat?.toFixed(6), lon: r.lon?.toFixed(6),
+      structureId: r.structure?.id, propId: r.structure?.propId, structureAddress: r.structure?.address, structureCity: r.structure?.city,
+      structureValue: r.structure?.value, structureUse: r.structure?.use, yearBuilt: r.structure?.yearBuilt,
+      ownerOrRenter: r.ia?.tenure, primaryResidence: r.ia?.primary == null ? '' : r.ia.primary ? 'yes' : 'no', insured: r.ia?.insured, waterInsideIn: r.ia?.waterIn,
+      reviewState: isAssessment(r) ? reviewState(r) : '', reviewNote: r.review?.note, reviewBy: r.review?.by, reviewByVerified: r.review ? 'no' : '', reviewAt: r.review?.at };
     rows.push(CSV_COLS.map(k => csvCell(v[k])).join(','));
   }
   return rows.join('\r\n');
@@ -203,7 +245,8 @@ export function reportsGeoJSON(reports, areas = []) {
     type: 'Feature', geometry: { type: 'Point', coordinates: [+r.lon.toFixed(6), +r.lat.toFixed(6)] },
     properties: { kind: 'report', seq: r.seq, type: r.type, typeLabel: typeOf(r.type).label, observedAt: r.observedAt, receivedAt: r.receivedAt,
       magnitude: r.magnitude ?? null, damage: r.damage || null, status: r.status, source: r.source, sourceDetail: r.sourceDetail || null,
-      injured: r.injured || 0, trapped: r.trapped || 0, fatalities: r.fatalities || 0, location: r.location || null, narrative: r.narrative || '', exercise: !!r.exercise, id: r.id },
+      injured: r.injured || 0, trapped: r.trapped || 0, fatalities: r.fatalities || 0, location: r.location || null, narrative: r.narrative || '', exercise: !!r.exercise, id: r.id,
+      structure: r.structure || null, ia: r.ia || null, review: isAssessment(r) ? { ...(r.review || {}), state: reviewState(r) } : null },
   }));
   for (const a of areas) {
     features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [a.polygon] }, properties: { kind: 'damage-area', name: `Area ${a.name}`, reports: a.n, note: 'Outline of clustered damage reports, not a surveyed boundary' } });
@@ -326,17 +369,18 @@ export const closeRing = (ring) => (ring.length && (ring[0][0] !== ring.at(-1)[0
 /** Reports that belong in a damage roll-up: they count, and they are a damage type or carry a damage level. */
 export const isDamageReport = (r) => counts(r) && (!!typeOf(r.type).damage || !!r.damage);
 
-const DMG_KEYS = ['affected', 'minor', 'major', 'destroyed', ''];
+const DMG_KEYS = ['affected', 'minor', 'major', 'destroyed', 'inaccessible', ''];
 /**
  * Damage roll-up by assessment area. Returns rows for each area (in the given
  * order), then "No area" when any report falls outside every area, then a
- * total. Each row: { id, name, team, n: {affected, minor, major, destroyed, '': notAssessed}, total, injured, trapped, fatalities }.
+ * total. Each row: { id, name, team, n: {affected, minor, major, destroyed, inaccessible, '': notAssessed}, total,
+ * validated, injured, trapped, fatalities }. `validated` counts assessments a reviewer validated.
  */
 export function damageRollup(reports, areas = []) {
-  const blank = () => ({ n: Object.fromEntries(DMG_KEYS.map(k => [k, 0])), total: 0, injured: 0, trapped: 0, fatalities: 0 });
+  const blank = () => ({ n: Object.fromEntries(DMG_KEYS.map(k => [k, 0])), total: 0, validated: 0, injured: 0, trapped: 0, fatalities: 0 });
   const rows = new Map(areas.map(a => [a.id, { id: a.id, name: a.name, team: a.team || '', ...blank() }]));
   const none = { id: null, name: 'No area', team: '', ...blank() }, total = { id: 'total', name: 'Total', team: '', ...blank() };
-  const add = (row, r) => { const k = DMG_KEYS.includes(r.damage || '') ? (r.damage || '') : ''; row.n[k]++; row.total++; row.injured += +r.injured || 0; row.trapped += +r.trapped || 0; row.fatalities += +r.fatalities || 0; };
+  const add = (row, r) => { const k = DMG_KEYS.includes(r.damage || '') ? (r.damage || '') : ''; row.n[k]++; row.total++; if (reviewState(r) === 'validated') row.validated++; row.injured += +r.injured || 0; row.trapped += +r.trapped || 0; row.fatalities += +r.fatalities || 0; };
   for (const r of reports) {
     if (!isDamageReport(r)) continue;
     const a = areaFor(r, areas);
@@ -346,8 +390,8 @@ export function damageRollup(reports, areas = []) {
 }
 /** The roll-up as CSV. */
 export function rollupCSV(roll, { title = '', exercise = false } = {}) {
-  const head = ['Area', 'Team', 'Affected', 'Minor', 'Major', 'Destroyed', 'Not assessed', 'Total', 'Injured', 'Trapped', 'Fatalities'];
-  const line = (r) => [r.name, r.team, r.n.affected, r.n.minor, r.n.major, r.n.destroyed, r.n[''], r.total, r.injured, r.trapped, r.fatalities].map(csvCell).join(',');
+  const head = ['Area', 'Team', 'Affected', 'Minor', 'Major', 'Destroyed', 'Inaccessible', 'Not assessed', 'Total', 'Validated', 'Not yet validated', 'Injured', 'Trapped', 'Fatalities'];
+  const line = (r) => [r.name, r.team, r.n.affected, r.n.minor, r.n.major, r.n.destroyed, r.n.inaccessible, r.n[''], r.total, r.validated, r.total - r.validated, r.injured, r.trapped, r.fatalities].map(csvCell).join(',');
   return [
     ...(title ? [csvCell(`${exercise ? 'EXERCISE: ' : ''}${title}`)] : []),
     head.join(','), ...roll.rows.map(line), line(roll.total),

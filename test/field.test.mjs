@@ -1,5 +1,6 @@
 // Field-report analysis checks: node test/field.test.mjs
-import { damageAreas, duplicates, lsrText, parseReportsCSV, reportsCSV, pointInRing, areaFor, damageRollup, rollupCSV, isDamageReport, closeRing } from '../js/fieldlib.js';
+import { damageAreas, duplicates, lsrText, parseReportsCSV, reportsCSV, pointInRing, areaFor, damageRollup, rollupCSV, isDamageReport, closeRing,
+  DAMAGE, DAMAGE_W, REVIEW, reviewState, isAssessment, makeReview, wantsStructure, pickStructure, cleanIA, CSV_COLS, reportsGeoJSON } from '../js/fieldlib.js';
 import { toUSNG, parseUSNG } from '../js/usng.js';
 let fail = 0;
 const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); if (!c) fail++; };
@@ -76,7 +77,36 @@ ok(parseUSNG('hello') === null, 'non-USNG text rejected');
   ok(none?.name === 'No area' && none.n.affected === 1 && roll.total.total === 5, 'No area row and total of 5');
   ok(damageRollup(R.slice(0, 1), areas).rows.length === 2, 'no "No area" row when every report is in an area');
   const c = rollupCSV(roll, { title: 'Test, May 20', exercise: true }).split('\r\n');
-  ok(c[0] === '"EXERCISE: Test, May 20"' && c[1].startsWith('Area,Team,Affected') && c[2].startsWith('North,Team 1,0,0,1,1,0,2,2,1,0') && /^Total,/.test(c.at(-2)), 'roll-up CSV with exercise title, rows and total');
+  ok(c[0] === '"EXERCISE: Test, May 20"' && c[1].startsWith('Area,Team,Affected,Minor,Major,Destroyed,Inaccessible,Not assessed,Total,Validated,Not yet validated') && c[2].startsWith('North,Team 1,0,0,1,1,0,0,2,0,2,2,1,0') && /^Total,/.test(c.at(-2)), 'roll-up CSV with exercise title, rows and total');
+  // Inaccessible level and validated counts in the roll-up.
+  const R2 = [...R, { id: 'r8', type: 'structure', damage: 'inaccessible', lat: 32.59, lon: -96.49, status: 'unverified', review: makeReview('validated', { by: 'Pat' }) },
+    { id: 'r9', type: 'structure', damage: 'major', lat: 32.59, lon: -96.49, status: 'unverified', review: { state: 'validated' } }];
+  const roll2 = damageRollup(R2, areas);
+  ok(roll2.rows[0].n.inaccessible === 1 && roll2.rows[0].validated === 2 && roll2.total.validated === 2 && roll2.total.total === 7, 'roll-up counts inaccessible and validated');
+}
+
+// Damage levels, review states, structure and IA fields
+{
+  ok(DAMAGE.map(d => d.id).join(',') === ',affected,minor,major,destroyed,inaccessible' && DAMAGE_W.inaccessible >= 0 && DAMAGE_W.destroyed === 4, 'inaccessible added after the existing levels, old ids kept');
+  ok(REVIEW.map(r => r.id).join(',') === 'draft,complete,validated,returned', 'review states');
+  ok(reviewState({}) === 'draft' && reviewState({ review: { state: 'bogus' } }) === 'draft' && reviewState({ review: { state: 'returned' } }) === 'returned', 'old reports with no review read as draft');
+  const rv = makeReview('returned', { note: ' Wrong house ', by: ' Lee ' });
+  ok(rv.state === 'returned' && rv.note === 'Wrong house' && rv.by === 'Lee' && rv.byVerified === false && !!Date.parse(rv.at), 'review keeps a typed, unverified name');
+  ok(isAssessment({ source: 'pda', type: 'other' }) && isAssessment({ source: '911', damage: 'minor' }) && !isAssessment({ source: '911', type: 'trees' }), 'assessment: PDA source or a damage level');
+  ok(wantsStructure('structure', '911') && wantsStructure('flood', '911') && wantsStructure('other', 'pda') && !wantsStructure('hail', '911'), 'structure step on damage types, flood and PDA team');
+  const ps = pickStructure({ id: 7, propId: 'R1', address: '1 Elm', city: 'Crandall', value: '120000', use: 'residential', yearBuilt: 1990, lat: 1, lon: 2, owner: 'SMITH JOHN', ownerName: 'X' });
+  ok(ps.id === '7' && ps.value === 120000 && !('owner' in ps) && !('ownerName' in ps) && !('lat' in ps) && JSON.stringify(ps).indexOf('SMITH') < 0, 'picked structure keeps no owner name');
+  ok(cleanIA({ tenure: 'rent', primary: true, insured: 'no', waterIn: '14' }).waterIn === 14 && cleanIA({ tenure: 'x', primary: 'yes', insured: 'maybe', waterIn: '-3' }) === null && cleanIA(null) === null, 'IA details cleaned');
+  const rep = { id: 'z', seq: 4, type: 'structure', damage: 'major', status: 'confirmed', source: 'pda', lat: 32.6, lon: -96.4, observedAt: '2026-05-20T21:00:00Z',
+    structure: ps, ia: { tenure: 'own', primary: true, insured: 'no', waterIn: 20 }, review: makeReview('validated', { by: 'Pat' }) };
+  const csv2 = reportsCSV([rep, { ...rep, id: 'old', review: undefined, structure: undefined, ia: undefined }]).split('\r\n');
+  const H = csv2[0].split(',');
+  const get = (line, k) => line.split(',')[H.indexOf(k)];
+  ok(['structureId', 'structureValue', 'ownerOrRenter', 'primaryResidence', 'insured', 'waterInsideIn', 'reviewState', 'reviewBy'].every(k => CSV_COLS.includes(k)), 'CSV has structure, IA and review columns');
+  ok(get(csv2[1], 'structureValue') === '120000' && get(csv2[1], 'primaryResidence') === 'yes' && get(csv2[1], 'reviewState') === 'validated' && get(csv2[1], 'reviewByVerified') === 'no' && get(csv2[2], 'reviewState') === 'draft', 'CSV values, old report reads as draft');
+  ok(parseReportsCSV(csv2.join('\r\n'))[0].location === '' && parseReportsCSV(csv2.join('\r\n'))[0].magnitude === null, 'new columns do not confuse the CSV importer');
+  const gj = reportsGeoJSON([rep]).features[0].properties;
+  ok(gj.structure.address === '1 Elm' && gj.ia.insured === 'no' && gj.review.state === 'validated', 'GeoJSON carries structure, IA and review');
 }
 console.log(fail ? `${fail} FAILED` : 'ALL PASS');
 process.exit(fail ? 1 : 0);

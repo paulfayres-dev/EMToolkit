@@ -15,7 +15,9 @@ import {
   TYPES, TYPE, typeOf, SOURCES, SOURCE, DAMAGE, DAMAGE_W, STATUS, INCIDENT_TYPES, weight, counts, tOf,
   duplicates, damageAreas, reportsCSV, reportsGeoJSON, reportsKML, lsrText, parseReportsCSV, guessType,
   areaFor, damageRollup, rollupCSV, closeRing,
+  REVIEW, reviewState, isAssessment, makeReview, wantsStructure, HOME_USES, pickStructure, cleanIA, damageLabel,
 } from './fieldlib.js';
+import { iaRollup, iaCSV, LEVELS, LEVEL_LABEL, DEFAULT_FACTORS, FACTOR_NOTE, cleanFactors, WATER_LABEL, areaAssignments, todoCSV, DEFAULT_ASSIGN_USES, overlayFromFile, fcBounds } from './ialib.js';
 import { shrink, addPhoto, listPhotos, photoCounts, deletePhoto, deleteForReports, PHOTO_NOTE } from './photos.js';
 import { enableOffline, disableOffline, OFFLINE_NOTE } from './offline.js';
 import { addBoundaries, BOUNDARY_GROUPS, layerPanel } from './maplayers.js';
@@ -31,7 +33,16 @@ const S = {
   incId: null, inc: null, reports: [], editing: null, type: null, loc: null, needsTouched: false,
   picking: false, tSel: null, win: 0, playing: null, selId: null, theme: 'dark', marker: null, popup: null, areas: [],
   pending: [], formPhotos: [], drawing: null, tAreas: [], areaForm: null, photoN: new Map(), viewer: null,
+  struct: null, overlays: [], todoOpen: new Set(),
 };
+// Structure inventory (js/structlib.js), loaded after the page starts. Never holds owner names.
+const SI = { lib: null, rows: [], meta: null, idx: null, byId: new Map(), loading: true };
+const USE_LABEL = { residential: 'Residential', mobile_home: 'Mobile home', multifamily: 'Multifamily', commercial: 'Commercial', industrial: 'Industrial', public: 'Public or exempt', agricultural: 'Agricultural or rural', other: 'Other' };
+const useLabel = (u) => USE_LABEL[u] || u || 'Other';
+const money = (v) => `$${Math.round(+v || 0).toLocaleString('en-US')}`;
+const fmtFt = (ft) => `${Math.round(ft).toLocaleString('en-US')} ft`;
+/** The typed "You are" name (the same one Entered by saves). Typed, not verified. */
+const who = () => ($('#enteredBy')?.value.trim() || store.settings().operator || '').trim();
 
 // ── helpers ──────────────────────────────────────────────────────────────
 function toast(msg, err = false, ms = 3800) {
@@ -70,10 +81,11 @@ function selectIncident(id) {
   $('#exBanner').classList.toggle('hidden', !S.inc?.exercise);
   const u = new URL(location.href); if (S.incId) u.searchParams.set('incident', S.incId); history.replaceState(null, '', u);
   $('#lnkOps').href = S.incId ? `ops.html?incident=${encodeURIComponent(S.incId)}` : 'ops.html';
-  S.tSel = null; S.selId = null;
+  S.tSel = null; S.selId = null; S.overlays = []; S.todoOpen = new Set();
   cancelEdit();
   renderIncSel();
   loadReports(true);
+  installOverlays(); loadOverlays();
 }
 function openIncModal(isNew) {
   const i = isNew ? { name: '', type: 'Severe weather', status: 'active', county: '', state: '', office: '', exercise: false, notes: '' } : S.inc;
@@ -127,7 +139,7 @@ function loadReports(fit) {
   refreshPhotoCounts();
   if (fit) fitReports(true);
 }
-function renderAll() { refreshMap(); refreshTeamMap(); renderLog(); renderTrends(); renderNeeds(); renderAreas(); renderTimeLabel(); checkDup(); }
+function renderAll() { refreshMap(); refreshTeamMap(); renderLog(); renderTrends(); renderNeeds(); renderAreas(); renderIA(); renderTimeLabel(); checkDup(); }
 
 // ── entry form ───────────────────────────────────────────────────────────
 function buildForm() {
@@ -144,6 +156,7 @@ function buildForm() {
   $('#fGroup').innerHTML += GROUPS.map(g => `<option>${g}</option>`).join('');
   $('#fSource').innerHTML += SOURCES.map(s => `<option value="${s.id}">${s.label}</option>`).join('');
   $('#fStatus').innerHTML += STATUS.map(s => `<option value="${s.id}">${s.label}</option>`).join('') + '<option value="needs">Needs response (open)</option>';
+  $('#fReview').innerHTML += '<option value="assess">All assessments</option>' + REVIEW.map(s => `<option value="${s.id}">${s.label}</option>`).join('');
   const st = store.settings();
   $('#enteredBy').value = st.operator || '';
   $('#source').value = st.lastSource || '911';
@@ -157,11 +170,17 @@ function setType(id) {
   $$('#typeGrid [data-type]').forEach(b => { const on = b.dataset.type === id; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
   $('#magRow').hidden = !t?.mag;
   if (t?.mag) $('#magLabel').textContent = t.mag.label;
-  $('#dmgRow').hidden = !(t?.damage || t?.level);
+  syncDamageRows();
   if (!S.needsTouched) $('#needs').checked = !!t?.life || id === 'gas' || id === 'hazmat' || id === 'fire';
   checkDup();
 }
+function syncDamageRows() {
+  const want = wantsStructure(S.type, $('#source').value);
+  $('#dmgRow').hidden = !want;
+  renderStruct();
+}
 function syncSource() {
+  if (S.type) syncDamageRows();
   const s = SOURCE[$('#source').value];
   $('#detailLabel').textContent = s?.detail || 'Detail';
   $('#srcHint').textContent = s?.id === '911' || s?.id === 'public' ? 'Untrained observer: leave as Unverified until a unit or spotter confirms.' : s?.trained ? 'Trained observer.' : '';
@@ -175,6 +194,7 @@ function setLoc(lat, lon, label, method = 'map') {
     S.marker = new maplibregl.Marker({ color: '#4cc9f0', draggable: true }).setLngLat([lon, lat]).addTo(map);
     S.marker.on('dragend', () => { const p = S.marker.getLngLat(); setLoc(p.lat, p.lng, null, 'map'); });
   } else S.marker.setLngLat([lon, lat]);
+  renderStruct();
   if (label) $('#locText').value = label;
   else if (!$('#locText').value.trim()) {
     const want = `${lat},${lon}`; S.revFor = want;
@@ -185,6 +205,63 @@ function setLoc(lat, lon, label, method = 'map') {
 function clearLoc() {
   S.loc = null; S.marker?.remove(); S.marker = null;
   $('#locOut').textContent = 'No location yet.'; $('#locOut').classList.remove('set');
+  renderStruct();
+}
+
+// ── structure step ───────────────────────────────────────────────────────
+async function loadStructures() {
+  SI.loading = true;
+  try {
+    SI.lib = await import('./structlib.js');
+    const { rows, meta } = await SI.lib.loadAll();
+    SI.rows = rows || []; SI.meta = meta;
+    SI.idx = SI.rows.length ? SI.lib.makeIndex(SI.rows) : null;
+    SI.byId = new Map(SI.rows.map(r => [String(r.id), r]));
+  } catch { SI.rows = []; SI.idx = null; SI.byId = new Map(); }
+  SI.loading = false;
+  renderStruct(); renderAreas();
+}
+const structLine = (s) => `${esc(s.address || '(no address)')}${s.city ? `, ${esc(s.city)}` : ''}`;
+function iaShown() { return wantsStructure(S.type, $('#source').value) && (!S.struct || HOME_USES.includes(S.struct.use)); }
+function renderStruct() {
+  const want = wantsStructure(S.type, $('#source').value);
+  $('#structRow').hidden = !want; $('#revRow').hidden = !want; $('#iaRow').hidden = !iaShown();
+  if (!want) return;
+  const p = S.struct;
+  $('#structPicked').classList.toggle('hidden', !p);
+  $('#structPicked').innerHTML = p ? `<div><b>${structLine(p)}</b></div><div class="m">${esc(useLabel(p.use))}${p.value ? ` · value ${money(p.value)}` : ''}${p.yearBuilt ? ` · built ${p.yearBuilt}` : ''}${p.propId ? ` · ID ${esc(p.propId)}` : ''}</div>
+    <button type="button" class="small" data-sclear>Clear structure</button>` : '';
+  const has = !!SI.idx;
+  $('#structSearch').classList.toggle('hidden', !has);
+  if (!has) {
+    $('#structNear').innerHTML = ''; $('#structHits').innerHTML = '';
+    $('#structNote').innerHTML = SI.loading ? 'Loading the structure list...' : '<a href="structures.html">Load the county\'s structure list</a> to prefill addresses and values.';
+    return;
+  }
+  const st = SI.lib.staleness(SI.meta);
+  const stale = st.stale ? `<div class="swarn">The structure list was loaded ${st.days} days ago. Values may be out of date. <a href="structures.html">Update it</a>.</div>` : '';
+  if (!S.loc) { $('#structNear').innerHTML = ''; $('#structNote').innerHTML = `${stale}Set a location to see the nearest structures, or search.`; return; }
+  const near = SI.lib.nearest(SI.idx, S.loc.lat, S.loc.lon, { limit: 5, maxFt: 500 });
+  $('#structNear').innerHTML = near.map(({ s, ft }) => sButton(s, fmtFt(ft))).join('');
+  $('#structNote').innerHTML = `${stale}${near.length ? 'Nearest structures within 500 ft.' : 'No structures within 500 ft. Search by address.'}`;
+}
+function sButton(s, extra) {
+  const on = S.struct && String(S.struct.id) === String(s.id);
+  return `<button type="button" class="sbtn ${on ? 'on' : ''}" data-spick="${esc(s.id)}"><span class="sa">${structLine(s)}</span><span class="sm">${esc(useLabel(s.use))}${extra ? ` · ${extra}` : ''}</span></button>`;
+}
+function structSearch() {
+  const q = $('#structQ').value.trim();
+  if (!SI.idx || !q) { $('#structHits').innerHTML = ''; return; }
+  const hits = SI.lib.search(SI.idx, q, 8);
+  $('#structHits').innerHTML = hits.length ? hits.map(s => sButton(s, S.loc ? fmtFt(SI.lib.feetBetween(S.loc.lat, S.loc.lon, s.lat, s.lon)) : '')).join('') : '<div class="hint">No match.</div>';
+}
+function pickStructureId(id) {
+  const s = SI.byId.get(String(id)); if (!s) return;
+  S.struct = pickStructure(s);
+  $('#structQ').value = ''; $('#structHits').innerHTML = '';
+  setLoc(s.lat, s.lon, [s.address, s.city].filter(Boolean).join(', '), 'structure');
+  map.flyTo({ center: [s.lon, s.lat], zoom: Math.max(map.getZoom(), 16) });
+  renderStruct();
 }
 function setPicking(on) {
   S.picking = on;
@@ -219,7 +296,9 @@ function draft() {
   return {
     incidentId: S.incId, type: S.type, lat: S.loc?.lat ?? null, lon: S.loc?.lon ?? null, locMethod: S.loc?.method || null,
     location: $('#locText').value.trim(), magnitude: TYPE[S.type]?.mag ? num('#mag') : null, magKind: $('#magKind').value,
-    damage: TYPE[S.type]?.damage || TYPE[S.type]?.level ? $('#damage').value : '',
+    damage: wantsStructure(S.type, $('#source').value) ? $('#damage').value : '',
+    structure: wantsStructure(S.type, $('#source').value) ? S.struct : null,
+    ia: iaShown() ? cleanIA({ tenure: $('#iaTenure').value, primary: $('#iaPrimary').value === 'yes' ? true : $('#iaPrimary').value === 'no' ? false : null, insured: $('#iaInsured').value, waterIn: $('#iaWater').value.trim() }) : null,
     injured: num('#injured') || 0, trapped: num('#trapped') || 0, fatalities: num('#fatalities') || 0,
     source: $('#source').value, sourceDetail: $('#sourceDetail').value.trim(),
     observedAt: new Date(isFinite(obs) ? obs : Date.now()).toISOString(),
@@ -247,6 +326,8 @@ function save(e) {
   if (S.shrinking) { toast('Photos are still being prepared. Save again in a moment.', true); return; }
   const d = draft(), pend = S.pending.splice(0);
   if (S.dupOf) { d.status = 'duplicate'; d.duplicateOf = S.dupOf; }
+  const old = S.editing ? S.reports.find(x => x.id === S.editing) : null;
+  if (isAssessment(d)) d.review = nextReview(old, d, $('#revComplete').checked);
   let saved;
   try {
     if (S.editing) saved = store.put('reports', { ...d, id: S.editing });
@@ -262,13 +343,26 @@ function save(e) {
   renderAll();
   if (!wasEdit) $('#locQ').focus();
 }
+/** Review after a save from the form. Editing a validated report sends it back for review. */
+function nextReview(old, d, complete) {
+  const st = old ? reviewState(old) : 'draft', rv = old?.review || null;
+  if (st === 'validated') {
+    const same = (old.damage || '') === (d.damage || '') && (old.structure?.id || '') === (d.structure?.id || '') && JSON.stringify(old.ia || null) === JSON.stringify(d.ia || null);
+    return same && complete ? rv : makeReview(complete ? 'complete' : 'draft', { by: who(), note: 'Changed after it was validated. Review again.' });
+  }
+  if (st === 'returned' && !complete) return rv;
+  const want = complete ? 'complete' : 'draft';
+  return rv && st === want ? rv : makeReview(want, { by: who() });
+}
 function resetForm() {
-  S.type = null; S.needsTouched = false; S.dupOf = null;
+  S.type = null; S.needsTouched = false; S.dupOf = null; S.struct = null;
+  for (const id of ['#iaTenure', '#iaPrimary', '#iaInsured', '#iaWater', '#structQ']) $(id).value = '';
+  $('#revComplete').checked = false; $('#revNow').innerHTML = ''; $('#structHits').innerHTML = '';
   $$('#typeGrid [data-type]').forEach(b => { b.classList.remove('on'); b.setAttribute('aria-checked', 'false'); });
   for (const id of ['#locQ', '#locText', '#mag', '#injured', '#trapped', '#fatalities', '#narrative']) $(id).value = '';
   $('#damage').value = ''; $('#status').value = 'unverified'; $('#needs').checked = false; $('#magKind').value = 'estimated';
   $('#observedAt').value = localInput(Date.now());
-  $('#magRow').hidden = true; $('#dmgRow').hidden = true;
+  $('#magRow').hidden = true; $('#dmgRow').hidden = true; $('#iaRow').hidden = true; $('#revRow').hidden = true; $('#structRow').hidden = true;
   $('#geoResults').classList.add('hidden');
   for (const p of S.pending) URL.revokeObjectURL(p.url);
   S.pending = []; S.formPhotos = []; renderFormThumbs();
@@ -278,12 +372,19 @@ function editReport(id) {
   const r = S.reports.find(x => x.id === id); if (!r) return;
   resetForm();
   S.editing = id;
+  S.struct = r.structure ? pickStructure(r.structure) : null;
+  $('#source').value = r.source || '911';
   setType(r.type);
   if (r.lat != null) setLoc(r.lat, r.lon, r.location || ' ', r.locMethod || 'map');
+  const ia = r.ia || {};
+  $('#iaTenure').value = ia.tenure || ''; $('#iaPrimary').value = ia.primary === true ? 'yes' : ia.primary === false ? 'no' : ''; $('#iaInsured').value = ia.insured || ''; $('#iaWater').value = ia.waterIn ?? '';
+  const rs = reviewState(r);
+  $('#revComplete').checked = rs === 'complete' || rs === 'validated';
+  $('#revNow').innerHTML = isAssessment(r) ? reviewLine(r) : '';
   $('#locText').value = r.location || '';
   $('#mag').value = r.magnitude ?? ''; $('#magKind').value = r.magKind || 'estimated'; $('#damage').value = r.damage || '';
   $('#injured').value = r.injured || ''; $('#trapped').value = r.trapped || ''; $('#fatalities').value = r.fatalities || '';
-  $('#source').value = r.source || '911'; $('#sourceDetail').value = r.sourceDetail || ''; syncSource();
+  $('#sourceDetail').value = r.sourceDetail || ''; syncSource();
   $('#observedAt').value = localInput(tOf(r)); $('#narrative').value = r.narrative || '';
   $('#status').value = r.status || 'unverified'; $('#needs').checked = !!r.needsResponse; S.needsTouched = true;
   $('#enteredBy').value = r.enteredBy || $('#enteredBy').value;
@@ -384,6 +485,7 @@ function installLayers() {
 }
 map.on('style.load', installLayers);
 map.on('style.load', installTeamLayers);
+map.on('style.load', () => installOverlays());
 
 function timeRange() {
   const ts = S.reports.map(tOf).filter(Boolean);
@@ -449,7 +551,10 @@ function openPopup(id) {
     <div class="m mono">${r.lat.toFixed(5)}, ${r.lon.toFixed(5)} · ${usng(r)}</div>
     <div class="m">Observed ${fmtT(tOf(r), true)}${r.receivedAt ? ` · logged ${fmtT(Date.parse(r.receivedAt))}` : ''}</div>
     <div class="m">${esc(src?.label || r.source)}${r.sourceDetail ? ` · ${esc(r.sourceDetail)}` : ''}${r.enteredBy ? ` · entered by ${esc(r.enteredBy)}` : ''}</div>
-    ${magText(r) || r.damage || people(r) ? `<div>${[magText(r), r.damage ? `Damage: ${DAMAGE.find(d => d.id === r.damage)?.label}` : '', people(r)].filter(Boolean).map(esc).join(' · ')}</div>` : ''}
+    ${magText(r) || r.damage || people(r) ? `<div>${[magText(r), r.damage ? `Damage: ${damageLabel(r.damage)}` : '', people(r)].filter(Boolean).map(esc).join(' · ')}</div>` : ''}
+    ${r.structure ? `<div class="m">Structure: ${structLine(r.structure)} · ${esc(useLabel(r.structure.use))}${r.structure.value ? ` · ${money(r.structure.value)}` : ''}</div>` : ''}
+    ${iaText(r) ? `<div class="m">${esc(iaText(r))}</div>` : ''}
+    ${isAssessment(r) ? `<div class="m">${reviewLine(r)}</div>` : ''}
     ${r.narrative ? `<p style="margin:6px 0 0">${esc(r.narrative)}</p>` : ''}
     ${(() => { const a = areaFor(r, S.tAreas); return a ? `<div class="m">Assessment area: ${esc(a.name)}${a.team ? ` (${esc(a.team)})` : ''}</div>` : ''; })()}
     <div class="thumbs" data-pthumbs="${id}"></div>
@@ -460,6 +565,7 @@ function openPopup(id) {
       ${r.status !== 'duplicate' ? '<button data-a="dup">Duplicate</button>' : ''}
       ${r.status !== 'false' ? '<button data-a="false">False</button>' : ''}
       ${r.needsResponse && !r.resolved ? '<button data-a="resolve">Resolved</button>' : ''}
+      ${reviewButtons(r)}
       <button data-a="ics">ICS-213</button>
       <label class="filebtn" style="font-size:11.5px;padding:3px 8px">Add photo<input type="file" accept="image/*" multiple hidden data-addph="${id}"></label>
       ${S.photoN.get(id) ? '<button data-a="dlph">Download photos</button>' : ''}
@@ -475,6 +581,7 @@ function openPopup(id) {
     else if (a === 'dup') patchReport(id, { status: 'duplicate' }, 'marked duplicate');
     else if (a === 'false') patchReport(id, { status: 'false' }, 'marked false / unfounded');
     else if (a === 'resolve') patchReport(id, { resolved: true, resolvedAt: new Date().toISOString() }, 'resolved');
+    else if (a === 'rv-complete' || a === 'rv-validate' || a === 'rv-return') reviewAction(id, a.slice(3));
     else if (a === 'ics') ics213([r]);
     else if (a === 'dlph') downloadPhotos(r);
     else if (a === 'del') deleteReport(id);
@@ -487,6 +594,37 @@ function openPopup(id) {
     await refreshPhotoCounts(); if (S.popupId === id && S.popup?.isOpen()) openPopup(id);
   });
   fillThumbs(S.popup.getElement().querySelector(`[data-pthumbs="${id}"]`), id);
+}
+// ── assessment review ────────────────────────────────────────────────────
+const REVIEW_LABEL = Object.fromEntries(REVIEW.map(x => [x.id, x.label]));
+function iaText(r) {
+  const ia = r.ia; if (!ia) return '';
+  return [ia.tenure === 'own' ? 'Owner' : ia.tenure === 'rent' ? 'Renter' : '', ia.primary === true ? 'primary residence' : ia.primary === false ? 'second home' : '',
+    ia.insured === 'yes' ? 'insured' : ia.insured === 'no' ? 'uninsured' : ia.insured === 'unsure' ? 'insurance unsure' : '', ia.waterIn != null ? `${ia.waterIn} in of water inside` : ''].filter(Boolean).join(', ');
+}
+function reviewLine(r) {
+  const st = reviewState(r), rv = r.review || {};
+  const by = rv.by ? ` by ${esc(rv.by)} <span class="tv">(typed, not verified)</span>` : '';
+  const at = rv.at && Date.parse(rv.at) ? `, ${fmtT(Date.parse(rv.at))}` : '';
+  return `<span class="pill rv-${st}">${REVIEW_LABEL[st].toLowerCase()}</span>${st === 'draft' && !r.review ? '' : `${by}${at}`}${rv.note ? `<div class="rvnote">${st === 'returned' ? 'Returned: ' : 'Note: '}${esc(rv.note)}</div>` : ''}`;
+}
+function reviewButtons(r) {
+  if (!isAssessment(r)) return '';
+  const st = reviewState(r);
+  return `${st === 'draft' || st === 'returned' ? '<button data-a="rv-complete">Mark complete</button>' : ''}${st !== 'validated' ? '<button data-a="rv-validate">Validate</button>' : ''}${st !== 'returned' ? '<button data-a="rv-return">Return with note</button>' : ''}`;
+}
+function reviewAction(id, act) {
+  const r = S.reports.find(x => x.id === id); if (!r) return;
+  const name = who();
+  if (act !== 'complete' && !name) { toast('Type your name in "Entered by" (or Reviewer on the IA tab) first, so the review is credited to you.', true, 6000); return; }
+  if (act === 'complete') patchReport(id, { review: makeReview('complete', { by: name }) }, 'marked complete, ready for review');
+  else if (act === 'validate') patchReport(id, { review: makeReview('validated', { by: name }) }, `validated by ${esc(name)} (typed, not verified)`);
+  else if (act === 'return') {
+    const note = prompt(`Return #${r.seq} to the assessor. What needs fixing?`, r.review?.note || '');
+    if (note == null) return;
+    if (!note.trim()) { toast('Add a short note so the assessor knows what to fix.', true); return; }
+    patchReport(id, { review: makeReview('returned', { by: name, note }) }, 'returned with a note');
+  }
 }
 function selectReport(id, fly = true) {
   S.selId = id;
@@ -541,11 +679,13 @@ function togglePlay() {
 
 // ── log, trends, needs ───────────────────────────────────────────────────
 function filtered() {
-  const q = $('#fText').value.trim().toLowerCase(), g = $('#fGroup').value, s = $('#fSource').value, st = $('#fStatus').value;
+  const q = $('#fText').value.trim().toLowerCase(), g = $('#fGroup').value, s = $('#fSource').value, st = $('#fStatus').value, rv = $('#fReview').value;
+  const ret = (r) => isAssessment(r) && reviewState(r) === 'returned' && counts(r);
   return S.reports.filter(r => (!g || typeOf(r.type).group === g) && (!s || r.source === s)
     && (!st || (st === 'needs' ? r.needsResponse && !r.resolved : r.status === st))
+    && (!rv || (isAssessment(r) && (rv === 'assess' || reviewState(r) === rv)))
     && (!q || (q.startsWith('#') ? String(r.seq) === q.slice(1) : [typeOf(r.type).label, r.location, r.narrative, r.sourceDetail, r.enteredBy, SOURCE[r.source]?.label].join(' ').toLowerCase().includes(q))))
-    .sort((a, b) => tOf(b) - tOf(a) || (b.seq || 0) - (a.seq || 0));
+    .sort((a, b) => ret(b) - ret(a) || tOf(b) - tOf(a) || (b.seq || 0) - (a.seq || 0));
 }
 function renderLog() {
   $('#nLog').textContent = S.reports.length;
@@ -554,11 +694,15 @@ function renderLog() {
   if (!rows.length) { $('#logList').innerHTML = `<div class="emptyhint">${S.reports.length ? 'No reports match the filters.' : 'No reports yet. Pick a type, set a location, and save.'}</div>`; return; }
   $('#logList').innerHTML = rows.map(r => {
     const t = typeOf(r.type), life = typeOf(r.type).life || r.trapped || r.injured || r.fatalities;
-    return `<div class="lrow ${counts(r) ? '' : 'faded'} ${r.id === S.selId ? 'sel' : ''}" data-id="${r.id}">
+    const rs = isAssessment(r) ? reviewState(r) : '';
+    const rvPill = rs === 'validated' ? '<span class="pill rv-validated">validated</span>' : rs === 'complete' ? '<span class="pill rv-complete">complete</span>' : rs === 'returned' ? '<span class="pill rv-returned">returned</span>' : '';
+    const back = rs === 'returned' && counts(r) ? `<div class="lnote">Returned: ${esc(r.review?.note || '')}${r.review?.by ? ` · ${esc(r.review.by)} (typed, not verified)` : ''}</div>` : '';
+    return `<div class="lrow ${counts(r) ? '' : 'faded'} ${r.id === S.selId ? 'sel' : ''} ${back ? 'returned' : ''}" data-id="${r.id}">
       <div class="li">${t.icon}</div>
-      <div class="lt"><span class="seq">#${r.seq}</span>${esc(t.label)}${S.photoN.get(r.id) ? `<span class="lphoto" title="Photos">📷${S.photoN.get(r.id)}</span>` : ''}${r.status === 'confirmed' ? '<span class="pill confirmed">confirmed</span>' : r.status !== 'unverified' ? `<span class="pill ${r.status}">${r.status}</span>` : ''}${life ? '<span class="pill life">life</span>' : ''}${r.needsResponse && !r.resolved ? '<span class="pill needs">needs</span>' : ''}</div>
+      <div class="lt"><span class="seq">#${r.seq}</span>${esc(t.label)}${S.photoN.get(r.id) ? `<span class="lphoto" title="Photos">📷${S.photoN.get(r.id)}</span>` : ''}${r.status === 'confirmed' ? '<span class="pill confirmed">confirmed</span>' : r.status !== 'unverified' ? `<span class="pill ${r.status}">${r.status}</span>` : ''}${life ? '<span class="pill life">life</span>' : ''}${r.needsResponse && !r.resolved ? '<span class="pill needs">needs</span>' : ''}${rvPill}${r.exercise ? '<span class="pill ex">EX</span>' : ''}</div>
       <div class="ltime">${fmtT(tOf(r))}</div>
-      <div class="lsub">${esc([r.location, magText(r), people(r), SOURCE[r.source]?.label + (r.sourceDetail ? ` ${r.sourceDetail}` : ''), r.narrative].filter(Boolean).join(' · '))}</div>
+      <div class="lsub">${esc([r.location, r.damage ? damageLabel(r.damage) : '', magText(r), people(r), SOURCE[r.source]?.label + (r.sourceDetail && r.source !== 'public' ? ` ${r.sourceDetail}` : ''), r.narrative].filter(Boolean).join(' · '))}</div>
+      ${back}
     </div>`;
   }).join('');
 }
@@ -597,7 +741,7 @@ function areaHTML(a, print) {
   if (t) {
     s += `<p><b style="color:#ff6b8b">Estimated track:</b> about ${dist(t.length)} long and ${dist(Math.max(t.width, 50))} wide, `;
     s += t.dirKnown ? `moving ${t.from} to ${t.to} (heading ${Math.round(t.heading)}°)${t.speed ? ` at roughly ${UNITS === 'imperial' ? `${Math.round(t.speed * 2.237)} mph` : `${Math.round(t.speed * 3.6)} km/h`}` : ''}, judged from report times.`
-      : `lying ${compass(t.heading)}–${compass((t.heading + 180) % 360)}. Report times do not show which way it moved.`;
+      : `lying ${compass(t.heading)} to ${compass((t.heading + 180) % 360)}. Report times do not show which way it moved.`;
     s += '</p><p class="caveat">Drawn through the reports, not surveyed. The NWS damage survey sets the official track, width and rating.</p>';
   } else s += '<p class="caveat">No clear single path in these reports (scattered damage or too few reports).</p>';
   if (!print) s += `<button class="small" data-zoomarea="${a.id}">Zoom to area</button>`;
@@ -773,21 +917,22 @@ function saveAreaForm() {
   S.areaForm = null; S.tAreas = loadAreas(); refreshTeamMap(); renderAreas();
   toast(`Area ${esc(name)} saved.`);
 }
-const DMG_COLS = [['affected', 'Affected'], ['minor', 'Minor'], ['major', 'Major'], ['destroyed', 'Destroyed'], ['', 'Not assessed']];
-const SHORT = { affected: 'Aff', minor: 'Min', major: 'Maj', destroyed: 'Dest', '': 'N/A' };
+const DMG_COLS = [['affected', 'Affected'], ['minor', 'Minor'], ['major', 'Major'], ['destroyed', 'Destroyed'], ['inaccessible', 'Inaccessible'], ['', 'Not assessed']];
+const SHORT = { affected: 'Aff', minor: 'Min', major: 'Maj', destroyed: 'Dest', inaccessible: 'Inacc', '': 'N/A' };
 function rollTable(roll, full = false) {
   const people = (r) => full ? `<td>${r.injured || ''}</td><td>${r.trapped || ''}</td><td>${r.fatalities || ''}</td>` : '';
-  const row = (r, cls = '') => `<tr class="${cls}"><td>${esc(r.name)}${r.team ? `<br><small>${esc(r.team)}</small>` : ''}</td>${DMG_COLS.map(([k]) => `<td>${r.n[k] || ''}</td>`).join('')}<td><b>${r.total}</b></td>${people(r)}</tr>`;
+  const row = (r, cls = '') => `<tr class="${cls}"><td>${esc(r.name)}${r.team ? `<br><small>${esc(r.team)}</small>` : ''}</td>${DMG_COLS.map(([k]) => `<td>${r.n[k] || ''}</td>`).join('')}<td><b>${r.total}</b></td><td>${r.validated || ''}</td>${people(r)}</tr>`;
   const head = DMG_COLS.map(([k, l]) => full ? `<th>${l}</th>` : `<th><abbr title="${l}">${SHORT[k]}</abbr></th>`).join('');
-  return `<table class="roll"><thead><tr><th>Area</th>${head}<th>Total</th>${full ? '<th>Injured</th><th>Trapped</th><th>Dead</th>' : ''}</tr></thead>
+  return `<table class="roll"><thead><tr><th>Area</th>${head}<th>Total</th><th>${full ? 'Validated' : '<abbr title="Validated by a reviewer">Val</abbr>'}</th>${full ? '<th>Injured</th><th>Trapped</th><th>Dead</th>' : ''}</tr></thead>
     <tbody>${roll.rows.map(r => row(r)).join('')}${row(roll.total, 'tot')}</tbody></table>`;
 }
-const ROLL_NOTE = 'Counts damage reports that are not marked duplicate or false, by the FEMA PDA level entered. This is the county\'s working count from field reports, not an inspection of every structure. Official damage numbers go to the state through its own damage reporting system.';
+const ROLL_NOTE = 'Counts damage reports that are not marked duplicate or false, by the FEMA PDA level entered. Validated means a reviewer checked it; only validated reports count in the IA declaration totals. This is the county\'s working count from field reports, not an inspection of every structure. Official damage numbers go to the state through its own damage reporting system.';
 function renderAreas() {
   const el = $('#tab-areas'); if (!el) return;
   if (S.areaForm && $('#a_name')) { S.areaForm.name = $('#a_name').value; S.areaForm.team = $('#a_team').value; }
   if (!S.incId) { el.innerHTML = '<div class="emptyhint">Start an incident to draw assessment areas.</div>'; return; }
   const roll = damageRollup(S.reports, S.tAreas), byId = new Map(roll.rows.map(r => [r.id, r]));
+  const asg = new Map(assignments().map(x => [x.id, x]));
   const sum = (r) => r ? DMG_COLS.filter(([k]) => r.n[k]).map(([k, l]) => `${r.n[k]} ${l.toLowerCase()}`).join(', ') || 'no damage reports yet' : 'no damage reports yet';
   el.innerHTML = `${S.inc?.exercise ? '<p class="hint"><span class="pill ex">EXERCISE</span> Areas and counts here belong to the exercise.</p>' : ''}
     <div class="ahead"><h3>Assessment areas</h3><button class="small primary" type="button" data-adraw>+ Draw area</button></div>
@@ -795,10 +940,13 @@ function renderAreas() {
     ${S.areaForm ? areaFormHTML() : ''}
     ${S.tAreas.map(a => { const r = byId.get(a.id); return `<div class="acard" style="--ac:${esc(a.color || AREA_COLORS[0])}"><b>${esc(a.name)}</b>${a.team ? ` <span class="muted">· ${esc(a.team)}</span>` : ''}
       <div class="m">${r?.total || 0} damage report${r?.total === 1 ? '' : 's'}: ${esc(sum(r))}</div>
+      ${asgLine(asg.get(a.id))}
       <div class="nb"><button class="small" type="button" data-azoom="${a.id}">Zoom</button><button class="small" type="button" data-aedit="${a.id}">Edit</button><button class="small" type="button" data-adel="${a.id}">Remove</button></div></div>`; }).join('') || (S.areaForm ? '' : '<div class="emptyhint">No areas yet.</div>')}
     <div class="tsec2"><div class="ahead"><h3>Damage roll-up (FEMA PDA levels)</h3><span class="nb" style="display:flex;gap:6px"><button class="small" type="button" data-rcsv>CSV</button><button class="small" type="button" data-rprint>Print</button></span></div>
-      ${roll.total.total ? `<div class="rollwrap">${rollTable(roll)}</div><p class="hint">Aff = Affected, Min = Minor, Maj = Major, Dest = Destroyed, N/A = not assessed. Print and CSV add injured, trapped and dead.</p>` : '<div class="emptyhint">No damage reports yet.</div>'}
-      <p class="hint">${ROLL_NOTE}</p></div>`;
+      ${roll.total.total ? `<div class="rollwrap">${rollTable(roll)}</div><p class="hint">Aff = Affected, Min = Minor, Maj = Major, Dest = Destroyed, Inacc = Inaccessible, N/A = not assessed, Val = validated. Print and CSV add injured, trapped and dead.</p>` : '<div class="emptyhint">No damage reports yet.</div>'}
+      <p class="hint">${ROLL_NOTE}</p></div>
+    ${todoHTML(asg)}
+    ${overlayHTML()}`;
 }
 function rollupFile() {
   const roll = damageRollup(S.reports, S.tAreas);
@@ -816,8 +964,239 @@ function printRollup() {
     <h1>${esc(S.inc?.name || 'Incident')} · Damage roll-up by assessment area</h1>
     <div style="color:#555">${esc([S.inc?.county && `${S.inc.county} County`, S.inc?.state].filter(Boolean).join(' '))} · prepared ${fmtT(Date.now(), true)}${$('#enteredBy').value ? ` by ${esc($('#enteredBy').value)}` : ''}</div>
     <div class="np"><button onclick="print()">Print / save PDF</button></div>
-    ${rollTable(roll, true)}<p style="color:#555">Aff = Affected, N/A = not assessed. ${esc(ROLL_NOTE)}</p></body></html>`);
+    ${rollTable(roll, true)}<p style="color:#555">N/A = not assessed. ${esc(ROLL_NOTE)}</p></body></html>`);
   w.document.close();
+}
+
+// ── structures assigned to each assessment area ─────────────────────────
+function assignUses() { const u = store.settings().fieldAssignUses; return Array.isArray(u) && u.length ? u : DEFAULT_ASSIGN_USES; }
+function assignments() {
+  if (!SI.idx || !S.tAreas.length) return [];
+  return areaAssignments(S.tAreas, (ring) => SI.lib.within(SI.idx, ring), S.reports, { uses: assignUses() });
+}
+function asgLine(x) {
+  if (!x) return '';
+  const pct = x.total ? Math.round(x.assessed / x.total * 100) : 0;
+  return `<div class="m">Structures: assessed <b>${x.assessed}</b> of ${x.total}${x.total ? ` (${pct}%)` : ''}</div>${x.total ? `<div class="meter" aria-hidden="true"><i style="width:${pct}%"></i></div>` : ''}`;
+}
+function todoHTML(asg) {
+  const head = '<div class="tsec2"><div class="ahead"><h3>Structures not yet assessed</h3>';
+  if (!SI.idx) return `${head}</div><p class="hint">${SI.loading ? 'Loading the structure list...' : '<a href="structures.html">Load the county\'s structure list</a> to see which structures in each area still need a visit.'}</p></div>`;
+  if (!S.tAreas.length) return `${head}</div><p class="hint">Draw an assessment area to list the structures inside it.</p></div>`;
+  const uses = new Set(assignUses());
+  const all = [...asg.values()], left = all.reduce((n, x) => n + x.todo.length, 0);
+  return `${head}<span class="nb" style="display:flex;gap:6px"><button class="small" type="button" data-tcsv>CSV</button><button class="small" type="button" data-tprint>Print</button></span></div>
+    <div class="usechips" role="group" aria-label="Structure uses to list">${Object.entries(USE_LABEL).map(([id, l]) => `<label class="chk"><input type="checkbox" data-tuse="${id}" ${uses.has(id) ? 'checked' : ''}> ${esc(l)}</label>`).join('')}</div>
+    <p class="hint">${left} structure${left === 1 ? '' : 's'} left to visit. A structure counts as assessed once a report that is not a duplicate is tied to it. Addresses only; owner names are never kept.</p>
+    ${all.map(x => `<div class="todo"><button type="button" class="small" data-topen="${x.id}">${S.todoOpen.has(x.id) ? 'Hide' : 'Show'} ${esc(x.name)} (${x.todo.length} left)</button>
+      ${S.todoOpen.has(x.id) ? `<ul class="todolist">${x.todo.slice(0, 300).map(t => `<li><button type="button" class="linkish" data-tgo="${esc(t.id)}">${structLine(t)}</button> <span class="muted">${esc(useLabel(t.use))}</span></li>`).join('') || '<li class="muted">All assessed.</li>'}${x.todo.length > 300 ? `<li class="muted">${x.todo.length - 300} more in the CSV.</li>` : ''}</ul>` : ''}</div>`).join('')}
+  </div>`;
+}
+function todoFile() {
+  download(`${fileBase()}_not_assessed.csv`, todoCSV(assignments(), { title: `${S.inc?.name || 'Incident'} structures not yet assessed, ${new Date().toLocaleString('en-US')}`, exercise: !!S.inc?.exercise, useLabel }), 'text/csv');
+}
+function printTodo() {
+  const w = window.open('', '_blank');
+  if (!w) { toast('Allow pop-ups for this site to print the list.', true); return; }
+  const A = assignments();
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(incTitle())} structures to assess</title><style>
+    body{font:12px/1.45 Arial,sans-serif;color:#111;margin:20px}h1{font-size:18px;margin:0 0 4px}h2{font-size:14px;margin:16px 0 4px;page-break-after:avoid}table{border-collapse:collapse;width:100%}
+    th,td{border-bottom:1px solid #ccc;padding:3px 6px;text-align:left}td.c{width:22px}.ex{background:#ffd60a;font-weight:bold;text-align:center;padding:4px;margin-bottom:8px}.np{margin:10px 0}@media print{.np{display:none}}</style></head><body>
+    ${S.inc?.exercise ? '<div class="ex">EXERCISE · NOT A REAL EVENT</div>' : ''}
+    <h1>${esc(S.inc?.name || 'Incident')} · Structures not yet assessed</h1>
+    <div style="color:#555">Uses: ${esc(assignUses().map(useLabel).join(', '))} · prepared ${fmtT(Date.now(), true)}</div>
+    <div class="np"><button onclick="print()">Print / save PDF</button></div>
+    ${A.map(x => `<h2>${esc(x.name)}${x.team ? ` · ${esc(x.team)}` : ''}: ${x.todo.length} of ${x.total} left</h2><table><tr><th></th><th>Address</th><th>City</th><th>Use</th><th>Property ID</th></tr>
+      ${x.todo.map(t => `<tr><td class="c">☐</td><td>${esc(t.address)}</td><td>${esc(t.city)}</td><td>${esc(useLabel(t.use))}</td><td>${esc(t.propId)}</td></tr>`).join('')}</table>`).join('')}
+    <p style="color:#555">From the county structure list on this device. Addresses only.</p></body></html>`);
+  w.document.close();
+}
+
+// ── map overlays (damage footprints, drone flight boundaries) ───────────
+// Kept in this browser's IndexedDB, per incident. Not in Backup. Nothing is fetched.
+const OV_DB = 'emt-field-overlays', OV_ST = 'layers';
+const OV_COLORS = ['#ff5d8f', '#ffd60a', '#2ee6a6', '#c77dff', '#4cc9f0', '#ff9f1c'];
+function ovOpen() {
+  return new Promise((res, rej) => {
+    if (!globalThis.indexedDB) return rej(new Error('This browser cannot keep map overlays (no IndexedDB).'));
+    const q = indexedDB.open(OV_DB, 1);
+    q.onupgradeneeded = () => { if (!q.result.objectStoreNames.contains(OV_ST)) q.result.createObjectStore(OV_ST, { keyPath: 'id' }); };
+    q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error || new Error('Could not open overlay storage.'));
+  });
+}
+async function ovTx(mode, fn) {
+  const db = await ovOpen();
+  try {
+    return await new Promise((res, rej) => {
+      const t = db.transaction(OV_ST, mode), st = t.objectStore(OV_ST); let out; const r = fn(st);
+      if (r) r.onsuccess = () => { out = r.result; };
+      t.oncomplete = () => res(out); t.onerror = t.onabort = () => rej(t.error || new Error('Overlay storage failed. The device may be out of space.'));
+    });
+  } finally { db.close(); }
+}
+async function loadOverlays() {
+  const inc = S.incId;
+  let all = [];
+  try { all = (await ovTx('readonly', st => st.getAll())) || []; } catch { all = []; }
+  if (inc !== S.incId) return;
+  S.overlays = all.filter(o => o.incidentId === S.incId).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  installOverlays(); renderAreas();
+}
+function ovLayerIds(o) { return [`ov-${o.id}-fill`, `ov-${o.id}-line`, `ov-${o.id}-pt`]; }
+function installOverlays() {
+  if (!map.getSource('teamareas')) return;
+  for (const l of map.getStyle()?.layers || []) if (l.id.startsWith('ov-')) map.removeLayer(l.id);
+  for (const k of Object.keys(map.getStyle()?.sources || {})) if (k.startsWith('ov-')) map.removeSource(k);
+  const before = map.getLayer('ta-fill') ? 'ta-fill' : map.getLayer('rep-heat') ? 'rep-heat' : undefined;
+  for (const o of S.overlays) {
+    const src = `ov-${o.id}`, vis = o.on === false ? 'none' : 'visible';
+    map.addSource(src, { type: 'geojson', data: o.fc });
+    const [f, l, p] = ovLayerIds(o);
+    map.addLayer({ id: f, type: 'fill', source: src, filter: ['==', ['geometry-type'], 'Polygon'], layout: { visibility: vis }, paint: { 'fill-color': o.color, 'fill-opacity': 0.16 } }, before);
+    map.addLayer({ id: l, type: 'line', source: src, filter: ['in', ['geometry-type'], ['literal', ['Polygon', 'LineString']]], layout: { visibility: vis }, paint: { 'line-color': o.color, 'line-width': 2, 'line-dasharray': [4, 2] } }, before);
+    map.addLayer({ id: p, type: 'circle', source: src, filter: ['==', ['geometry-type'], 'Point'], layout: { visibility: vis }, paint: { 'circle-radius': 4, 'circle-color': o.color, 'circle-stroke-color': '#05080c', 'circle-stroke-width': 1 } }, before);
+  }
+}
+async function importOverlay(file) {
+  if (!S.incId) { openIncModal(true); return; }
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const unzip = file.name.toLowerCase().endsWith('.kmz') ? (await import('../vendor/fflate.js')).unzipSync : null;
+    const { name, fc, count } = overlayFromFile(file.name, bytes, unzip);
+    const rec = { id: store.uuid(), incidentId: S.incId, exercise: !!S.inc?.exercise, name, fc, count, on: true, color: OV_COLORS[S.overlays.length % OV_COLORS.length], at: new Date().toISOString() };
+    await ovTx('readwrite', st => st.put(rec));
+    S.overlays.push(rec); installOverlays(); renderAreas();
+    const b = fcBounds(fc); if (b) map.fitBounds(b, { padding: 50, maxZoom: 16 });
+    toast(`Overlay "${esc(name)}" added: ${count} shape${count === 1 ? '' : 's'}.`);
+  } catch (e) { toast(`Could not add that overlay: ${esc(e.message)}`, true, 8000); }
+}
+async function patchOverlay(id, patch) {
+  const o = S.overlays.find(x => x.id === id); if (!o) return;
+  Object.assign(o, patch);
+  try { await ovTx('readwrite', st => st.put(o)); } catch (e) { toast(esc(e.message), true); }
+  if ('on' in patch) for (const l of ovLayerIds(o)) if (map.getLayer(l)) map.setLayoutProperty(l, 'visibility', o.on ? 'visible' : 'none');
+}
+async function removeOverlay(id) {
+  const o = S.overlays.find(x => x.id === id); if (!o || !confirm(`Remove the overlay "${o.name}" from this device?`)) return;
+  try { await ovTx('readwrite', st => st.delete(id)); } catch (e) { toast(esc(e.message), true); return; }
+  S.overlays = S.overlays.filter(x => x.id !== id); installOverlays(); renderAreas();
+}
+function overlayHTML() {
+  return `<div class="tsec2"><div class="ahead"><h3>Map overlays</h3><label class="filebtn">Import KML, KMZ or GeoJSON<input type="file" id="ovFile" accept=".kml,.kmz,.geojson,.json" hidden></label></div>
+    <p class="hint">Add a state or vendor damage footprint or a drone flight boundary as a layer. It stays on this device with this incident, is not in Backup, and nothing is fetched from the internet. KML and KMZ read polygons and closed outlines.</p>
+    ${S.overlays.map(o => `<div class="ovrow" style="--ac:${esc(o.color)}"><label class="chk"><input type="checkbox" data-ovon="${o.id}" ${o.on === false ? '' : 'checked'}> <b>${esc(o.name)}</b></label>
+      <span class="muted">${o.count} shape${o.count === 1 ? '' : 's'}${o.exercise ? ' · <span class="pill ex">EX</span>' : ''}</span>
+      <span class="nb"><button class="small" type="button" data-ovzoom="${o.id}">Zoom</button><button class="small" type="button" data-ovdel="${o.id}">Remove</button></span></div>`).join('') || '<div class="emptyhint">No overlays.</div>'}
+  </div>`;
+}
+
+// ── FEMA IA summary ──────────────────────────────────────────────────────
+function iaFactors() { return cleanFactors(store.settings().iaFactors || DEFAULT_FACTORS); }
+function iaRoll() { return iaRollup(S.reports, { factors: iaFactors(), areas: S.tAreas, exercise: !!S.inc?.exercise }); }
+const LV4 = ['affected', 'minor', 'major', 'destroyed', 'inaccessible'];
+function iaLevelTable(roll) {
+  const V = roll.validated, P = roll.pending;
+  const row = (k) => `<tr><td>${LEVEL_LABEL[k]}</td><td><b>${V.byLevel[k] || ''}</b></td><td>${V.uninsuredPrimary[k] || ''}</td><td>${V.lossBy[k] ? money(V.lossBy[k]) : ''}</td><td class="pend">${P.byLevel[k] || ''}</td></tr>`;
+  return `<table class="roll ia"><thead><tr><th>Level</th><th>Validated</th><th><abbr title="Uninsured primary residences, validated">Unins. prim.</abbr></th><th>Est. loss</th><th class="pend"><abbr title="Not yet validated">Not yet</abbr></th></tr></thead>
+    <tbody>${[...LV4, ''].map(row).join('')}<tr class="tot"><td>Total</td><td>${V.n}</td><td>${V.uninsuredPrimaryN}</td><td>${money(V.loss)}</td><td class="pend">${P.n}</td></tr></tbody></table>`;
+}
+function iaDetailTable(roll) {
+  const V = roll.validated, P = roll.pending;
+  const rows = [['Owner', 'tenure', 'own'], ['Renter', 'tenure', 'rent'], ['Owner or renter not known', 'tenure', 'unknown'], ['Primary residence', 'primary', 'primary'], ['Second home', 'primary', 'secondary'],
+    ['Primary not known', 'primary', 'unknown'], ['Insured', 'insured', 'yes'], ['Uninsured', 'insured', 'no'], ['Insurance unsure', 'insured', 'unsure'], ['Insurance not known', 'insured', 'unknown'],
+    ...Object.entries(WATER_LABEL).map(([k, l]) => [`Water inside: ${l}`, 'water', k])];
+  return `<table class="roll ia"><thead><tr><th>Homes</th><th>Validated</th><th class="pend">Not yet validated</th></tr></thead>
+    <tbody>${rows.map(([l, g, k]) => `<tr><td>${l}</td><td>${V[g][k] || ''}</td><td class="pend">${P[g][k] || ''}</td></tr>`).join('')}</tbody></table>`;
+}
+function iaGroupTable(list, label) {
+  const row = (x) => `<tr><td>${esc(x.name)}${x.team ? `<br><small>${esc(x.team)}</small>` : ''}</td>${['affected', 'minor', 'major', 'destroyed', 'inaccessible'].map(k => `<td>${x.validated.byLevel[k] || ''}</td>`).join('')}<td><b>${x.validated.n}</b></td><td>${x.validated.uninsuredPrimaryN || ''}</td><td>${x.validated.loss ? money(x.validated.loss) : ''}</td><td class="pend">${x.pending.n || ''}</td></tr>`;
+  return `<table class="roll ia"><thead><tr><th>${label}</th><th><abbr title="Affected">Aff</abbr></th><th><abbr title="Minor">Min</abbr></th><th><abbr title="Major">Maj</abbr></th><th><abbr title="Destroyed">Dest</abbr></th><th><abbr title="Inaccessible">Inacc</abbr></th><th>Validated</th><th><abbr title="Uninsured primary residences">Unins. prim.</abbr></th><th>Est. loss</th><th class="pend">Not yet</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table>`;
+}
+const IA_NOTE = 'Homes only: residential, mobile home and multifamily structures, and home reports with no structure picked. Duplicate and false reports are left out. Declaration totals count only reports a reviewer validated. Estimated loss is the structure value times the factor for its level, for reports with a structure value.';
+function renderIA() {
+  const el = $('#tab-ia'); if (!el) return;
+  const nRet = S.reports.filter(r => counts(r) && isAssessment(r) && reviewState(r) === 'returned').length;
+  $('#nReturned').textContent = nRet || ''; $('#nReturned').classList.toggle('zero', !nRet);
+  if (!S.incId) { el.innerHTML = '<div class="emptyhint">Start an incident to see the IA summary.</div>'; return; }
+  if (el.contains(document.activeElement) && document.activeElement.matches('input')) return;   // do not redraw while typing
+  const roll = iaRoll(), F = roll.factors;
+  const assess = S.reports.filter(r => counts(r) && isAssessment(r));
+  const n = Object.fromEntries(REVIEW.map(x => [x.id, assess.filter(r => reviewState(r) === x.id).length]));
+  el.innerHTML = `${S.inc?.exercise ? '<p class="hint"><span class="pill ex">EX</span> Exercise data. These numbers belong to the exercise, not a real event.</p>' : ''}
+    <div class="ahead"><h3>FEMA IA summary</h3><span class="nb" style="display:flex;gap:6px"><button class="small" type="button" data-iacsv>CSV</button><button class="small" type="button" data-iaprint>Print</button></span></div>
+    <label class="iawho">Reviewer <input id="iaWho" value="${esc(who())}" placeholder="Your name" autocomplete="off"><span class="hint">typed, not verified</span></label>
+    <div class="kchips rvchips">${REVIEW.map(x => `<button type="button" class="kchip ${x.id === 'returned' && n[x.id] ? 'red' : ''}" data-rvfilter="${x.id}"><b>${n[x.id]}</b><span>${x.id === 'complete' ? 'complete, to review' : x.label.toLowerCase()}</span></button>`).join('')}</div>
+    <p class="hint">Tap a count to list those reports in the Log.</p>
+    <div class="tsec2"><h3>Declaration totals (validated) by damage level</h3><div class="rollwrap">${iaLevelTable(roll)}</div></div>
+    <div class="tsec2"><h3>Who lives there</h3><div class="rollwrap">${iaDetailTable(roll)}</div></div>
+    ${roll.areas.length ? `<div class="tsec2"><h3>By assessment area</h3><div class="rollwrap">${iaGroupTable(roll.areas, 'Area')}</div></div>` : ''}
+    ${roll.cities.length ? `<div class="tsec2"><h3>By city</h3><div class="rollwrap">${iaGroupTable(roll.cities, 'City')}</div></div>` : ''}
+    <p class="hint">${IA_NOTE} ${roll.validated.noValue + roll.pending.noValue ? `${roll.validated.noValue + roll.pending.noValue} report${roll.validated.noValue + roll.pending.noValue === 1 ? '' : 's'} had no structure value, so no loss estimate.` : ''}${roll.excluded.notHome ? ` ${roll.excluded.notHome} non-home structure${roll.excluded.notHome === 1 ? '' : 's'} left out.` : ''}</p>
+    <div class="tsec2"><h3>Loss factors</h3>
+      <p class="hint">${esc(FACTOR_NOTE)}</p>
+      <div class="factors">${LV4.map(k => `<label>${LEVEL_LABEL[k]} (%)<input type="number" min="0" max="100" step="1" inputmode="numeric" data-factor="${k}" value="${Math.round(F[k] * 100)}"></label>`).join('')}</div>
+      <div class="nb" style="display:flex;gap:6px;margin-top:6px"><button class="small primary" type="button" data-fsave>Save factors</button><button class="small" type="button" data-freset>Reset to defaults</button></div>
+      <p class="hint">Inaccessible is 0% by default because the damage is unknown.</p></div>`;
+}
+function iaFile() {
+  download(`${fileBase()}_IA_summary.csv`, iaCSV(iaRoll(), { title: `${S.inc?.name || 'Incident'} FEMA IA summary, ${new Date().toLocaleString('en-US')}`, exercise: !!S.inc?.exercise }), 'text/csv');
+}
+function printIA() {
+  const w = window.open('', '_blank');
+  if (!w) { toast('Allow pop-ups for this site to print the summary.', true); return; }
+  const roll = iaRoll();
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(incTitle())} IA summary</title><style>
+    body{font:12px/1.45 Arial,sans-serif;color:#111;margin:20px}h1{font-size:18px;margin:0 0 4px}h2{font-size:14px;margin:16px 0 4px}table{border-collapse:collapse;width:100%;margin:6px 0}
+    th,td{border-bottom:1px solid #ccc;padding:4px 6px;text-align:right}th:first-child,td:first-child{text-align:left}tr.tot td{font-weight:bold;border-top:2px solid #666}abbr{text-decoration:none}
+    small{color:#555}.pend{color:#666}.ex{background:#ffd60a;font-weight:bold;text-align:center;padding:4px;margin-bottom:8px}.np{margin:10px 0}@media print{.np{display:none}}</style></head><body>
+    ${S.inc?.exercise ? '<div class="ex">EXERCISE · NOT A REAL EVENT</div>' : ''}
+    <h1>${esc(S.inc?.name || 'Incident')} · FEMA IA preliminary damage summary</h1>
+    <div style="color:#555">${esc([S.inc?.county && `${S.inc.county} County`, S.inc?.state].filter(Boolean).join(' '))} · prepared ${fmtT(Date.now(), true)}</div>
+    <div class="np"><button onclick="print()">Print / save PDF</button></div>
+    <h2>Declaration totals (validated) by damage level</h2>${iaLevelTable(roll)}
+    <h2>Who lives there</h2>${iaDetailTable(roll)}
+    ${roll.areas.length ? `<h2>By assessment area</h2>${iaGroupTable(roll.areas, 'Area')}` : ''}
+    ${roll.cities.length ? `<h2>By city</h2>${iaGroupTable(roll.cities, 'City')}` : ''}
+    <p style="color:#555">${esc(IA_NOTE)}</p>
+    <p style="color:#555">Loss factors: ${LV4.map(k => `${LEVEL_LABEL[k]} ${Math.round(roll.factors[k] * 100)}%`).join(', ')}. ${esc(FACTOR_NOTE)}</p>
+    <p style="color:#555">Working count from field assessments on this device. Official numbers go to the state through its own damage reporting system.</p></body></html>`);
+  w.document.close();
+}
+function wireIA() {
+  $('#tab-ia').addEventListener('click', (e) => {
+    const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
+    if (d.iacsv != null) iaFile();
+    else if (d.iaprint != null) printIA();
+    else if (d.rvfilter) { $('#fReview').value = d.rvfilter; $('#fText').value = ''; $('#fGroup').value = ''; $('#fSource').value = ''; $('#fStatus').value = ''; renderLog(); setTab('log'); if (matchMedia('(max-width: 900px)').matches) setMob('log'); }
+    else if (d.fsave != null) {
+      const f = {}; for (const i of $$('[data-factor]', $('#tab-ia'))) { const v = i.value.trim(); f[i.dataset.factor] = v === '' ? DEFAULT_FACTORS[i.dataset.factor] : +v / 100; }
+      store.saveSettings({ iaFactors: cleanFactors(f) }); document.activeElement?.blur(); renderIA(); toast('Loss factors saved on this device.');
+    } else if (d.freset != null) { store.saveSettings({ iaFactors: { ...DEFAULT_FACTORS } }); document.activeElement?.blur(); renderIA(); toast('Loss factors reset to the defaults.'); }
+  });
+  $('#tab-ia').addEventListener('change', (e) => {
+    if (e.target.id === 'iaWho') { const v = e.target.value.trim(); $('#enteredBy').value = v; store.saveSettings({ operator: v }); }
+  });
+  $('#tab-ia').addEventListener('focusout', (e) => { if (e.target.id === 'iaWho') setTimeout(renderIA, 0); });
+}
+function wireAreasExtra() {
+  $('#tab-areas').addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.id === 'ovFile') { const f = t.files[0]; t.value = ''; if (f) importOverlay(f); }
+    else if (t.dataset.ovon) patchOverlay(t.dataset.ovon, { on: t.checked });
+    else if (t.dataset.tuse) {
+      const u = $$('[data-tuse]', $('#tab-areas')).filter(x => x.checked).map(x => x.dataset.tuse);
+      store.saveSettings({ fieldAssignUses: u.length ? u : DEFAULT_ASSIGN_USES }); renderAreas();
+    }
+  });
+  $('#tab-areas').addEventListener('click', (e) => {
+    const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
+    if (d.ovzoom) { const o = S.overlays.find(x => x.id === d.ovzoom); const b = o && fcBounds(o.fc); if (b) { map.fitBounds(b, { padding: 50, maxZoom: 16 }); if (matchMedia('(max-width: 900px)').matches) setMob('map'); } }
+    else if (d.ovdel) removeOverlay(d.ovdel);
+    else if (d.topen) { S.todoOpen.has(d.topen) ? S.todoOpen.delete(d.topen) : S.todoOpen.add(d.topen); renderAreas(); }
+    else if (d.tcsv != null) todoFile();
+    else if (d.tprint != null) printTodo();
+    else if (d.tgo) { const s = SI.byId.get(d.tgo); if (s) { map.flyTo({ center: [s.lon, s.lat], zoom: 17 }); if (matchMedia('(max-width: 900px)').matches) setMob('map'); } }
+  });
 }
 
 // ── connection and offline copy ──────────────────────────────────────────
@@ -1018,13 +1397,13 @@ async function importFile(file) {
 // ── layout (phone tabs, side tabs) ───────────────────────────────────────
 function setTab(t) {
   $$('.ftabs [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-  for (const p of ['log', 'trends', 'needs', 'areas']) $(`#tab-${p}`).classList.toggle('hidden', p !== t);
+  for (const p of ['log', 'trends', 'needs', 'areas', 'ia']) $(`#tab-${p}`).classList.toggle('hidden', p !== t);
 }
 function setMob(m) {
-  document.body.classList.remove('mob-entry', 'mob-map', 'mob-log', 'mob-trends', 'mob-areas');
+  document.body.classList.remove('mob-entry', 'mob-map', 'mob-log', 'mob-trends', 'mob-areas', 'mob-ia');
   document.body.classList.add(`mob-${m}`);
   $$('.mobtabs [data-mob]').forEach(b => b.classList.toggle('on', b.dataset.mob === m));
-  if (m === 'log') setTab('log'); if (m === 'trends') setTab('trends'); if (m === 'areas') setTab('areas');
+  if (m === 'log') setTab('log'); if (m === 'trends') setTab('trends'); if (m === 'areas') setTab('areas'); if (m === 'ia') setTab('ia');
   if (m === 'map') setTimeout(() => map.resize(), 30);
 }
 
@@ -1086,7 +1465,15 @@ function wire() {
 
   $$('.ftabs [data-tab]').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
   $$('.mobtabs [data-mob]').forEach(b => b.addEventListener('click', () => setMob(b.dataset.mob)));
-  for (const id of ['#fText', '#fGroup', '#fSource', '#fStatus']) $(id).addEventListener('input', renderLog);
+  for (const id of ['#fText', '#fGroup', '#fSource', '#fStatus', '#fReview']) $(id).addEventListener('input', renderLog);
+  $('#structRow').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.spick) pickStructureId(b.dataset.spick);
+    else if (b.dataset.sclear != null) { S.struct = null; renderStruct(); }
+  });
+  $('#structQ').addEventListener('input', structSearch);
+  $('#structQ').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const b = $('#structHits [data-spick]'); if (b) pickStructureId(b.dataset.spick); } });
+  wireIA(); wireAreasExtra();
   $('#logList').addEventListener('click', (e) => { const r = e.target.closest('[data-id]'); if (r) selectReport(r.dataset.id); });
   $('#side').addEventListener('click', (e) => {
     const t = e.target;
@@ -1103,6 +1490,7 @@ function wire() {
   wireExtras();
   store.on('fieldareas', () => { S.tAreas = loadAreas(); refreshTeamMap(); renderAreas(); });
   store.on('reports', () => { S.reports = S.incId ? store.list('reports', r => r.incidentId === S.incId) : []; renderAll(); });
+  store.on('settings', () => renderIA());
   store.on('incidents', () => { renderIncSel(); });
   store.on('assignments', () => renderNeeds());
   window.addEventListener('storage', (e) => { if (e.key === 'plumescope:facilities') refreshFacilities(); });
@@ -1120,6 +1508,7 @@ wire();
   if (new URL(location.href).searchParams.get('new') === '1') openIncModal(true);
 }
 mountShell({ module: 'field' });
+loadStructures();
 
 // Type-or-pick lists for the incident form.
 import('./lists.js').then(({ TX_COUNTIES, US_STATES, NWS_OFFICES, datalist }) => {
