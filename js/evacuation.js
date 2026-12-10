@@ -10,7 +10,8 @@ import { buildStyle } from './mapview.js';
 import { makeLocalFrame, haversine } from './geo.js';
 import { ACTIONS, STATUSES, SOURCES, areasOf, saveArea, setStatus, polygonOf, bbox, sqMiles, contains, hazardFromAreas } from './areas.js';
 import { fetchRoadGraph, classifyGraph, areaPlan, shelterRoutes, allocateShelters, describePath, googleMapsLink, snap, covers } from './evac.js';
-import { loadFacilities, catOf } from './facilities.js';
+import { loadFacilities, catOf, onFacilities, autoSync } from './facilities.js';
+import { attachAddFacility } from './addfacility.js';
 import { checkMessage, buildCAP, alertPolygon } from './warning.js';
 import { areaMessages, hazardFor } from './areawarn.js';
 import { agency, saveAgency } from './agency.js';
@@ -167,7 +168,7 @@ function renderDetail() {
     <div class="evh"><h2>${a.n}. ${esc(a.name)}</h2><button class="small" data-x="zoom" title="Zoom the map to this area">Zoom</button></div>
     <div class="row two"><label>Name<input id="ar_name" value="${esc(a.name)}"></label>
       <label>Action<select id="ar_act"${a.status !== 'proposed' ? ' disabled title="Lift the order, or draw a new area, to change the action"' : ''}>${Object.entries(ACTIONS).map(([k, x]) => `<option value="${k}"${k === a.action ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label></div>
-    <p class="meta">${esc(STATUSES[a.status]?.label || a.status)}${a.orderedAt ? ` ${esc(when(a.orderedAt))}${a.orderedBy ? ` by ${esc(a.orderedBy)}` : ''}` : ''}${a.liftedAt ? `, lifted ${esc(when(a.liftedAt))}${a.liftedBy ? ` by ${esc(a.liftedBy)}` : ''}` : ''} · ${sqMiles(a.geometry).toFixed(2)} sq mi · ${esc(SOURCES[a.source] || a.source || '')}${d.chem ? ` (${esc(d.chem)}${d.zone ? `, ${esc(d.zone)}` : ''})` : ''}${steer.n ? ` · <span class="warnl">${steer.n} STEER registrant${steer.n > 1 ? 's' : ''} inside (${steer.people} people)</span>` : ''}</p>
+    <p class="meta">${esc(STATUSES[a.status]?.label || a.status)}${a.orderedAt ? ` ${esc(when(a.orderedAt))}${a.orderedBy ? ` by ${esc(a.orderedBy)}` : ''}` : ''}${a.liftedAt ? `, lifted ${esc(when(a.liftedAt))}${a.liftedBy ? ` by ${esc(a.liftedBy)}` : ''}` : ''} · ${sqMiles(a.geometry).toFixed(2)} sq mi · ${esc(SOURCES[a.source] || a.source || '')}${d.chem ? ` (${esc(d.chem)}${d.zone ? `, ${esc(d.zone)}` : ''})` : ''}${steer.n ? ` · <span class="warnl">${steer.n} STEAR registrant${steer.n > 1 ? 's' : ''} inside (${steer.people} people)</span>` : ''}</p>
     <div class="row btns">
       ${a.status === 'proposed' ? `<button class="primary" data-x="order">Order ${a.action === 'evacuate' ? 'evacuation' : a.action === 'shelter' ? 'shelter in place' : 'advisory'}</button><button class="small" data-x="remove">Remove</button>` : ''}
       ${a.status === 'ordered' ? `<button data-x="lift">Lift</button>` : ''}
@@ -184,10 +185,10 @@ function renderDetail() {
   if (S.warn) renderWarn(a);
 }
 function planHTML(p) {
-  return `<p class="meta">Planned ${esc(when(p.at))}${p.by ? ` by ${esc(p.by)}` : ''}. Longest drive to safety ≈ ${mins(p.longest)}. ${Math.round(p.demand).toLocaleString('en-US')} to public shelter${p.demandAfn ? `, ${p.demandAfn} STEER` : ''}.${p.unreached ? ` <span class="warnl">${p.unreached} road points could not reach safety.</span>` : ''}${p.blocked ? ` Routed around ${p.blocked} closed road${p.blocked === 1 ? '' : 's'} (<a href="roads.html?incident=${encodeURIComponent(S.inc)}">Road closures</a>).` : ''}</p>
+  return `<p class="meta">Planned ${esc(when(p.at))}${p.by ? ` by ${esc(p.by)}` : ''}. Longest drive to safety ≈ ${mins(p.longest)}. ${Math.round(p.demand).toLocaleString('en-US')} to public shelter${p.demandAfn ? `, ${p.demandAfn} STEAR` : ''}.${p.unreached ? ` <span class="warnl">${p.unreached} road points could not reach safety.</span>` : ''}${p.blocked ? ` Routed around ${p.blocked} closed road${p.blocked === 1 ? '' : 's'} (<a href="roads.html?incident=${encodeURIComponent(S.inc)}">Road closures</a>).` : ''}</p>
     <table class="evt"><tr><th>Exit / TCP</th><th>Road</th><th>Share</th></tr>${p.exits.map((x, k) => `<tr data-fly="${x.lon},${x.lat}"><td>${k + 1}</td><td>${esc(x.name || 'unnamed road')}</td><td>${Math.round(x.share * 100)}%</td></tr>`).join('')}</table>
     ${p.shelters.length ? `<table class="evt"><tr><th>Shelter</th><th>Assigned / room</th><th>Route</th></tr>${p.shelters.map(x => `<tr data-fly="${x.lon},${x.lat}"><td>${esc(x.name)}${x.afn ? ' <span class="tag">accessible</span>' : ''}${x.pets ? ' <span class="tag">pets</span>' : ''}</td><td>${Math.round(x.gen + x.afnN)} / ${x.cap ?? '?'}</td><td>${x.len ? `from exit ${x.exitNo}: ${mi(x.len)}, ${mins(x.time)}${x.via?.length ? ` via ${esc(x.via.slice(0, 3).join(', '))}` : ''}${x.link ? ` · <a href="${esc(x.link)}" target="_blank" rel="noopener">Directions</a>` : ''}` : 'no route'}</td></tr>`).join('')}</table>`
-      : '<p class="hint warnl">No shelters outside the area within reach. Add shelters in Hazmat Plume, Facilities (cat. shelter), then plan again.</p>'}
+      : '<p class="hint warnl">No shelters outside the area within reach. Add shelters on the Facilities page or with + Facility on the map (category Shelter), then plan again.</p>'}
     ${p.unmet > 0.5 || p.unmetAfn > 0.5 ? `<p class="warnl"><b>Shelter room short by ≈ ${Math.round(p.unmet + p.unmetAfn)}${p.unmetAfn > 0.5 ? ` (${Math.round(p.unmetAfn)} needing accessible space)` : ''}.</b> Open more shelters, or ask the EOC through <a href="${'resources.html?incident=' + encodeURIComponent(S.inc)}">Resource Requests</a>.</p>` : ''}`;
 }
 function warningsHTML(a) {
@@ -387,6 +388,10 @@ $('#detail').addEventListener('click', (e) => {
     toast('Public warning logged on the incident.');
   }
 });
+// Shelters and STEAR counts come from the facilities register.
+attachAddFacility(map, { defaultCat: 'shelter' });
+onFacilities(() => { if (!S.warn) render(); });
+autoSync();
 for (const c of ['areas', 'incidents', 'log']) store.on(c, () => { if (S.warn && c === 'log') return; if (c === 'incidents') renderIncidents(); if (!S.warn || c !== 'areas') render(); });
 document.addEventListener('keydown', (e) => { if (S.draw && e.key === 'Escape') endDraw(); if (S.draw && e.key === 'Enter') finishDraw(); });
 

@@ -10,7 +10,8 @@ import { currentUser, setCurrentUser, directory, positionOf } from './messaging.
 import { buildStyle } from './mapview.js';
 import { when } from './when.js';
 import { addBoundaries, BOUNDARY_GROUPS, layerPanel } from './maplayers.js';
-import { loadFacilities } from './facilities.js';
+import { loadFacilities, withRegister, updateFacility, onFacilities, autoSync } from './facilities.js';
+import { attachAddFacility } from './addfacility.js';
 import {
   UTIL_KINDS, COMMON_UTILITIES, outageNow, outageSeries, outageTrend,
   FAC_KINDS, POWER, fuelLeft, facLevel, facOrder,
@@ -51,11 +52,12 @@ const later = () => { if (pend) return; pend = setTimeout(() => { pend = null; i
 const mine = (col) => S.inc ? store.list(col, r => r.incidentId === S.inc) : [];
 const utils = () => store.list('utilities').sort((a, b) => a.name.localeCompare(b.name));
 const reps = () => mine('enoutages');
-const facs = () => mine('enfacs').sort(facOrder());
+// A facility checked here links to the facilities register by libId: its name and location come from there.
+const facs = () => { const R = loadFacilities(); return mine('enfacs').map(r => withRegister(r, R)).sort(facOrder()); };
 const gens = () => mine('engens').sort((a, b) => genOpen(b) - genOpen(a) || (a.n || 0) - (b.n || 0));
 const fuel = () => mine('enfuel').sort((a, b) => (b.at || '').localeCompare(a.at || ''));
 const gas = () => mine('engas').sort((a, b) => (b.at || '').localeCompare(a.at || ''));
-const facName = (id) => store.get('enfacs', id)?.name || '';
+const facName = (id) => { const r = store.get('enfacs', id); return r ? withRegister(r).name : ''; };
 const nextN = (col) => store.list(col, r => r.incidentId === S.inc).length + 1;
 
 // ── render ──────────────────────────────────────────────────────────────
@@ -115,7 +117,7 @@ function renderFacs() {
   const F = facs(), f = $('#fFilter').value, t = Date.now(), need = F.filter(x => facLevel(x, t) >= 3).length;
   $('#tnFac').textContent = F.length ? `(${need ? `${need} need attention` : F.length})` : '';
   const L = F.filter(x => !f || (f === 'need' ? facLevel(x, t) >= 3 : x.power === f));
-  $('#facs').innerHTML = L.map(facCard).join('') || `<p class="hint">${F.length ? 'None with that filter.' : 'No facilities yet. Bring in hospitals, water and wastewater plants, shelters, nursing homes, cell sites and more from the facilities library, or add them by hand.'}</p>`;
+  $('#facs').innerHTML = L.map(facCard).join('') || `<p class="hint">${F.length ? 'None with that filter.' : 'No facilities yet. Bring in hospitals, water and wastewater plants, shelters, nursing homes, cell sites and more from the Facilities register, or add them by hand.'}</p>`;
 }
 function facCard(f) {
   const on = S.open === f.id, t = Date.now(), lv = facLevel(f, t), p = POWER[f.power] || POWER.unknown, h = fuelLeft(f.fuelHours, f.fuelAt, t), gs = gens().filter(g => g.facilityId === f.id && genOpen(g));
@@ -213,7 +215,7 @@ function saveForm() {
   } else if (k === 'fac') {
     const rec = { name: val('c_name'), kind: val('c_kind'), priority: int(val('c_pri')) || null, utility: val('c_util'), kwNeed: int(val('c_kw')) || null, contact: val('c_con'), note: val('c_note'), ...pos };
     if (!rec.name) return toast('Name the facility.', true);
-    if (S.edit) store.put('enfacs', { id: S.edit, ...rec }); else { const f = store.put('enfacs', { incidentId: S.inc, power: 'unknown', lat: null, lon: null, by: me(), ...ex, ...rec }); S.open = f.id; }
+    if (S.edit) { const old = store.get('enfacs', S.edit); if (old?.libId) updateFacility(old.libId, { name: rec.name, ...pos }); store.put('enfacs', { id: S.edit, ...rec }); } else { const f = store.put('enfacs', { incidentId: S.inc, power: 'unknown', lat: null, lon: null, by: me(), ...ex, ...rec }); S.open = f.id; }
   } else if (k === 'gen') {
     const rec = { name: val('g_name'), kw: int(val('g_kw')) || null, source: val('g_src'), facilityId: val('g_fac') || null, where: val('g_where'), fuel: val('g_fuel'), tank: numOrNull(val('g_tank')), gph: numOrNull(val('g_gph')), reqNo: val('g_no'), note: val('g_note') };
     if (!rec.name) return toast('Name or number the generator.', true);
@@ -239,10 +241,13 @@ const LIBMAP = { hospital: 'hospital', water: 'water', wastewater: 'wastewater',
 function fromLibrary() {
   if (!needInc() || !needMe()) return;
   const have = new Set(facs().map(f => f.libId).filter(Boolean));
-  const lib = loadFacilities().filter(f => !have.has(f.id) && (LIBMAP[f.cat] || (f.cat === 'clinic' && /dialysis/i.test(`${f.name} ${f.notes || ''}`))));
-  for (const f of lib) store.put('enfacs', { incidentId: S.inc, libId: f.id, name: f.name, kind: f.cat === 'clinic' ? 'dialysis' : LIBMAP[f.cat], power: 'unknown', lat: f.lat ?? null, lon: f.lon ?? null, by: me(), exercise: isEx() });
+  // the usual categories, plus anything marked critical in the register (category 'other' then)
+  const dial = (f) => f.cat === 'clinic' && /dialysis/i.test(`${f.name} ${f.notes || ''}`);
+  const lib = loadFacilities().filter(f => f.cat !== 'steer' && !have.has(f.id) && (LIBMAP[f.cat] || dial(f) || f.critical));
+  // the record links to the register by libId; the name and location here are only a fallback copy
+  for (const f of lib) store.put('enfacs', { incidentId: S.inc, libId: f.id, name: f.name, kind: dial(f) ? 'dialysis' : LIBMAP[f.cat] || 'other', power: 'unknown', lat: f.lat ?? null, lon: f.lon ?? null, by: me(), exercise: isEx() });
   if (lib.length) log(`${lib.length} critical facilities added for power checks.`);
-  toast(lib.length ? `${lib.length} facilities added. Check each one's power.` : 'No new hospitals, water or wastewater plants, shelters, nursing homes, public safety, telecom or fuel sites in the facilities library.');
+  toast(lib.length ? `${lib.length} facilities added. Check each one's power.` : 'No new hospitals, water or wastewater plants, shelters, nursing homes, public safety, telecom, fuel or other critical facilities in the Facilities register.');
   render();
 }
 function priorityList() {
@@ -361,6 +366,9 @@ $('#statusBox').addEventListener('click', async (e) => {
   if (e.target.id === 'stCopy') { try { await navigator.clipboard.writeText($('#stTxt').value); toast('Copied.'); } catch { $('#stTxt').select(); toast('Select all and copy.', true); } }
   if (e.target.id === 'stLog') { if (!needMe()) return; store.put('log', { incidentId: S.inc, kind: 'report', text: $('#stTxt').value, at: now(), from: me(), fromPosition: positionOf(me(), S.inc) || '', esf: 12, exercise: isEx() }); toast('Energy status is on the log.'); $('#statusBox').classList.add('hidden'); }
 });
+attachAddFacility(map, { defaultCat: 'water' });
+onFacilities(() => later());
+autoSync();
 for (const c of ['utilities', 'enoutages', 'enfacs', 'engens', 'enfuel', 'engas', 'incidents']) store.on(c, () => { if (c === 'incidents') renderIncidents(); later(); });
 // Fuel clocks move: redraw every minute.
 setInterval(() => { if (!S.form) render(); }, 60000);

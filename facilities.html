@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Facilities · EM Toolkit</title>
+<meta name="description" content="One facilities register for the whole toolkit: schools, hospitals, shelters, utilities and more, each marked as critical infrastructure with its CISA sector and Community Lifeline. Shared with your agency when you sign in; this device keeps a copy for offline use.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3c-5 0-9 4-9 9 0 7 9 17 9 17s9-10 9-17c0-5-4-9-9-9z' fill='%230d131c' stroke='%234cc9f0' stroke-width='2'/%3E%3Ccircle cx='16' cy='12' r='3.5' fill='%23ff9f1c'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/evacuation.css">
+<link rel="stylesheet" href="css/esf1.css">
+<link rel="stylesheet" href="css/publicworks.css">
+<link rel="stylesheet" href="css/facilities.css">
+</head>
+<body class="evx pwx fcx">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="evgrid">
+  <aside class="evpanel" id="panel">
+    <h1 class="fch1">Facilities</h1>
+    <p class="fcnote"><b>Reference data</b> for every page: schools, hospitals, shelters, utilities and more. Mark the critical ones; the Hazmat tool checks them against threat zones. Not exercise data. Incident status (diversion, shelter open) stays with each incident on its own page.</p>
+    <div id="sync" class="fcsync"></div>
+    <div id="sum"></div>
+
+    <div class="evh"><h2>Register <span id="count"></span></h2><button class="small primary" id="bAdd">+ Facility</button><button class="small" id="bMore" aria-expanded="false">Import ▾</button><button class="small" id="bCsv">CSV</button></div>
+    <section class="cform hidden" id="more">
+      <h3>Import</h3>
+      <p class="meta">CSV with latitude and longitude columns, GeoJSON or KML (HIFLD layers, county GIS exports, shelter lists). Name, type, address, capacity, critical and lifeline columns are picked up when present.</p>
+      <div class="row"><label>Category when a row has no clear type<select id="defCat"></select></label><label class="fcfile"><span>File</span><input type="file" id="file" multiple accept=".csv,.txt,.tsv,.geojson,.json,.kml,text/csv,application/geo+json,application/json"></label></div>
+      <h3>From OpenStreetMap</h3>
+      <div class="row"><label>Radius around the map center<select id="osmR"><option value="1609">1 mi</option><option value="3219">2 mi</option><option value="8047" selected>5 mi</option><option value="16093">10 mi</option><option value="32187">20 mi</option></select></label><label>&nbsp;<button class="small primary-soft" id="osmGo" type="button">Find facilities</button></label></div>
+      <div class="fcosm" id="osmCats"></div>
+      <p class="meta">Only the map center and radius are sent to the OpenStreetMap Overpass service. Coverage varies; check that key sites are there. Data © OpenStreetMap contributors (ODbL).</p>
+    </section>
+    <section class="cform hidden" id="form"></section>
+
+    <div class="fcfilters">
+      <input type="search" id="q" placeholder="Search name or address" aria-label="Search name or address" autocomplete="off">
+      <select id="fCat" aria-label="Category"></select>
+      <select id="fLife" aria-label="Lifeline"></select>
+      <select id="fSec" aria-label="CISA sector"></select>
+      <label class="fcchk"><input type="checkbox" id="fCrit"> Critical only</label>
+    </div>
+    <div id="list"></div>
+
+    <details class="rhow"><summary>How this works</summary>
+      <ol>
+        <li><b>One register.</b> Every page reads this list: the Hazmat plume tool checks it against threat zones, the Field map shows it, and Health, Energy, Business and the others link their incident status to it. Add a facility here, or with <b>+ Facility</b> on any map.</li>
+        <li><b>Critical infrastructure.</b> Mark a facility critical and pick its CISA sector (one of the 16) and its FEMA Community Lifeline. New facilities get a suggestion from their category; change it as needed.</li>
+        <li><b>Shared with your agency.</b> Signed in as an admin or editor, the list is shared with your agency on the server. Viewers see the shared list but cannot change it. This device keeps a copy, so the list works offline; changes made offline are shared at the next sync. When the same facility was changed in two places, the newer change wins. Deleting a facility removes it for everyone in the agency.</li>
+        <li><b>STEAR registrants</b> are personal information. They stay on this device only, are never sent to the server, and show here only as a count. Manage them in the Hazmat plume tool's Facilities panel.</li>
+        <li><b>Incident status is not kept here.</b> A hospital on diversion or a shelter's headcount is kept with the incident on its own page, so the register stays the same from one incident to the next.</li>
+      </ol>
+    </details>
+  </aside>
+  <div class="evmap"><div id="map"></div><div class="evlegend" id="legend"></div><div class="placing hidden" id="placing">Click the map to place it. <button class="small" id="bPlaceCancel">Cancel</button></div></div>
+</main>
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="vendor/supabase.js"></script>
+<script src="vendor/maplibre-gl.js"></script>
+<script type="module" src="js/facilitiespage.js"></script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+/* Facilities register page */
+.fch1 { font-size: 18px; margin: 2px 0 6px; }
+.fcnote { font-size: 12.5px; color: var(--muted); margin: 0 0 10px; }
+.fcsync { border: 1px solid var(--line); border-left: 4px solid var(--c, #5b6b80); border-radius: 10px; padding: 8px 10px; margin: 0 0 10px; font-size: 13px; }
+.fcsync p { margin: 2px 0; }
+.fcsync .btns { margin-top: 6px; }
+.fcsum { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.fcsum button { display: inline-flex; align-items: baseline; gap: 5px; font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-left: 3px solid var(--c); border-radius: 8px; padding: 4px 9px; background: none; cursor: pointer; }
+.fcsum button b { color: var(--text); font-size: 15px; }
+.fcsum button.on { border-color: var(--c); color: var(--text); }
+.fcfilters { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; align-items: center; }
+.fcfilters input[type=search] { flex: 1 1 100%; min-width: 0; box-sizing: border-box; }
+.fcfilters select { flex: 1 1 120px; min-width: 0; width: auto; }
+.fcchk { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; white-space: nowrap; }
+.fcchk input { width: auto; }
+.fcfile input { font-size: 12px; max-width: 100%; }
+.fcosm { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 10px; font-size: 12px; margin: 4px 0; }
+.fcosm label { display: flex !important; flex-direction: row !important; align-items: center; gap: 6px; color: var(--text) !important; margin: 0 !important; }
+.fcosm input { width: auto; }
+.fcrow { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border: 1px solid var(--line); border-left: 4px solid var(--c); border-radius: 10px; margin: 0 0 6px; background: rgba(5, 9, 14, .4); cursor: pointer; }
+.fcrow:hover, .fcrow.on { border-color: var(--c); }
+.fcrow .fi { font-size: 17px; flex: none; width: 24px; text-align: center; }
+.fcrow .fm { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.fcrow .fm b { overflow-wrap: anywhere; }
+.fcrow .fm span { font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; }
+.fcrow .tags { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; flex: none; max-width: 45%; }
+.fctag { font-size: 10.5px; border: 1px solid var(--c, var(--line)); color: var(--c, var(--muted)); border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
+.fctag.crit { border-color: #ff9f1c; color: #ff9f1c; font-weight: 600; }
+.fcdet { padding: 2px 10px 10px 40px; margin: -6px 0 6px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 10px 10px; font-size: 12.5px; }
+.fcdet p { margin: 4px 0; overflow-wrap: anywhere; }
+.fcsteer { border: 1px dashed #ffafcc; border-radius: 10px; padding: 7px 10px; font-size: 12.5px; margin: 0 0 8px; }
+.fcmore { font-size: 12px; color: var(--muted); }
+.cform .fcgrid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 8px; }
+.cform input, .cform select { min-width: 0; }
+@media (max-width: 860px) {
+  .cform .fcgrid4 { grid-template-columns: 1fr 1fr; }
+  .fcrow .tags { max-width: 40%; }
+}
+.fcfilters input[type=search], .fcfilters select { margin: 0; background-color: rgba(5, 9, 14, .6); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; color: var(--text); font-size: 13px; }
+.fcfilters select option { background: var(--panel-solid, #0d131c); color: var(--text, #e6edf5); }

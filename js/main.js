@@ -27,7 +27,7 @@ import { METHODS_HTML } from './methods.js';
 import { exportReport, exportGeoJSON, exportKML, exportPNG, download } from './export.js';
 import { fetchRoadGraph, covers, snap, hazardField, classifyGraph, shortestPath, safeTest, describePath, googleMapsLink, areaPlan, shelterRoutes, allocateShelters } from './evac.js';
 import { composeMessages, checkMessage, hazardWords, buildCAP, alertPolygon } from './warning.js';
-import { FAC_CATS, catOf, loadFacilities, saveFacilities, mergeFacilities, newId, parseFacilityFile, fetchOSMFacilities, assessFacilities, rowStatus, publicName, facilityIconImages, facilitiesCSV } from './facilities.js';
+import { FAC_CATS, catOf, loadFacilities, saveFacilities, mergeFacilities, newId, parseFacilityFile, fetchOSMFacilities, assessFacilities, rowStatus, publicName, facilityIconImages, facilitiesCSV, LIFELINES, lifelineOf, facilityDefaults, isSensitive, onFacilities, autoSync, syncText } from './facilities.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -47,7 +47,8 @@ const S = {
   env: { key: null, terrain: null, roughness: null },
   probe: null,
   mode: null,               // 'pick' | 'probe' | 'addfac'
-  fac: loadFacilities(),    // critical facilities (this browser only)
+  fac: loadFacilities(),    // the facilities register (this device's copy; shared with the agency when signed in)
+  facCritOnly: false,       // impact list: critical facilities only
   facRows: [],
   routes: [], roadGraph: null, evacC: null, routeStart: null,
   evac: { dest: 'shelter', band: true, erg: true },
@@ -1303,7 +1304,12 @@ function refreshFacilities() {
   if (!$('#facDrawer').classList.contains('hidden')) renderFacList();
   refreshLegend();
 }
-function persistFac() { if (!saveFacilities(S.fac)) toast('Browser storage is full — export the facility list to keep it.', true, 7000); refreshFacilities(); }
+function persistFac() { if (!saveFacilities(S.fac)) toast('Browser storage is full. Export the facility list to keep it.', true, 7000); refreshFacilities(); }
+// The register changed (another page, another tab, or a sync with the agency): reload it.
+let facLive = false; // set once the map is ready
+onFacilities(() => { S.fac = loadFacilities(); if (facLive) refreshFacilities(); });
+const facShown = (r) => !S.facCritOnly || r.f.critical || isSensitive(r.f);
+function lifeTag(f) { const l = lifelineOf(f.lifeline); return `${f.critical ? '<span class="fchip" style="--c:#ff9f1c">Critical</span> ' : ''}${l ? `<span class="fchip" style="--c:${l.color}">${esc(l.short)}</span>` : ''}`; }
 
 function chip(st) { return `<span class="fchip" style="--c:${st.color}">${esc(st.text)}</span>`; }
 function facIcon(f) { const c = catOf(f.cat); return `<span class="ficon" style="--c:${c.color}" title="${esc(c.label)}">${c.icon}</span>`; }
@@ -1311,9 +1317,9 @@ function facIcon(f) { const c = catOf(f.cat); return `<span class="ficon" style=
 /** Results-panel section: which critical facilities fall inside the risk areas. */
 function renderFacSection() {
   const el = $('#facSection'); if (!el) return;
-  const U = S.units, rows = S.facRows, hit = rows.filter(r => r.rank < Infinity);
+  const U = S.units, rows = S.facRows, hit = rows.filter(r => r.rank < Infinity && facShown(r));
   if (!S.fac.length) {
-    el.innerHTML = `<h3>Critical facilities</h3><p class="hint">Add schools, hospitals, fire and police stations, water and energy facilities, shelters and STEER registrants to see which fall inside the risk areas.</p><button class="small" data-openfac>Add facilities…</button>`;
+    el.innerHTML = `<h3>Critical facilities</h3><p class="hint">Add schools, hospitals, fire and police stations, water and energy facilities, shelters and STEAR registrants to see which fall inside the risk areas.</p><button class="small" data-openfac>Add facilities…</button>`;
     el.querySelector('[data-openfac]').onclick = openFacDrawer;
     return;
   }
@@ -1331,21 +1337,23 @@ function renderFacSection() {
     const st = rowStatus(r), f = r.f;
     const conc = r.peakOut != null ? `<span>${fmtPpm(r.peakOut)} ppm out · ${fmtPpm(r.peakIn)} in</span>` : '';
     return `<div class="frow" data-fac="${esc(f.id)}" tabindex="0" title="Show on map${S.result?.kind === 'plume' ? ' and open the threat-at-point chart' : ''}">
-      ${facIcon(f)}<div class="fmain"><div class="fname">${esc(f.name)}</div>
+      ${facIcon(f)}<div class="fmain"><div class="fname">${esc(isSensitive(f) ? publicName(f) : f.name)}</div>${f.critical || f.lifeline ? `<div class="fmeta">${lifeTag(f)}</div>` : ''}
       <div class="fmeta">${fmtDistance(r.dist, U)} ${compass(r.brg)} · ${windRel(r.brg)}${r.arrival != null ? ` · arrives ≈ ${fmtDuration(r.arrival)}` : ''}${f.pop ? ` · ${Math.round(f.pop).toLocaleString()} ${f.cat === 'steer' ? 'in household' : 'occupants'}` : ''}</div>
-      ${conc ? `<div class="fmeta">${conc}${r.inZone ? ` — indoors still ≥ ${esc(r.inZone.name)}` : r.zone && r.peakIn != null ? ' — below all levels indoors' : ''}</div>` : ''}</div>${chip(st)}</div>`;
+      ${conc ? `<div class="fmeta">${conc}${r.inZone ? `; indoors still ≥ ${esc(r.inZone.name)}` : r.zone && r.peakIn != null ? '; below all levels indoors' : ''}</div>` : ''}</div>${chip(st)}</div>`;
   };
-  el.innerHTML = `<h3>Critical facilities <span class="hint" style="text-transform:none;letter-spacing:0">· ${hit.length} of ${S.fac.length} affected</span></h3>
+  el.innerHTML = `<h3>Critical facilities <span class="hint" style="text-transform:none;letter-spacing:0">· ${hit.length} of ${S.facCritOnly ? `${S.fac.filter(f => f.critical || isSensitive(f)).length} critical` : S.fac.length} affected</span></h3>
+    <label class="chk" style="margin:2px 0 6px"><input type="checkbox" data-critonly${S.facCritOnly ? ' checked' : ''}> Critical only <span class="hint" style="margin:0">(STEAR registrants always shown)</span></label>
     ${checked ? '' : '<p class="hint">Run the model or draw the ERG overlay to check facilities against the risk areas.</p>'}
     ${groups.size ? `<div class="fsum">${[...groups.values()].map(g => `<span class="fchip" style="--c:${g.st.color}">${g.n} · ${esc(g.st.text)}</span>`).join('')}</div>` : checked ? '<p class="hint">No loaded facility is inside the risk areas.</p>' : ''}
     ${pop ? `<p class="hint">≈ ${Math.round(pop).toLocaleString()} people recorded at the affected sites (where occupancy, capacity or household size was given).</p>` : ''}
-    ${steer.length ? `<div class="warn steer">♿ <b>${steer.length} STEER registrant${steer.length > 1 ? 's' : ''}</b> (≈ ${steerPop} ${steerPop > 1 ? 'people' : 'person'}) in the risk areas — they may need individual notification, transport or medical support to shelter in place or evacuate.</div>` : ''}
-    ${badShel.length ? `<div class="warn">⛺ <b>Do not use</b> — shelter${badShel.length > 1 ? 's' : ''} inside a risk area: ${badShel.map(r => `${esc(r.f.name)} (${esc(rowStatus(r).text)})`).join('; ')}.</div>` : ''}
+    ${steer.length ? `<div class="warn steer">♿ <b>${steer.length} STEAR registrant${steer.length > 1 ? 's' : ''}</b> (≈ ${steerPop} ${steerPop > 1 ? 'people' : 'person'}) in the risk areas. They may need individual notification, transport or medical support to shelter in place or evacuate.</div>` : ''}
+    ${badShel.length ? `<div class="warn">⛺ <b>Do not use</b>: shelter${badShel.length > 1 ? 's' : ''} inside a risk area: ${badShel.map(r => `${esc(r.f.name)} (${esc(rowStatus(r).text)})`).join('; ')}.</div>` : ''}
     ${okShel.length && checked ? `<div class="fshel"><div class="hint"><b>Shelters clear of the risk areas</b> (crosswind or upwind listed first):</div>${okShel.map(r => `<div class="frow small" data-fac="${esc(r.f.id)}" tabindex="0">${facIcon(r.f)}<div class="fmain"><div class="fname">${esc(r.f.name)}</div><div class="fmeta">${fmtDistance(r.dist, U)} ${compass(r.brg)} of the source · ${windRel(r.brg)}${r.f.pop ? ` · capacity ${Math.round(r.f.pop).toLocaleString()}` : ''}</div></div></div>`).join('')}</div>` : ''}
     <div class="flist">${hit.slice(0, MAX).map(line).join('')}</div>
-    ${hit.length > MAX ? `<p class="hint">+ ${hit.length - MAX} more — export the list (Export ▾ → Facilities at risk).</p>` : ''}
+    ${hit.length > MAX ? `<p class="hint">+ ${hit.length - MAX} more. Export the list (Export ▾ → Facilities at risk).</p>` : ''}
     <p class="hint">${checked ? `Checked against ${checked}. ` : ''}Peak concentrations are at ground level outdoors and inside with ${+$('#optACH').value || 0.5} air changes/h. <a href="#" data-openfac>Manage facilities</a></p>`;
   el.querySelectorAll('[data-openfac]').forEach(a => a.onclick = (e) => { e.preventDefault(); openFacDrawer(); });
+  el.querySelector('[data-critonly]')?.addEventListener('change', (e) => { S.facCritOnly = e.target.checked; renderFacSection(); refreshLegend(); });
   el.querySelectorAll('[data-fac]').forEach(d => { const go = () => focusFacility(d.dataset.fac); d.onclick = go; d.onkeydown = (e) => { if (e.key === 'Enter') go(); }; });
 }
 function focusFacility(id) {
@@ -1360,7 +1368,8 @@ function facPopup(id) {
   const r = S.facRows.find(x => x.f.id === id), c = catOf(f.cat);
   const st = r && r.rank < Infinity ? rowStatus(r) : null;
   const html = `<div class="facpop"><div class="fname">${c.icon} ${esc(f.name)}</div><div class="hint">${esc(c.label)}${f.addr ? ' · ' + esc(f.addr) : ''}</div>
-    ${f.pop ? `<div class="hint">${f.cat === 'steer' ? 'Household' : catOf(f.cat).refuge ? 'Shelter capacity' : 'Occupants / capacity'}: ${Math.round(f.pop).toLocaleString()}</div>` : catOf(f.cat).refuge ? '<div class="hint" style="color:#ffd166">Capacity not set — edit to add it</div>' : ''}${f.afn || f.pets ? `<div class="hint">${[f.afn && '♿ accessible / functional needs', f.pets && '🐾 pets accepted'].filter(Boolean).join(' · ')}</div>` : ''}
+    ${f.pop ? `<div class="hint">${f.cat === 'steer' ? 'Household' : catOf(f.cat).refuge ? 'Shelter capacity' : 'Occupants / capacity'}: ${Math.round(f.pop).toLocaleString()}</div>` : catOf(f.cat).refuge ? '<div class="hint" style="color:#ffd166">Capacity not set. Edit to add it</div>' : ''}${f.afn || f.pets ? `<div class="hint">${[f.afn && '♿ accessible / functional needs', f.pets && '🐾 pets accepted'].filter(Boolean).join(' · ')}</div>` : ''}
+    ${f.critical || f.lifeline ? `<div class="hint">${f.critical ? 'Critical infrastructure' : ''}${f.critical && f.lifeline ? ' · ' : ''}${esc(lifelineOf(f.lifeline)?.label || '')}</div>` : ''}
     ${f.notes ? `<div class="hint">${esc(f.notes)}</div>` : ''}
     ${r ? `<div style="margin:6px 0 2px">${st ? chip(st) : '<span class="hint">Outside the risk areas</span>'} <span class="hint">${fmtDistance(r.dist, S.units)} ${compass(r.brg)} of the source</span></div>` : ''}
     ${r?.peakOut != null ? `<div class="hint">Peak ${fmtPpm(r.peakOut)} ppm outdoors · ${fmtPpm(r.peakIn)} ppm indoors${r.arrival != null ? ` · arrives ≈ ${fmtDuration(r.arrival)}` : ''}</div>` : ''}
@@ -1383,23 +1392,32 @@ function openFacModal(f) {
   $('#fm_cat').innerHTML = catOptions(f.cat || S.lastFacCat || 'school');
   $('#fm_name').value = f.name || ''; $('#fm_lat').value = f.lat?.toFixed(6) ?? ''; $('#fm_lon').value = f.lon?.toFixed(6) ?? '';
   $('#fm_addr').value = f.addr || ''; $('#fm_pop').value = f.pop ?? ''; $('#fm_notes').value = f.notes || '';
-  $('#fm_afn').checked = !!f.afn; $('#fm_pets').checked = !!f.pets; syncFacModal();
+  $('#fm_afn').checked = !!f.afn; $('#fm_pets').checked = !!f.pets;
+  { const d = isNew ? facilityDefaults(f.cat || S.lastFacCat || 'school') : f; $('#fm_crit').checked = !!d.critical; $('#fm_life').innerHTML = `<option value="">None</option>${LIFELINES.map(l => `<option value="${l.id}"${l.id === d.lifeline ? ' selected' : ''}>${esc(l.label)}</option>`).join('')}`; $('#facModal').dataset.touched = ''; }
+  syncFacModal();
   $('#facModal').dataset.id = f.id || '';
   $('#facModal').classList.remove('hidden');
   setTimeout(() => $('#fm_name').focus(), 30);
   if (isNew && !f.addr) reverseGeocode(f.lat, f.lon).then(t => { if (!$('#fm_addr').value && t) $('#fm_addr').value = t; }).catch(() => {});
 }
-function syncFacModal() { const sh = !!catOf($('#fm_cat').value).refuge; $('#fm_shelterOpts').classList.toggle('hidden', !sh); $('#fm_pop').placeholder = sh ? 'shelter capacity (people)' : 'optional'; }
-$('#fm_cat').addEventListener('change', syncFacModal);
+function syncFacModal() { $('#fm_steerNote').hidden = !isSensitive({ cat: $('#fm_cat').value }); const sh = !!catOf($('#fm_cat').value).refuge; $('#fm_shelterOpts').classList.toggle('hidden', !sh); $('#fm_pop').placeholder = sh ? 'shelter capacity (people)' : 'optional'; }
+$('#fm_cat').addEventListener('change', () => {
+  // a new facility takes the category's suggested critical flag and lifeline until the user changes them
+  if (!$('#facModal').dataset.id && !$('#facModal').dataset.touched) { const d = facilityDefaults($('#fm_cat').value); $('#fm_crit').checked = d.critical; $('#fm_life').value = d.lifeline; }
+  syncFacModal();
+});
+for (const id of ['#fm_crit', '#fm_life']) $(id).addEventListener('change', () => { $('#facModal').dataset.touched = '1'; });
 $('#fm_save').addEventListener('click', () => {
   const lat = parseFloat($('#fm_lat').value), lon = parseFloat($('#fm_lon').value);
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return toast('Enter a latitude and longitude.', true);
   const cat = $('#fm_cat').value; S.lastFacCat = cat;
   const rec = { name: $('#fm_name').value.trim() || `${catOf(cat).label} (unnamed)`, cat, lat, lon, addr: $('#fm_addr').value.trim() || undefined,
     pop: +$('#fm_pop').value > 0 ? +$('#fm_pop').value : undefined, notes: $('#fm_notes').value.trim() || undefined,
-    afn: catOf(cat).refuge && $('#fm_afn').checked || undefined, pets: catOf(cat).refuge && $('#fm_pets').checked || undefined };
+    afn: catOf(cat).refuge && $('#fm_afn').checked || undefined, pets: catOf(cat).refuge && $('#fm_pets').checked || undefined,
+    critical: $('#fm_crit').checked, lifeline: $('#fm_life').value };
   const id = $('#facModal').dataset.id;
-  if (id) Object.assign(facById(id), rec); else S.fac.push({ id: newId(), src: 'added by hand', ...rec });
+  if (id) { const f = facById(id); if (f.cat !== cat && !f.ciSector) rec.ciSector = facilityDefaults(cat).ciSector; Object.assign(f, rec); }
+  else S.fac.push({ id: newId(), src: 'added by hand', ciSector: facilityDefaults(cat).ciSector, ...rec });
   $('#facModal').classList.add('hidden');
   persistFac();
   toast(`${id ? 'Updated' : 'Added'} ${rec.name}.`);
@@ -1420,20 +1438,21 @@ function renderFacDrawer() {
   const radii = [1, 2, 3, 5, 8, 10, 15, 20, 25];
   const def = defaultOsmRadius(), defR = radii.find(x => x >= def) || 25;
   $('#facBody').innerHTML = `
-    <p class="hint" style="margin-top:0">Facilities are checked against the threat zones, the wind-shift band and the ERG overlay every time you run the model or draw the overlay. They stay in this browser between scenarios.</p>
+    <p class="hint" style="margin-top:0">These come from the one facilities register the whole toolkit uses (<a href="facilities.html">Facilities page</a>). They are checked against the threat zones, the wind-shift band and the ERG overlay every time you run the model or draw the overlay.</p>
+    <p class="hint">${esc(syncText())}</p>
     <div class="row btns"><button data-addfac class="toggle">✚ Add on map</button><button id="facImport">Import file…</button></div>
     <label style="margin-top:6px">Category for imported rows with no recognisable type<select id="facDefCat"><option value="">Guess from type / name (else “Other”)</option>${catOptions('')}</select></label>
-    <p class="hint">CSV (latitude / longitude columns), GeoJSON or KML — for example HIFLD Open layers, county GIS exports, shelter lists or a STEER export. Names, type, address, capacity or household size are picked up when present.</p>
+    <p class="hint">CSV (latitude / longitude columns), GeoJSON or KML, for example HIFLD Open layers, county GIS exports, shelter lists or a STEAR export. Names, type, address, capacity or household size are picked up when present.</p>
     <h3>From OpenStreetMap</h3>
     <div class="row two"><label>Radius around ${S.site ? 'the release point' : 'the map centre'}<select id="osmR">${radii.map(k => `<option value="${k}"${k === defR ? ' selected' : ''}>${us ? `${(k / 1.609344).toFixed(k < 3 ? 1 : 0)} mi (${k} km)` : `${k} km`}</option>`).join('')}</select></label>
     <div class="row btns" style="align-self:end;margin:0"><button id="osmGo" class="primary-soft" style="width:100%">Find facilities</button></div></div>
     <div class="osmcats">${Object.entries(FAC_CATS).filter(([, c]) => c.osm.length).map(([k, c]) => `<label class="chk"><input type="checkbox" value="${k}"${c.on ? ' checked' : ''}> ${c.icon} ${esc(c.label)}</label>`).join('')}</div>
     <p class="hint">Coverage varies by area; check that key sites are present. Only the centre point and radius are sent to the OpenStreetMap Overpass service. Data © OpenStreetMap contributors (ODbL).</p>
-    <h3>Library <span id="facCount"></span></h3>
+    <h3>Register <span id="facCount"></span></h3>
     <div class="row two"><label style="margin:0"><input id="facFilter" placeholder="Filter by name or address"></label><label style="margin:0"><select id="facCatF"><option value="">All categories</option>${catOptions('')}</select></label></div>
     <div id="facList"></div>
     <div class="row btns" style="margin-top:10px"><button id="facExpGeo">Export library (GeoJSON)</button><button id="facClrOsm">Remove OSM items</button><button id="facClr">Clear all</button></div>
-    <p class="hint">Stored only in this browser and never uploaded. STEER registrant records are personal information: their names are hidden on the map and replaced by the address in printed reports and CSV exports. Remove them when no longer needed and follow your agency's data-handling rules.</p>`;
+    <p class="hint">Kept in this browser and, when you are signed in, shared with your agency. STEAR registrant records are personal information: they stay on this device only and are never sent to the server. Their names are hidden on the map and replaced by the address in printed reports and CSV exports. Remove them when no longer needed and follow your agency's data-handling rules.</p>`;
   $$('#facBody [data-addfac]').forEach(b => b.onclick = () => { setMode(S.mode === 'addfac' ? null : 'addfac'); if (innerWidth < 860) $('#facDrawer').classList.add('hidden'); });
   $('#facImport').onclick = () => {
     const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true; inp.accept = '.csv,.txt,.geojson,.json,.kml';
@@ -1466,8 +1485,8 @@ function renderFacDrawer() {
   };
   $('#facFilter').oninput = renderFacList; $('#facCatF').onchange = renderFacList;
   $('#facExpGeo').onclick = () => download('facilities.geojson', JSON.stringify({ type: 'FeatureCollection', features: S.fac.map(f => ({ type: 'Feature', properties: { name: f.name, category: f.cat, address: f.addr, occupants: f.pop, notes: f.notes, source: f.src }, geometry: { type: 'Point', coordinates: [f.lon, f.lat] } })) }, null, 1), 'application/geo+json');
-  $('#facClrOsm').onclick = () => { const n = S.fac.filter(f => f.src === 'OpenStreetMap').length; if (n && confirm(`Remove ${n} OpenStreetMap facilities?`)) { S.fac = S.fac.filter(f => f.src !== 'OpenStreetMap'); persistFac(); } };
-  $('#facClr').onclick = () => { if (S.fac.length && confirm(`Remove all ${S.fac.length} facilities from this browser?`)) { S.fac = []; persistFac(); } };
+  $('#facClrOsm').onclick = () => { const n = S.fac.filter(f => f.src === 'OpenStreetMap').length; if (n && confirm(`Remove ${n} OpenStreetMap facilities from the register? When shared, they are removed for everyone in your agency.`)) { S.fac = S.fac.filter(f => f.src !== 'OpenStreetMap'); persistFac(); } };
+  $('#facClr').onclick = () => { if (S.fac.length && confirm(`Remove all ${S.fac.length} facilities from the register? When shared, they are removed for everyone in your agency.`)) { S.fac = []; persistFac(); } };
   setMode(S.mode);
   renderFacList();
 }
@@ -1483,7 +1502,7 @@ function renderFacList() {
     const r = byId.get(f.id), st = r && r.rank < Infinity ? rowStatus(r) : null;
     return `<div class="frow small">${facIcon(f)}<div class="fmain"><div class="fname">${esc(f.name)}</div><div class="fmeta">${esc(catOf(f.cat).label)}${r && S.site ? ` · ${fmtDistance(r.dist, S.units)} ${compass(r.brg)}` : ''} · ${esc(f.src || '')}</div></div>
       ${st ? chip(st) : ''}<button class="icon" data-fz="${esc(f.id)}" title="Show on map">⌖</button><button class="icon" data-fe="${esc(f.id)}" title="Edit">✎</button><button class="icon" data-fd="${esc(f.id)}" title="Delete">✕</button></div>`;
-  }).join('') + (list.length > MAX ? `<p class="hint">Showing ${MAX} of ${list.length} — filter to narrow.</p>` : '')
+  }).join('') + (list.length > MAX ? `<p class="hint">Showing ${MAX} of ${list.length}. Filter to narrow.</p>` : '')
     : `<p class="hint">${S.fac.length ? 'Nothing matches the filter.' : 'No facilities yet.'}</p>`;
   box.querySelectorAll('[data-fz]').forEach(b => b.onclick = () => { const f = facById(b.dataset.fz); map.flyTo({ center: [f.lon, f.lat], zoom: Math.max(map.getZoom(), 14) }); facPopup(f.id); });
   box.querySelectorAll('[data-fe]').forEach(b => b.onclick = () => openFacModal(facById(b.dataset.fe)));
@@ -1494,16 +1513,16 @@ function fitFacilities() {
   const b = S.fac.reduce((bb, f) => bb.extend([f.lon, f.lat]), new maplibregl.LngLatBounds([S.fac[0].lon, S.fac[0].lat], [S.fac[0].lon, S.fac[0].lat]));
   map.fitBounds(b, { padding: 60, maxZoom: 14, duration: 900 });
 }
-/** Report section (STEER registrants listed by address only). */
+/** Report section (STEAR registrants listed by address only). */
 function facReportHTML() {
-  const hit = S.facRows.filter(r => r.rank < Infinity);
+  const hit = S.facRows.filter(r => r.rank < Infinity && facShown(r));
   if (!S.fac.length) return '';
   const U = S.units;
   const shel = S.facRows.filter(r => catOf(r.f.cat).refuge && r.rank === Infinity).sort((a, b) => a.dist - b.dist).slice(0, 5);
   return `<h2>Critical facilities in the risk areas</h2>
   <p class="sub">${hit.length} of ${S.fac.length} facilities affected (modelled zones${S.result?.kind === 'plume' ? `, ± ${Math.round(S.result.theta)}° wind-shift band` : ''}${ergActive() ? ', ERG overlay' : ''}).</p>
-  ${hit.length ? `<table class="zt"><tr><th>Facility</th><th>Category</th><th>Status</th><th>Distance</th><th>Arrival</th><th>Peak out / in (ppm)</th></tr>
-  ${hit.map(r => { const st = rowStatus(r); return `<tr><td>${esc(publicName(r.f))}${r.f.pop ? ` <span class="sub">(${Math.round(r.f.pop).toLocaleString()})</span>` : ''}</td><td>${esc(catOf(r.f.cat).label)}</td><td><span class="sw" style="background:${st.color}"></span>${esc(st.text)}</td><td>${fmtDistance(r.dist, U)} ${compass(r.brg)}</td><td>${r.arrival != null ? fmtDuration(r.arrival) : '—'}</td><td>${r.peakOut != null ? `${fmtPpm(r.peakOut)} / ${fmtPpm(r.peakIn)}` : '—'}</td></tr>`; }).join('')}</table>` : ''}
+  ${hit.length ? `<table class="zt"><tr><th>Facility</th><th>Category</th><th>Lifeline</th><th>Status</th><th>Distance</th><th>Arrival</th><th>Peak out / in (ppm)</th></tr>
+  ${hit.map(r => { const st = rowStatus(r); return `<tr><td>${esc(publicName(r.f))}${r.f.pop ? ` <span class="sub">(${Math.round(r.f.pop).toLocaleString()})</span>` : ''}</td><td>${esc(catOf(r.f.cat).label)}</td><td>${r.f.critical ? 'Critical' : ''}${r.f.critical && r.f.lifeline ? ', ' : ''}${esc(lifelineOf(r.f.lifeline)?.label || '')}</td><td><span class="sw" style="background:${st.color}"></span>${esc(st.text)}</td><td>${fmtDistance(r.dist, U)} ${compass(r.brg)}</td><td>${r.arrival != null ? fmtDuration(r.arrival) : ''}</td><td>${r.peakOut != null ? `${fmtPpm(r.peakOut)} / ${fmtPpm(r.peakIn)}` : ''}</td></tr>`; }).join('')}</table>` : ''}
   ${shel.length ? `<p class="sub">Nearest shelters outside the risk areas: ${shel.map(r => `${esc(r.f.name)} (${fmtDistance(r.dist, U)} ${compass(r.brg)}, ${windRel(r.brg)})`).join('; ')}.</p>` : ''}`;
 }
 refreshFacilities();
@@ -1730,7 +1749,7 @@ function renderPlanBox() {
       ${X.exits.map((x, k) => { const [e, n] = makeLocalFrame(S.site.lat, S.site.lon).toENU(x.lon, x.lat); const b = (Math.atan2(e, n) * 180 / Math.PI + 360) % 360;
         return `<tr data-ex="${k}"><td><span class="exn">${k + 1}</span></td><td>${esc(x.name || 'unnamed road')}</td><td>${Math.round(x.share * 100)} %</td><td>${fmtDistance(Math.hypot(e, n), U)} ${compass(b)}</td></tr>`; }).join('')}</table>
       ${X.otherExitsShare > 0.02 ? `<p class="hint">${Math.round(X.otherExitsShare * 100)} % of the area leaves by other minor exits.</p>` : ''}`;
-    h += `<div class="plan-sub">Shelter capacity <span class="hint">· demand ≈ ${Math.round(P.demandGen).toLocaleString()} general${P.demandAfn ? ` + ${P.demandAfn} STEER / functional needs` : ''}</span></div>`;
+    h += `<div class="plan-sub">Shelter capacity <span class="hint">· demand ≈ ${Math.round(P.demandGen).toLocaleString()} general${P.demandAfn ? ` + ${P.demandAfn} STEAR / functional needs` : ''}</span></div>`;
     if (!P.shelters.length) h += `<div class="warn">No shelter outside the hazard areas is loaded. Add shelters (Facilities → Shelter / evacuation point) with their capacity.</div>`;
     else {
       h += `<table class="ptbl"><tr><th>Shelter</th><th>Assigned / capacity</th><th>From exit</th><th></th></tr>
@@ -1744,10 +1763,10 @@ function renderPlanBox() {
       const capTot = P.shelters.reduce((t, x) => t + (x.f.pop || 0), 0);
       if (P.alloc.unmet > 0.5) h += `<div class="warn">Shelter capacity short by ≈ ${Math.round(P.alloc.unmet).toLocaleString()} people (${capTot.toLocaleString()} spaces for ≈ ${Math.round(P.demandGen + P.demandAfn).toLocaleString()}). Open more shelters or arrange host sites.</div>`;
       if (P.shelters.some(x => x.f.pop == null)) h += `<div class="warn">Some shelters have no capacity set, so they were treated as unlimited. Edit them on the map to add it.</div>`;
-      if (P.demandAfn && !P.shelters.some(x => x.f.afn)) h += `<div class="warn steer">No loaded shelter is marked accessible / functional-needs capable for the ${P.demandAfn} STEER registrant${P.demandAfn > 1 ? 's' : ''}.</div>`;
+      if (P.demandAfn && !P.shelters.some(x => x.f.afn)) h += `<div class="warn steer">No loaded shelter is marked accessible / functional-needs capable for the ${P.demandAfn} STEAR registrant${P.demandAfn > 1 ? 's' : ''}.</div>`;
       else if (P.alloc.unmetAfn > 0) h += `<div class="warn steer">Accessible shelter space short by ${Math.round(P.alloc.unmetAfn)}.</div>`;
     }
-    h += `<p class="hint">Demand = residents × % seeking public shelter (planning studies typically find 5–20 %), spread over the exits by the share of the area that uses each one; STEER registrants are placed first in accessible shelters. School, care-home and hospital occupants are not counted — they relocate under their own plans. Each exit is assigned to the shelters it reaches fastest, filling each to capacity before using the next.</p>`;
+    h += `<p class="hint">Demand = residents × % seeking public shelter (planning studies typically find 5 to 20%), spread over the exits by the share of the area that uses each one; STEAR registrants are placed first in accessible shelters. School, care-home and hospital occupants are not counted; they relocate under their own plans. Each exit is assigned to the shelters it reaches fastest, filling each to capacity before using the next.</p>`;
   }
   el.innerHTML = h + '</div>';
   $('#plRes').onchange = (e) => { S.plan.residents = e.target.value === '' ? null : +e.target.value; };
@@ -1810,7 +1829,7 @@ function planReportHTML() {
   const P = S.planRes; if (!P?.P?.exits) return '';
   const U = S.units;
   return `<h2>Area evacuation &amp; shelter plan</h2>
-  <p class="sub">Longest drive to safety ≈ ${fmtTime(P.P.longest)}. Residents considered ≈ ${Math.round(P.residents).toLocaleString()} (${S.plan.pct} % to public shelter ≈ ${Math.round(P.demandGen).toLocaleString()}; STEER ${P.demandAfn}).</p>
+  <p class="sub">Longest drive to safety ≈ ${fmtTime(P.P.longest)}. Residents considered ≈ ${Math.round(P.residents).toLocaleString()} (${S.plan.pct} % to public shelter ≈ ${Math.round(P.demandGen).toLocaleString()}; STEAR ${P.demandAfn}).</p>
   <table class="zt"><tr><th>Exit / TCP</th><th>Road</th><th>Share of area</th></tr>${P.P.exits.map((x, k) => `<tr><td>${k + 1}</td><td>${esc(x.name || 'unnamed road')}</td><td>${Math.round(x.share * 100)} %</td></tr>`).join('')}</table>
   ${P.shelters.length ? `<table class="zt"><tr><th>Shelter</th><th>Assigned / capacity</th><th>Route from exit</th></tr>${P.shelters.map(x => `<tr><td>${esc(x.f.name)}${x.f.afn ? ' (accessible)' : ''}${x.f.pets ? ' (pets)' : ''}</td><td>${Math.round(x.assigned.gen + x.assigned.afn)} / ${x.f.pop ?? '?'}</td><td>${x.d ? `exit ${x.exitNo}: ${fmtDistance(x.d.length, U)}, ${fmtTime(x.d.time)} via ${esc(x.d.via.slice(0, 3).join(', '))}` : 'no route'}</td></tr>`).join('')}</table>` : ''}
   ${P.alloc.unmet > 0.5 ? `<p class="sub"><b>Shelter capacity short by ≈ ${Math.round(P.alloc.unmet)}.</b></p>` : ''}`;
@@ -2069,7 +2088,7 @@ $$('[data-export]').forEach(b => b.addEventListener('click', async () => {
   const k = b.dataset.export;
   if (k === 'json') return download(`${slug()}.plumescope.json`, JSON.stringify({ ...snapshot(), facilities: S.fac }, null, 2), 'application/json');
   if (k === 'routes') { if (!S.routes.length) return toast('No evacuation routes yet.', true); return download(`${slug()}-evacuation-routes.geojson`, JSON.stringify(routesGeoJSON(), null, 1), 'application/geo+json'); }
-  if (k === 'faccsv') { if (!S.facRows.length) return toast('No facilities loaded — add some from the Facilities panel.', true); return download(`${slug()}-facilities.csv`, facilitiesCSV(S.facRows.filter(x => x.rank < Infinity), (m) => fmtDistance(m, S.units)), 'text/csv'); }
+  if (k === 'faccsv') { if (!S.facRows.length) return toast('No facilities loaded. Add some from the Facilities panel.', true); return download(`${slug()}-facilities.csv`, facilitiesCSV(S.facRows.filter(x => x.rank < Infinity && facShown(x)), (m) => fmtDistance(m, S.units)), 'text/csv'); }
   if (!S.result) return toast('Run a scenario first.', true);
   if (k === 'cmpcsv') { if (S.result.kind !== 'plume' || (!S.cmp && !S.cmpImports.length)) return toast('Run the model comparison first (Results, Compare models).', true); const d = cmpTableData(); return download(`${slug()}-model-comparison.csv`, tableCSV(d.rows, d.levels, { units: S.units, union: d.union }), 'text/csv'); }
   if (k === 'png') return exportPNG(map, `${slug()}.png`);
@@ -2253,3 +2272,5 @@ window.PlumeScope = { S, run, mv }; // for debugging from the console
   else if (open === 'methods') $('#btnMethods')?.click();
 }
 mountShell({ module: 'plume' });
+facLive = true;
+autoSync(); // share the register with the agency when signed in (never throws)

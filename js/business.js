@@ -11,7 +11,8 @@ import { currentUser, setCurrentUser, directory, positionOf } from './messaging.
 import { buildStyle } from './mapview.js';
 import { when } from './when.js';
 import { addBoundaries, BOUNDARY_GROUPS, layerPanel } from './maplayers.js';
-import { loadFacilities } from './facilities.js';
+import { loadFacilities, withRegister, updateFacility, onFacilities, autoSync } from './facilities.js';
+import { attachAddFacility } from './addfacility.js';
 import {
   BIZ_KINDS, BIZ_STATUS, DAMAGE, isEssential, bizLevel, essentials, SECTORS, LIFE_STATUS, lifelinesNow, lifeLevel,
   OFFER_STATUS, OFFER_KINDS, COMMODITIES, SUPPLY_LEVEL, supplyOpen, offerOpen, SBA, econ, statusText,
@@ -46,7 +47,8 @@ const later = () => { if (pend) return; pend = setTimeout(() => { pend = null; i
 
 // ── data ────────────────────────────────────────────────────────────────
 const mine = (col) => S.inc ? store.list(col, r => r.incidentId === S.inc) : [];
-const bizs = () => mine('bizsites').sort((a, b) => bizLevel(b) - bizLevel(a) || isEssential(b) - isEssential(a) || a.name.localeCompare(b.name));
+// A site checked here may link to the facilities register by libId: its name and location come from there.
+const bizs = () => { const R = loadFacilities(); return mine('bizsites').map(r => withRegister(r, R)).sort((a, b) => bizLevel(b) - bizLevel(a) || isEssential(b) - isEssential(a) || a.name.localeCompare(b.name)); };
 const lifeReps = () => mine('bizlife');
 const offers = () => mine('bizoffers').sort((a, b) => offerOpen(b) - offerOpen(a) || (b.createdAt || '').localeCompare(a.createdAt || ''));
 const supply = () => mine('bizsupply').sort((a, b) => supplyOpen(b) - supplyOpen(a) || (SUPPLY_LEVEL[b.level]?.level || 0) - (SUPPLY_LEVEL[a.level]?.level || 0));
@@ -168,7 +170,7 @@ function saveForm() {
   if (k === 'biz') {
     const rec = { name: val('b_name'), kind: val('b_kind'), status: val('b_st'), damage: val('b_dmg'), reopen: val('b_re'), address: val('b_addr'), needs: val('b_needs'), employees: int(val('b_emp')) || null, loss: numOrNull(val('b_loss')), uninsuredPct: numOrNull(val('b_unins')) == null ? null : Math.min(100, Math.max(0, numOrNull(val('b_unins')))), small: $('#b_small').checked, econInjury: $('#b_inj').checked, contact: val('b_con'), ...pos };
     if (!rec.name) return toast('Name the business.', true);
-    if (S.edit) { const old = store.get('bizsites', S.edit); store.put('bizsites', { id: S.edit, ...rec, ...(old.status !== rec.status ? { checkedAt: now() } : {}) }); if (old.status !== rec.status) log(`${rec.name}: ${BIZ_STATUS[rec.status].label.toLowerCase()}${rec.reopen ? `, reopening ${rec.reopen}` : ''}.`, { bizSite: S.edit }); }
+    if (S.edit) { const old = store.get('bizsites', S.edit); if (old?.libId) updateFacility(old.libId, { name: rec.name, ...pos }); store.put('bizsites', { id: S.edit, ...rec, ...(old.status !== rec.status ? { checkedAt: now() } : {}) }); if (old.status !== rec.status) log(`${rec.name}: ${BIZ_STATUS[rec.status].label.toLowerCase()}${rec.reopen ? `, reopening ${rec.reopen}` : ''}.`, { bizSite: S.edit }); }
     else { const b = store.put('bizsites', { incidentId: S.inc, lat: null, lon: null, by: me(), checkedAt: rec.status !== 'unknown' ? now() : null, ...ex, ...rec }); S.open = b.id; log(`Business ${b.name} (${BIZ_KINDS[b.kind].label.toLowerCase()}): ${BIZ_STATUS[b.status].label.toLowerCase()}${b.damage !== 'none' ? `, ${DAMAGE[b.damage].toLowerCase()} damage` : ''}.`, { bizSite: b.id }); }
   } else if (k === 'life') {
     const rec = { sector: val('l_sec'), provider: val('l_prov'), status: val('l_st'), customers: int(val('l_cust')) || null, area: val('l_area'), etr: val('l_etr'), note: val('l_note'), ...pos };
@@ -196,8 +198,8 @@ function fromLibrary() {
   const have = new Set(bizs().map(b => b.libId).filter(Boolean));
   const lib = loadFacilities().filter(f => LIBMAP[f.cat] && !have.has(f.id));
   for (const f of lib) store.put('bizsites', { incidentId: S.inc, libId: f.id, name: f.name, kind: LIBMAP[f.cat], status: 'unknown', damage: 'none', lat: f.lat ?? null, lon: f.lon ?? null, by: me(), exercise: isEx() });
-  if (lib.length) log(`${lib.length} businesses added from the facilities library to check.`);
-  toast(lib.length ? `${lib.length} added. Check each one's status.` : 'No new child care, fuel or industrial sites in the facilities library. Add stores by hand.');
+  if (lib.length) log(`${lib.length} businesses added from the Facilities register to check.`);
+  toast(lib.length ? `${lib.length} added. Check each one's status.` : 'No new child care, fuel or industrial sites in the Facilities register. Add stores by hand.');
   render();
 }
 
@@ -288,6 +290,9 @@ $('#statusBox').addEventListener('click', async (e) => {
   if (e.target.id === 'stCopy') { try { await navigator.clipboard.writeText($('#stTxt').value); toast('Copied.'); } catch { $('#stTxt').select(); toast('Select all and copy.', true); } }
   if (e.target.id === 'stLog') { if (!needMe()) return; store.put('log', { incidentId: S.inc, kind: 'report', text: $('#stTxt').value, at: now(), from: me(), fromPosition: positionOf(me(), S.inc) || '', esf: 14, exercise: isEx() }); toast('Status is on the log.'); $('#statusBox').classList.add('hidden'); }
 });
+attachAddFacility(map, { defaultCat: 'industrial' });
+onFacilities(() => later());
+autoSync();
 for (const c of ['bizsites', 'bizlife', 'bizoffers', 'bizsupply', 'bizcontacts', 'bizecon', 'incidents']) store.on(c, () => { if (c === 'incidents') renderIncidents(); later(); });
 
 // ── start ───────────────────────────────────────────────────────────────

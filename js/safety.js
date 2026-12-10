@@ -20,6 +20,8 @@ import {
   PERMIT_KINDS, PERMIT_ENTRY, PERMIT_STATUS, nextNumber, permitStatus, checkPermit, permitsCsv,
 } from './pslib.js';
 import { agency } from './agency.js';
+import { attachAddFacility } from './addfacility.js';
+import { autoSync } from './facilities.js';
 
 mountShell({ module: 'safety' });
 const $ = (s, r = document) => r.querySelector(s);
@@ -393,6 +395,9 @@ function saveForm() {
 const map = new maplibregl.Map({ container: 'map', style: buildStyle('dark'), center: [-96.45, 32.6], zoom: 10, attributionControl: { compact: true } });
 map.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'top-right');
 map.addControl(new maplibregl.ScaleControl({ unit: 'imperial' }), 'bottom-right');
+// + Facility: add a facility to the shared facilities register from this map.
+attachAddFacility(map, { defaultCat: 'fire' });
+autoSync();
 let mapReady = false, fitted = false;
 map.on('load', () => {
   for (const s of ['curf', 'sec', 'pts', 'draft']) map.addSource(s, { type: 'geojson', data: EMPTY });

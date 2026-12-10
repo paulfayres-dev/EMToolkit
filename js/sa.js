@@ -20,6 +20,8 @@ import * as AW from './alertwatch.js';
 import { ESFS, esfLabel } from './esf.js';
 import * as NET from './netfeeds.js';
 import { addBoundaries, BOUNDARY_GROUPS, layerPanel } from './maplayers.js';
+import { attachAddFacility } from './addfacility.js';
+import { autoSync } from './facilities.js';
 
 mountShell({ module: 'sa' });
 const $ = (s, r = document) => r.querySelector(s);
@@ -252,6 +254,9 @@ if (params.get('tv') === '1') document.body.classList.add('tv');
 const map = new maplibregl.Map({ container: 'map', style: buildStyle('dark'), center: [-97.5, 31.5], zoom: 5.2, attributionControl: { compact: true } });
 map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
 map.addControl(new maplibregl.ScaleControl({ unit: 'imperial' }), 'bottom-right');
+// + Facility: add a facility to the shared facilities register from this map.
+attachAddFacility(map, { defaultCat: 'eoc' });
+autoSync();
 let ready = false, LP = null;
 const GROUPS = [
   { id: 'radar', label: 'Radar', swatch: '#2ee6a6', layers: ['radar'], section: 'Hazards' },

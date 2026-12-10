@@ -38,7 +38,7 @@
     <section class="pwtab" id="tab-hosp">
       <div class="tally" id="hTally"></div>
       <div id="beds"></div>
-      <div class="evh"><h2>Hospitals</h2><button class="small primary" data-add="hosp">+ Hospital</button><button class="small" data-import="hospital">From facilities</button><button class="small" data-csv="hosp">CSV</button></div>
+      <div class="evh"><h2>Hospitals</h2><button class="small primary" data-add="hosp">+ Hospital</button><button class="small" data-import="hospital" title="Hospitals in the Facilities register show here on their own">Register</button><button class="small" data-csv="hosp">CSV</button></div>
       <section class="cform hidden" id="f-hosp"></section>
       <section class="cform hidden" id="f-hrep"></section>
       <div id="hosps"></div>
@@ -57,7 +57,7 @@
 
     <section class="pwtab hidden" id="tab-fac">
       <div class="tally" id="fTally"></div>
-      <div class="evh"><h2>Medical facilities</h2><button class="small primary" data-add="fac">+ Facility</button><button class="small" data-import="nursing">From facilities</button><button class="small" data-csv="fac">CSV</button></div>
+      <div class="evh"><h2>Medical facilities</h2><button class="small primary" data-add="fac">+ Facility</button><button class="small" data-import="nursing" title="Nursing homes and dialysis clinics in the Facilities register show here on their own">Register</button><button class="small" data-csv="fac">CSV</button></div>
       <section class="cform hidden" id="f-fac"></section>
       <section class="cform hidden" id="f-frep"></section>
       <div class="cfilter"><label>Show<select id="fFilter"><option value="">All</option><option value="concern">Needs attention</option><option value="unknown">Not checked</option></select></label></div>
@@ -78,9 +78,9 @@
 
     <details class="rhow"><summary>How this works</summary>
       <ol>
-        <li><b>Hospitals:</b> add each hospital once (or bring them in from the facilities library). The ESF 8 desk or a hospital's own liaison sends a status report: open, limited, on diversion or closed; beds available by kind; power and water. Each report keeps who sent it, in which role, and when. A report more than 4 hours old is marked stale.</li>
+        <li><b>Hospitals:</b> add each hospital once, or add it to the <a href="facilities.html">Facilities</a> register: register hospitals show here on their own, and their name and location are kept there. The ESF 8 desk or a hospital's own liaison sends a status report: open, limited, on diversion or closed; beds available by kind; power and water. Each report keeps who sent it, in which role, and when. A report more than 4 hours old is marked stale.</li>
         <li><b>EMS and patients:</b> for a mass casualty incident, open a scene and keep its START triage counts (Immediate, Delayed, Minor, Expectant or dead). Record each transport: how many, which color, which hospital. The board shows who is still at the scene and how many each hospital has received. No names are kept.</li>
-        <li><b>Facilities:</b> nursing homes, assisted living, dialysis centers and others, with each check: operating, sheltering in place, evacuating, evacuated, power and residents moved. People on power-dependent medical equipment are counts by area only, from HHS emPOWER, the utility's critical care list or STEER, never names.</li>
+        <li><b>Facilities:</b> nursing homes, assisted living, dialysis centers and others, with each check: operating, sheltering in place, evacuating, evacuated, power and residents moved. People on power-dependent medical equipment are counts by area only, from HHS emPOWER, the utility's critical care list or STEAR, never names.</li>
         <li><b>Public health:</b> boil water notices, cooling and warming centers, smoke advisories, PODs and vaccination sites, monitoring and counseling, each with where and when it started and ended. The fatality count is updated as it changes, with morgue space and who was notified; every update is kept.</li>
         <li><b>Exercises never change real status.</b> Hospital and facility reports sent during an exercise show only in that exercise.</li>
         <li><b>Status</b> writes the ESF 8 picture in plain words for the briefing. Every change goes on the incident log.</li>

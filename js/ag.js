@@ -10,7 +10,8 @@ import { currentUser, setCurrentUser, directory, positionOf } from './messaging.
 import { buildStyle } from './mapview.js';
 import { when } from './when.js';
 import { addBoundaries, BOUNDARY_GROUPS, layerPanel } from './maplayers.js';
-import { loadFacilities } from './facilities.js';
+import { loadFacilities, withRegister, onFacilities, autoSync } from './facilities.js';
+import { attachAddFacility } from './addfacility.js';
 import {
   SITE_KINDS, SITE_STATUS, PETS, STOCK, INTAKE_SRC, INTAKE_STATUS, petCounts, stockCounts, fill, siteTight, nextTag,
   CALL_KINDS, CALL_STATUS, callOpen, DAMAGE_KINDS, DESIGNATION_PCT, damageTotals,
@@ -42,7 +43,8 @@ const fmt$ = (n) => `$${Math.round(+n || 0).toLocaleString('en-US')}`;
 
 // ── data ────────────────────────────────────────────────────────────────
 const mine = (col) => S.inc ? store.list(col, r => r.incidentId === S.inc) : [];
-const sites = () => mine('agsites').sort((a, b) => (a.status === 'closed') - (b.status === 'closed') || (a.n || 0) - (b.n || 0));
+// A pet shelter opened next to a register shelter links to it by libId: its location comes from there.
+const sites = () => { const R = loadFacilities(); return mine('agsites').map(r => { const x = withRegister(r, R, { name: false }); return x === r ? r : { ...x, colocated: R.find(f => f.id === r.libId)?.name || r.colocated }; }).sort((a, b) => (a.status === 'closed') - (b.status === 'closed') || (a.n || 0) - (b.n || 0)); };
 const intakes = () => mine('agintake');
 const calls = () => mine('agcalls');
 const dmgs = () => mine('agdamage').sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
@@ -78,7 +80,7 @@ function renderTally() {
 function renderSites() {
   const X = sites(), I = intakes(), tight = X.filter(s => siteTight(s, I)).length;
   $('#tnSite').textContent = X.length ? `(${X.filter(s => s.status !== 'closed').length}${tight ? `, ${tight} full` : ''})` : '';
-  $('#sites').innerHTML = X.map(siteCard).join('') || '<p class="hint">No pet shelters or livestock sites yet. Add one, or bring in the shelters marked as taking pets from the facilities library.</p>';
+  $('#sites').innerHTML = X.map(siteCard).join('') || '<p class="hint">No pet shelters or livestock sites yet. Add one, or bring in the shelters marked as taking pets from the Facilities register.</p>';
 }
 function siteCard(s) {
   const on = S.open === s.id, st = SITE_STATUS[s.status] || SITE_STATUS.open, I = intakes(), f = fill(s, I), pet = s.kind === 'pet';
@@ -220,7 +222,7 @@ function fromLibrary() {
   const have = new Set(sites().map(s => s.libId).filter(Boolean));
   const lib = loadFacilities().filter(f => f.cat === 'shelter' && f.pets && !have.has(f.id));
   for (const f of lib) { const s = store.put('agsites', { incidentId: S.inc, n: nextN('agsites'), kind: 'pet', status: 'open', libId: f.id, name: `${f.name} pets`, colocated: f.name, addr: f.addr || '', lat: f.lat ?? null, lon: f.lon ?? null, by: me(), head: {}, exercise: isEx() }); log(`Pet shelter opened: ${s.name}, next to ${f.name}.`, { agSite: s.id }); }
-  toast(lib.length ? `${lib.length} pet shelter${lib.length === 1 ? '' : 's'} added from shelters marked as taking pets.` : 'No shelters in the facilities library are marked as taking pets, or they are already here.');
+  toast(lib.length ? `${lib.length} pet shelter${lib.length === 1 ? '' : 's'} added from shelters marked as taking pets.` : 'No shelters in the Facilities register are marked as taking pets, or they are already here.');
   render();
 }
 
@@ -326,6 +328,9 @@ $('#statusBox').addEventListener('click', async (e) => {
 // Renders after a store change wait a tick, so a field being typed in is never removed while it loses focus.
 let pend = null;
 const later = () => { if (pend) return; pend = setTimeout(() => { pend = null; if (!S.form) render(); }, 0); };
+attachAddFacility(map, { defaultCat: 'shelter' });
+onFacilities(() => later());
+autoSync();
 for (const c of ['agsites', 'agintake', 'agcalls', 'agdamage', 'agactions', 'incidents']) store.on(c, () => { if (c === 'incidents') renderIncidents(); later(); });
 
 // ── start ───────────────────────────────────────────────────────────────

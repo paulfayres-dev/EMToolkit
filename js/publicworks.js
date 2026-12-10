@@ -10,8 +10,9 @@ import { when } from './when.js';
 import { addBoundaries, BOUNDARY_GROUPS, layerPanel } from './maplayers.js';
 import { PA_CATS, SITE_STATUS, PLACARDS, EVALS, DEBRIS, paTotals, threshold, indicatorFor, money, placardTally, loadCY, debrisTotals, statusText,
   FHWA_NOTE, ASSET_KINDS, UNITS, ASSET_FIELDS, COST_AGE_TEXT, assetReplacement, costAge, damageEstimate, siteFromAsset, guessMap, assetsFromRows, assetRows } from './pwlib.js';
-import { parseCSV } from './facilities.js';
+import { parseCSV, autoSync } from './facilities.js';
 import { ESTIMATE } from './debrisest.js';
+import { attachAddFacility } from './addfacility.js';
 
 mountShell({ module: 'publicworks' });
 const $ = (s, r = document) => r.querySelector(s);
@@ -311,6 +312,9 @@ function saveForm() {
 const map = new maplibregl.Map({ container: 'map', style: buildStyle('dark'), center: [-96.8, 32.8], zoom: 9, attributionControl: { compact: true } });
 map.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'top-right');
 map.addControl(new maplibregl.ScaleControl({ unit: 'imperial' }), 'bottom-right');
+// + Facility: add a facility to the shared facilities register from this map.
+attachAddFacility(map, { defaultCat: 'water' });
+autoSync();
 let mapReady = false, LP = null, fitted = false;
 map.on('load', () => {
   for (const s of ['pa', 'bld', 'dsite', 'draft', 'asset']) map.addSource(s, { type: 'geojson', data: EMPTY });

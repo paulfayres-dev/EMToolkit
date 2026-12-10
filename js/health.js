@@ -10,7 +10,8 @@ import { currentUser, setCurrentUser, directory, positionOf } from './messaging.
 import { buildStyle } from './mapview.js';
 import { when } from './when.js';
 import { addBoundaries, BOUNDARY_GROUPS, layerPanel } from './maplayers.js';
-import { loadFacilities } from './facilities.js';
+import { loadFacilities, withRegister, addFacility, updateFacility, onFacilities, autoSync } from './facilities.js';
+import { attachAddFacility } from './addfacility.js';
 import {
   HOSP_STATUS, BED_KINDS, TRAUMA, POWER, WATER, REPORTERS, STALE_H, countsFor, hospitalsWithStatus, hospTally,
   EMS_KINDS, EMS_STATUS, emsOpen, TRIAGE, TRANSPORTED, sceneSummary, arrivals,
@@ -40,8 +41,33 @@ const exTag = (r) => r?.exercise ? ' <span class="ex">EX</span>' : '';
 
 // ── data ────────────────────────────────────────────────────────────────
 const I = () => store.list('incidents');
-const hosps = () => hospitalsWithStatus(store.list('hospitals').sort((a, b) => a.name.localeCompare(b.name)), store.list('hospstatus'), I(), S.inc);
-const facs = () => facsWithStatus(store.list('medfacs').sort((a, b) => a.name.localeCompare(b.name)), store.list('medfacstatus'), I(), S.inc);
+// Hospitals and medical facilities come from the facilities register: a register hospital (or
+// nursing home, or dialysis clinic) shows here without being copied. This page keeps only its own
+// details (trauma level, liaison, kind) in a record linked by facilityId, plus the status reports,
+// which stay with the incident. Older records copied from the library (fromLib) are linked too.
+const isDialysis = (f) => f.cat === 'clinic' && /dialysis/i.test(`${f.name} ${f.notes || ''}`);
+const REG = { hospitals: (f) => f.cat === 'hospital', medfacs: (f) => f.cat === 'nursing' || isDialysis(f) };
+function withReg(col) {
+  const R = loadFacilities(), recs = store.list(col);
+  const linked = new Set(recs.flatMap(r => [r.facilityId, r.fromLib]).filter(Boolean));
+  const out = recs.filter(r => !r.hidden).map(r => withRegister(r, R));
+  for (const f of R) if (REG[col](f) && !linked.has(f.id)) out.push({ id: f.id, facilityId: f.id, name: f.name, addr: f.addr || '', lat: f.lat, lon: f.lon, virtual: true,
+    ...(col === 'medfacs' ? { kind: isDialysis(f) ? 'dialysis' : /assisted/i.test(f.name) ? 'assisted' : 'nursing', capacity: f.capacity?.beds || f.pop || '' } : {}) });
+  return out;
+}
+const regRec = (col, id) => withReg(col).find(r => r.id === id) || null;
+const hosps = () => hospitalsWithStatus(withReg('hospitals').sort((a, b) => a.name.localeCompare(b.name)), store.list('hospstatus'), I(), S.inc);
+const facs = () => facsWithStatus(withReg('medfacs').sort((a, b) => a.name.localeCompare(b.name)), store.list('medfacstatus'), I(), S.inc);
+/** Save this page's record for a hospital or facility, and its name, address and location to the register. */
+function saveLinked(col, rec, cat) {
+  const cur = S.edit ? regRec(col, S.edit) : null;
+  let fid = cur?.facilityId || null;
+  if (fid && !updateFacility(fid, { name: rec.name, addr: rec.addr || undefined, ...(rec.lat != null ? { lat: rec.lat, lon: rec.lon } : {}) })) fid = null;
+  if (!fid && !cur && rec.lat != null) fid = addFacility({ name: rec.name, cat, addr: rec.addr || undefined, lat: rec.lat, lon: rec.lon, src: 'added on Health' }).id;
+  const id = S.edit || fid || undefined;
+  const saved = store.put(col, { ...(cur ? {} : { lat: null, lon: null }), ...(id ? { id } : {}), ...(fid ? { facilityId: fid } : {}), ...rec });
+  return saved.id;
+}
 const mineInc = (col) => S.inc ? store.list(col, r => r.incidentId === S.inc) : [];
 const scenes = () => mineInc('mciscenes').sort((a, b) => (a.n || 0) - (b.n || 0));
 const transports = () => mineInc('mcitransports').sort((a, b) => a.at.localeCompare(b.at));
@@ -71,7 +97,7 @@ function renderHosp() {
   $('#hTally').innerHTML = Object.entries(HOSP_STATUS).map(([k, v]) => t.by[k] ? `<span class="t${k === 'closed' || k === 'diversion' ? ' hot' : ''}" style="--c:${v.color}"><b>${t.by[k]}</b> ${esc(v.label.toLowerCase())}</span>` : '').join('')
     + (t.generator ? `<span class="t" style="--c:#ffd166"><b>${t.generator}</b> on generator</span>` : '') + (t.stale ? `<span class="t hot" style="--c:#ff9f1c"><b>${t.stale}</b> stale report${t.stale === 1 ? '' : 's'}</span>` : '');
   $('#beds').innerHTML = t.reported ? `<div class="hlbeds">${Object.entries(BED_KINDS).map(([k, v]) => `<span><b>${t.beds[k].toLocaleString('en-US')}</b>${esc(v)}</span>`).join('')}</div><p class="meta">Beds available across the hospitals that have reported (closed hospitals not counted).</p>` : '';
-  $('#hosps').innerHTML = H.map(hospCard).join('') || '<p class="hint">No hospitals yet. Add each hospital that serves the county once, or bring them in from the facilities library. The list stays from incident to incident.</p>';
+  $('#hosps').innerHTML = H.map(hospCard).join('') || '<p class="hint">No hospitals yet. Add each hospital that serves the county once. Hospitals in the Facilities register show here on their own. The list stays from incident to incident.</p>';
 }
 function hospCard(h) {
   const on = S.open === h.id, st = HOSP_STATUS[h.status], r = h.rec;
@@ -123,12 +149,12 @@ function renderFac() {
   $('#fTally').innerHTML = Object.entries(MF_STATUS).map(([k, v]) => { const n = F.filter(x => x.status === k).length; return n ? `<span class="t${k === 'evacuating' ? ' hot' : ''}" style="--c:${v.color}"><b>${n}</b> ${esc(v.label.toLowerCase())}</span>` : ''; }).join('')
     + (F.filter(x => x.rec?.power === 'none').length ? `<span class="t hot" style="--c:#ff3b5c"><b>${F.filter(x => x.rec?.power === 'none').length}</b> without power</span>` : '');
   const L = F.filter(x => !f || (f === 'concern' ? mfConcern(x) : x.status === f)).sort((a, b) => (MF_STATUS[b.status].rank - MF_STATUS[a.status].rank) || a.name.localeCompare(b.name));
-  $('#facs').innerHTML = L.map(facCard).join('') || `<p class="hint">${F.length ? 'None with that filter.' : 'No medical facilities yet. Add nursing homes, assisted living, dialysis centers and others once, or bring them in from the facilities library.'}</p>`;
+  $('#facs').innerHTML = L.map(facCard).join('') || `<p class="hint">${F.length ? 'None with that filter.' : 'No medical facilities yet. Add nursing homes, assisted living, dialysis centers and others once. Those in the Facilities register show here on their own.'}</p>`;
   const P = pds();
   $('#pds').innerHTML = (P.length ? `<p class="hlpd"><b>${pdTotal(P).toLocaleString('en-US')}</b> people counted on power-dependent medical equipment in ${P.length} area${P.length === 1 ? '' : 's'}.</p>` : '')
     + (P.map(r => `<div class="ccard${S.open === r.id ? ' on' : ''}" style="--c:#ffafcc" data-open="${r.id}"><div class="ch"><div class="am"><b>${esc(r.area)}</b><span>${esc(PD_EQUIP[r.equip] || '')} · ${esc(PD_SOURCES[r.source] || '')}${r.asOf ? ` · as of ${esc(r.asOf)}` : ''}</span></div>${exTag(r)}${pill('#ffafcc', `${(+r.count || 0).toLocaleString('en-US')}`)}</div>
       ${S.open === r.id ? `<div class="cd">${r.note ? `<p class="meta">${esc(r.note)}</p>` : ''}<div class="btns"><button class="small" data-edit="pd">Edit</button><button class="small ghost" data-pdrm>Remove</button></div></div>` : ''}</div>`).join('')
-      || '<p class="hint">Counts only, by ZIP code or place. HHS emPOWER gives Medicare beneficiaries on electricity-dependent equipment by ZIP; add the utility\'s critical care list and a STEER count. Never names here; outreach lists stay with the agencies that hold them.</p>');
+      || '<p class="hint">Counts only, by ZIP code or place. HHS emPOWER gives Medicare beneficiaries on electricity-dependent equipment by ZIP; add the utility\'s critical care list and a STEAR count. Never names here; outreach lists stay with the agencies that hold them.</p>');
 }
 function facCard(x) {
   const on = S.open === x.id, st = MF_STATUS[x.status], r = x.rec;
@@ -239,9 +265,9 @@ function saveForm() {
   if (k === 'hosp') {
     const rec = { name: val('h_name'), short: val('h_short'), trauma: val('h_tr'), specialties: val('h_sp'), phone: val('h_phone'), liaison: val('h_li'), addr: val('h_addr'), note: val('h_note'), ...pos };
     if (!rec.name) return toast('Name the hospital.', true);
-    if (S.edit) store.put('hospitals', { id: S.edit, ...rec }); else S.open = store.put('hospitals', { lat: null, lon: null, ...rec }).id;
+    const id = saveLinked('hospitals', rec, 'hospital'); if (!S.edit) S.open = id;
   } else if (k === 'hrep') {
-    const h = store.get('hospitals', S.target), beds = {};
+    const h = regRec('hospitals', S.target), beds = {};
     for (const i of $$('[data-bed]')) beds[i.dataset.bed] = i.value === '' ? '' : int(i.value);
     const role = $('[name=hr_role]:checked').value, rec = { hospitalId: S.target, status: val('hr_st'), power: val('hr_pw'), water: val('hr_wa'), beds, note: val('hr_note'), role, at: now(), by: me(), incidentId: S.inc || null, ...ex };
     const was = hosps().find(x => x.id === S.target)?.status;
@@ -268,9 +294,9 @@ function saveForm() {
   } else if (k === 'fac') {
     const rec = { name: val('m_name'), kind: val('m_kind'), capacity: val('m_cap'), phone: val('m_phone'), generator: $('#m_gen').checked, addr: val('m_addr'), note: val('m_note'), ...pos };
     if (!rec.name) return toast('Name the facility.', true);
-    if (S.edit) store.put('medfacs', { id: S.edit, ...rec }); else S.open = store.put('medfacs', { lat: null, lon: null, ...rec }).id;
+    const id = saveLinked('medfacs', rec, rec.kind === 'dialysis' ? 'clinic' : 'nursing'); if (!S.edit) S.open = id;
   } else if (k === 'frep') {
-    const x = store.get('medfacs', S.target);
+    const x = regRec('medfacs', S.target);
     const rec = { facId: S.target, status: val('fr_st'), power: val('fr_pw'), residents: val('fr_res') === '' ? '' : int(val('fr_res')), moved: val('fr_mv') === '' ? '' : int(val('fr_mv')), dest: val('fr_dest'), note: val('fr_note'), at: now(), by: me(), incidentId: S.inc || null, ...ex };
     store.put('medfacstatus', rec);
     log(`${x.name} (${MF_KINDS[x.kind]?.toLowerCase() || 'facility'}): ${MF_STATUS[rec.status].label.toLowerCase()}, ${POWER[rec.power].label.toLowerCase()}${rec.moved ? `, ${rec.moved} moved${rec.dest ? ` to ${rec.dest}` : ''}` : ''}${rec.note ? ` (${rec.note})` : ''}.`, { facId: S.target });
@@ -291,14 +317,24 @@ function saveForm() {
   }
   closeForm(); render();
 }
-/** Bring hospitals (or nursing homes and dialysis centers) in from the shared facilities library, skipping ones already here. */
-function importFacilities(cat) {
-  const lib = loadFacilities().filter(f => cat === 'hospital' ? f.cat === 'hospital' : f.cat === 'nursing' || (f.cat === 'clinic' && /dialysis/i.test(`${f.name} ${f.notes || ''}`)));
-  const col = cat === 'hospital' ? 'hospitals' : 'medfacs', have = new Set(store.list(col).map(x => x.name.toLowerCase()));
-  const add = lib.filter(f => !have.has(String(f.name).toLowerCase()));
-  for (const f of add) store.put(col, { name: f.name, addr: f.addr || '', lat: f.lat ?? null, lon: f.lon ?? null, fromLib: f.id, ...(col === 'medfacs' ? { kind: /dialysis/i.test(f.name) ? 'dialysis' : /assisted/i.test(f.name) ? 'assisted' : 'nursing', capacity: f.pop || '' } : {}) });
-  toast(lib.length ? `${add.length} added from the facilities library${lib.length - add.length ? `; ${lib.length - add.length} already here` : ''}.` : 'The facilities library has none yet. Add them in PlumeScope, Facilities (it can pull them from OpenStreetMap).', !lib.length);
-  render();
+/** Hospitals, nursing homes and dialysis clinics in the facilities register show here on their own. Link
+ *  older records that were copied from the library (fromLib), so they do not show twice. */
+function linkOld() {
+  const L = loadFacilities(), R = new Set(L.map(f => f.id)), nm = (x) => String(x || '').trim().toLowerCase();
+  for (const col of ['hospitals', 'medfacs']) {
+    const recs = store.list(col), taken = new Set(recs.flatMap(r => [r.facilityId, r.fromLib]).filter(Boolean));
+    for (const r of recs) {
+      if (r.facilityId) continue;
+      if (r.fromLib && R.has(r.fromLib)) { store.put(col, { id: r.id, facilityId: r.fromLib }); continue; }
+      // same name as a register facility of the right kind that nothing links yet
+      const f = L.find(x => REG[col](x) && !taken.has(x.id) && nm(x.name) === nm(r.name));
+      if (f) { taken.add(f.id); store.put(col, { id: r.id, facilityId: f.id }); }
+    }
+  }
+}
+function importFacilities() {
+  linkOld(); render();
+  toast('Hospitals, nursing homes and dialysis clinics in the Facilities register show here on their own. Add more on the <a href="facilities.html">Facilities</a> page or with + Facility on the map.');
 }
 
 // ── map ─────────────────────────────────────────────────────────────────
@@ -363,7 +399,7 @@ document.addEventListener('click', (e) => {
   const imp = e.target.closest('[data-import]')?.dataset.import; if (imp) return importFacilities(imp);
   if (e.target.closest('[data-save]')) return saveForm();
   if (e.target.closest('[data-cancel]')) return closeForm();
-  if (e.target.closest('[data-del]')) { const col = COL[S.form], r = store.get(col, S.edit); if (r && confirm(`Remove ${r.name} from the list? Its reports stay on the log.`)) { store.put(col, { id: r.id, deletedAt: now() }); closeForm(); render(); } return; }
+  if (e.target.closest('[data-del]')) { const col = COL[S.form], r = ['hospitals', 'medfacs'].includes(col) ? regRec(col, S.edit) : store.get(col, S.edit); if (r?.facilityId && confirm(`Remove ${r.name} from this list? Its reports stay on the log, and it stays in the Facilities register.`)) { store.put(col, { id: r.id, facilityId: r.facilityId, name: r.name, hidden: true }); closeForm(); render(); return; } if (r && !r.facilityId && confirm(`Remove ${r.name} from the list? Its reports stay on the log.`)) { store.put(col, { id: r.id, deletedAt: now() }); closeForm(); render(); } return; }
   const csv = e.target.closest('[data-csv]')?.dataset.csv; if (csv) return exportCsv(csv);
   const hr = e.target.closest('[data-hrep]')?.dataset.hrep; if (hr) return openForm('hrep', null, hr);
   const fr = e.target.closest('[data-frep]')?.dataset.frep; if (fr) return openForm('frep', null, fr);
@@ -373,7 +409,7 @@ document.addEventListener('click', (e) => {
   const card = e.target.closest('[data-open]');
   if (card && !e.target.closest('.cd') && !e.target.closest('.btns')) { S.open = S.open === card.dataset.open ? null : card.dataset.open; render(); return; }
   const id = S.open; if (!id) return;
-  const ed = e.target.dataset.edit; if (ed) return openForm(ed, store.get(COL[ed], id));
+  const ed = e.target.dataset.edit; if (ed) return openForm(ed, ['hospitals', 'medfacs'].includes(COL[ed]) ? regRec(COL[ed], id) : store.get(COL[ed], id));
   if (e.target.closest('[data-pdrm]')) { if (confirm('Remove this count?')) { store.put('powerdep', { id, deletedAt: now() }); render(); } return; }
   const cl = e.target.dataset.sclose;
   if (cl) { if (!needMe()) return; const s = store.get('mciscenes', id); store.put('mciscenes', { id, closed: cl === 'close', closedAt: cl === 'close' ? now() : null }); log(`Casualty scene ${s.name} ${cl === 'close' ? 'clear and closed' : 'reopened'}.`, { sceneId: id }); render(); return; }
@@ -399,6 +435,8 @@ $('#statusBox').addEventListener('click', async (e) => {
   if (e.target.id === 'stCopy') { try { await navigator.clipboard.writeText($('#stTxt').value); toast('Copied.'); } catch { $('#stTxt').select(); toast('Select all and copy.', true); } }
   if (e.target.id === 'stLog') { if (!needMe()) return; store.put('log', { incidentId: S.inc, kind: 'report', text: $('#stTxt').value, at: now(), from: me(), fromPosition: positionOf(me(), S.inc) || '', esf: 8, exercise: isEx() }); toast('ESF 8 status is on the log.'); $('#statusBox').classList.add('hidden'); }
 });
+attachAddFacility(map, { defaultCat: 'hospital' });
+onFacilities(() => { if (!S.form) render(); });
 for (const c of ['hospitals', 'hospstatus', 'emsunits', 'mciscenes', 'mcitransports', 'medfacs', 'medfacstatus', 'powerdep', 'phactions', 'fatalities', 'incidents']) store.on(c, () => { if (c === 'incidents') renderIncidents(); if (!S.form) render(); });
 // A hospital report goes stale with time: redraw every few minutes.
 setInterval(() => { if (!S.form) renderHosp(); }, 5 * 60000);
@@ -406,4 +444,4 @@ setInterval(() => { if (!S.form) renderHosp(); }, 5 * 60000);
 // ── start ───────────────────────────────────────────────────────────────
 S.inc = new URLSearchParams(location.search).get('incident') || null;
 try { const t = localStorage.getItem('emt:hlTab'); if (['hosp', 'ems', 'fac', 'ph'].includes(t)) setTab(t); } catch { /* none */ }
-renderIncidents(); render();
+linkOld(); renderIncidents(); render(); autoSync();

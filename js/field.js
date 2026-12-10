@@ -10,7 +10,8 @@ import { geocode, reverseGeocode } from './weather.js';
 import { toUSNG, parseUSNG } from './usng.js';
 import { fmtDistance, fmtArea } from './units.js';
 import { haversine, compass } from './geo.js';
-import { loadFacilities, facilityIconImages, catOf, publicName } from './facilities.js';
+import { loadFacilities, facilityIconImages, catOf, publicName, onFacilities, autoSync } from './facilities.js';
+import { attachAddFacility } from './addfacility.js';
 import {
   TYPES, TYPE, typeOf, SOURCES, SOURCE, DAMAGE, DAMAGE_W, STATUS, INCIDENT_TYPES, weight, counts, tOf,
   duplicates, damageAreas, reportsCSV, reportsGeoJSON, reportsKML, lsrText, parseReportsCSV, guessType,
@@ -522,7 +523,7 @@ function refreshFacilities() {
   const f = loadFacilities().filter(x => isFinite(x.lat) && isFinite(x.lon));
   map.getSource('fac').setData({ type: 'FeatureCollection', features: f.map(x => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [x.lon, x.lat] },
     properties: { cat: catOf(x.cat) ? x.cat : 'other', name: catOf(x.cat).sensitive ? '' : (publicName(x) || '') } })) });
-  $('#lyFac').closest('label').title = f.length ? `${f.length} facilities from the Facilities library (shared with PlumeScope)` : 'No facilities yet. Add them in PlumeScope → Facilities.';
+  $('#lyFac').closest('label').title = f.length ? `${f.length} facilities from the Facilities register` : 'No facilities yet. Add them with + Facility on the map or on the Facilities page.';
 }
 function applyLayerToggles() {
   const vis = (ids, on) => ids.forEach(id => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'));
@@ -1457,7 +1458,7 @@ function wire() {
     S.theme = b.dataset.style; map.setStyle(buildStyle(S.theme), { diff: false });
   }));
   for (const id of ['#lyPoints', '#lyHeat', '#lyAreas', '#lyTracks', '#lyFac']) $(id).addEventListener('change', applyLayerToggles);
-  $('#lyFac').addEventListener('change', () => { if ($('#lyFac').checked && !loadFacilities().length) toast('No facilities saved yet. Add schools, shelters and hospitals in PlumeScope → Facilities; they show here too.'); });
+  $('#lyFac').addEventListener('change', () => { if ($('#lyFac').checked && !loadFacilities().length) toast('No facilities saved yet. Add schools, shelters and hospitals with + Facility on the map or on the Facilities page; they show here too.'); });
   $('#btnFit').addEventListener('click', () => fitReports(false));
   $('#tSlider').addEventListener('input', onSlide);
   $('#tWin').addEventListener('change', (e) => { S.win = +e.target.value; refreshMap(); renderTrends(); });
@@ -1493,7 +1494,9 @@ function wire() {
   store.on('settings', () => renderIA());
   store.on('incidents', () => { renderIncSel(); });
   store.on('assignments', () => renderNeeds());
-  window.addEventListener('storage', (e) => { if (e.key === 'plumescope:facilities') refreshFacilities(); });
+  onFacilities(() => refreshFacilities());
+  attachAddFacility(map, { inline: $('#layerBox'), onAdded: () => { if (!$('#lyFac').checked) { $('#lyFac').checked = true; applyLayerToggles(); } } });
+  autoSync();
   setInterval(() => { if (S.tSel == null) { renderTimeLabel(); renderNeeds(); } }, 60000);
 }
 

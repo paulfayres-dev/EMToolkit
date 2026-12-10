@@ -54,6 +54,7 @@ export const MODULES = [
   { id: 'hira', label: 'Hazard Analysis', href: 'hira.html', icon: '⚖' },
   { id: 'volunteers', label: 'Volunteers & CERT', href: 'volunteers.html', icon: '🙋' },
   { id: 'partner', label: 'Partner View', href: 'partner.html', icon: '🔗' },
+  { id: 'facilities', label: 'Facilities', href: 'facilities.html', icon: '🏥' },
   { id: 'structures', label: 'Structure Inventory', href: 'structures.html', icon: '🏘' },
   { id: 'intake', label: 'Public Damage Reports', href: 'intake.html', icon: '📨' },
   { id: 'agencies', label: 'Agencies & Sharing', href: 'agencies.html', icon: '🤝' },

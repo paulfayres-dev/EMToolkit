@@ -19,7 +19,26 @@ const key = (col) => `${PREFIX}${col}.v${VERSION}`;
 const SETTINGS = `${PREFIX}settings`;
 
 /** Other localStorage keys on this origin that belong in a full backup. */
-const EXTRA_KEYS = ['plumescope:facilities', 'plumescope:agency', 'plumescope:scenarios', 'plumescope:units'];
+const EXTRA_KEYS = ['plumescope:facilities', 'plumescope:facilities.deleted', 'plumescope:agency', 'plumescope:scenarios', 'plumescope:units'];
+// The facilities register is a list of records with ids: a merge restore keeps both
+// devices' facilities, the newer copy of each (updatedAt) winning.
+const MERGE_KEYS = ['plumescope:facilities', 'plumescope:facilities.deleted'];
+function mergeById(curText, incText, goneText) {
+  try {
+    const cur = JSON.parse(curText), inc = JSON.parse(incText);
+    let gone = []; try { gone = JSON.parse(goneText || '[]'); } catch { /* none */ }
+    const del = new Map((Array.isArray(gone) ? gone : []).map(g => [g?.id, g?.deletedAt || '']));
+    if (!Array.isArray(cur) || !Array.isArray(inc)) return curText;
+    const idx = new Map(cur.map((r, i) => [r?.id, i]));
+    for (const r of inc) {
+      if (!r?.id) continue;
+      if (del.has(r.id) && del.get(r.id) >= (r.updatedAt || '')) continue; // deleted here after the backup
+      const i = idx.get(r.id);
+      if (i == null) { idx.set(r.id, cur.length); cur.push(r); } else if ((r.updatedAt || r.deletedAt || '') > (cur[i].updatedAt || cur[i].deletedAt || '')) cur[i] = r;
+    }
+    return JSON.stringify(cur);
+  } catch { return curText; }
+}
 
 // Wildland Fire (WFMS) keeps its own keys; they ride along in the backup.
 const extraKey = (k) => EXTRA_KEYS.includes(k) || /^(wfms|anchorpoint)\./.test(k || '');
@@ -175,6 +194,7 @@ export function restore(obj, { mode = 'merge' } = {}) {
   }
   if (obj.extra) for (const [k, v] of Object.entries(obj.extra)) {
     if (!extraKey(k)) continue;
+    if (mode !== 'replace' && MERGE_KEYS.includes(k) && localStorage.getItem(k) != null) { localStorage.setItem(k, mergeById(localStorage.getItem(k), v, k === 'plumescope:facilities' ? localStorage.getItem('plumescope:facilities.deleted') : null)); continue; }
     if (mode === 'replace' || localStorage.getItem(k) == null) localStorage.setItem(k, v);
   }
   return counts;

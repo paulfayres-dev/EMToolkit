@@ -115,7 +115,7 @@ export function facsWithStatus(facs, reports, incidents, viewing) {
 export const mfConcern = (f) => f.status === 'evacuating' || (['sip', 'normal'].includes(f.status) && f.rec?.power === 'none');
 /** Where the people on power-dependent equipment are counted from. */
 export const PD_SOURCES = {
-  empower: 'HHS emPOWER (Medicare beneficiaries)', utility: 'Utility critical care list', steer: 'STEER (count only)', hhsc: 'Texas HHSC or home health agencies', other: 'Other',
+  empower: 'HHS emPOWER (Medicare beneficiaries)', utility: 'Utility critical care list', steer: 'STEAR (count only)', hhsc: 'Texas HHSC or home health agencies', other: 'Other',
 };
 export const PD_EQUIP = { any: 'Any electricity-dependent equipment', vent: 'Ventilator', o2: 'Oxygen concentrator', dialysis: 'Home dialysis', wheel: 'Power wheelchair or scooter', other: 'Other' };
 export function pdTotal(recs) { return recs.filter(live).reduce((a, r) => a + Math.max(0, +r.count || 0), 0); }

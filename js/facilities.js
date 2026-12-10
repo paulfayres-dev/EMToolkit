@@ -1,5 +1,13 @@
-// Critical facilities: categories, storage, import (CSV / GeoJSON / KML / OpenStreetMap) and the
-// impact assessment against threat zones, the wind-shift band and ERG overlay areas.
+// The facilities register: one list of facilities for the whole toolkit (schools,
+// hospitals, shelters, utilities...), each of which can be flagged as critical
+// infrastructure with a CISA sector and the FEMA Community Lifeline it supports.
+// This device keeps a copy in localStorage ('plumescope:facilities'); when the
+// user is signed in, syncFacilities() shares it with the agency on the server
+// (public.facilities) and the device copy stays as the offline fallback.
+// STEAR registrants are personal information: they are never sent to the server.
+// Also here: import (CSV / GeoJSON / KML / OpenStreetMap) and the impact
+// assessment against threat zones, the wind-shift band and ERG overlay areas.
+// Pure parts are testable in Node; cloud.js is imported lazily.
 import { makeLocalFrame, bearing, haversine } from './geo.js';
 
 // osm: Overpass selectors [key, value-regex]; on: fetched from OSM by default.
@@ -15,7 +23,7 @@ export const FAC_CATS = {
   ems:        { label: 'EMS / ambulance station',   icon: '🚑', color: '#ff6b6b', osm: [['emergency', 'ambulance_station']], on: true },
   eoc:        { label: 'Government / EOC / 911',    icon: '🏛️', color: '#c0a6ff', osm: [['amenity', 'townhall|courthouse']], on: true },
   shelter:    { label: 'Shelter / evacuation point', icon: '⛺', color: '#80ffdb', osm: [['social_facility', 'shelter'], ['emergency', 'assembly_point'], ['amenity', 'shelter_emergency']], on: true, refuge: true },
-  steer:      { label: 'STEER registrant (access & functional needs)', icon: '♿', color: '#ffafcc', osm: [], on: false, sensitive: true },
+  steer:      { label: 'STEAR registrant (access & functional needs)', icon: '♿', color: '#ffafcc', osm: [], on: false, sensitive: true },
   water:      { label: 'Water treatment / supply',  icon: '💧', color: '#00b4d8', osm: [['man_made', 'water_works']], on: true },
   wastewater: { label: 'Wastewater treatment',      icon: '♻️', color: '#90be6d', osm: [['man_made', 'wastewater_plant']], on: true },
   power:      { label: 'Power plant / substation',  icon: '⚡', color: '#ffd60a', osm: [['power', 'plant|substation']], on: true },
@@ -31,7 +39,7 @@ export const catOf = (k) => FAC_CATS[k] || FAC_CATS.other;
 
 // Keyword classifier for imported rows (type column first, then name). Order matters.
 const CLASSIFY = [
-  ['steer', /\bsteer\b|functional needs|\bafn\b|medical needs|special needs|registrant|oxygen dependent|dialysis patient|mobility impaired/i],
+  ['steer', /\bstear\b|\bsteer\b|functional needs|\bafn\b|medical needs|special needs|registrant|oxygen dependent|dialysis patient|mobility impaired/i],
   ['shelter', /shelter|evacuation (cent|point|site)|reception cent|assembly point|warming cent|cooling cent|red cross/i],
   ['wastewater', /waste ?water|sewage|sewer|wwtp|water reclamation/i],
   ['water', /water (treatment|plant|works|supply|purification|tower|well)|waterworks|drinking water|\bwtp\b|pump(ing)? station|reservoir/i],
@@ -63,12 +71,192 @@ export function classify(...texts) {
   return null;
 }
 
-// ───────────────────────── storage ─────────────────────────
+// ───────────────────────── critical infrastructure ─────────────────────────
+/** CISA's 16 critical infrastructure sectors. */
+export const CI_SECTORS = [
+  { id: 'chemical', label: 'Chemical' },
+  { id: 'commercial', label: 'Commercial Facilities' },
+  { id: 'comms', label: 'Communications' },
+  { id: 'manufacturing', label: 'Critical Manufacturing' },
+  { id: 'dams', label: 'Dams' },
+  { id: 'defense', label: 'Defense Industrial Base' },
+  { id: 'emergency', label: 'Emergency Services' },
+  { id: 'energy', label: 'Energy' },
+  { id: 'financial', label: 'Financial Services' },
+  { id: 'food', label: 'Food and Agriculture' },
+  { id: 'government', label: 'Government Services and Facilities' },
+  { id: 'health', label: 'Healthcare and Public Health' },
+  { id: 'it', label: 'Information Technology' },
+  { id: 'nuclear', label: 'Nuclear Reactors, Materials, and Waste' },
+  { id: 'transport', label: 'Transportation Systems' },
+  { id: 'water', label: 'Water and Wastewater Systems' },
+];
+/** FEMA Community Lifelines (v2.1). Ids match the server's check constraint. */
+export const LIFELINES = [
+  { id: 'safety', label: 'Safety and Security', short: 'Safety', color: '#3a86ff' },
+  { id: 'food', label: 'Food, Hydration, Shelter', short: 'Food, water, shelter', color: '#80ffdb' },
+  { id: 'health', label: 'Health and Medical', short: 'Health', color: '#ff5d8f' },
+  { id: 'energy', label: 'Energy', short: 'Energy', color: '#ffd60a' },
+  { id: 'comms', label: 'Communications', short: 'Comms', color: '#b8c0ff' },
+  { id: 'transport', label: 'Transportation', short: 'Transport', color: '#adb5bd' },
+  { id: 'hazmat', label: 'Hazardous Materials', short: 'Hazmat', color: '#f8961e' },
+  { id: 'water', label: 'Water Systems', short: 'Water', color: '#00b4d8' },
+];
+const SECTOR_BY = new Map(CI_SECTORS.map(x => [x.id, x])), LIFE_BY = new Map(LIFELINES.map(x => [x.id, x]));
+export const sectorLabel = (id) => SECTOR_BY.get(id)?.label || '';
+export const lifelineLabel = (id) => LIFE_BY.get(id)?.label || '';
+export const lifelineOf = (id) => LIFE_BY.get(id) || null;
+const loose = (v) => String(v ?? '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z]+/g, ' ').trim();
+/** A lifeline id from an id or a label ("Health and Medical", "health"). '' when unknown. */
+export function lifelineId(v) {
+  const t = loose(v); if (!t) return '';
+  if (LIFE_BY.has(t)) return t;
+  const x = LIFELINES.find(l => loose(l.label) === t || loose(l.short) === t) || LIFELINES.find(l => t.startsWith(loose(l.label).split(' ')[0]));
+  return x ? x.id : '';
+}
+/** A CISA sector id from an id or a label. '' when unknown. */
+export function sectorId(v) {
+  const t = loose(v); if (!t) return '';
+  if (SECTOR_BY.has(t)) return t;
+  if (t === 'government facilities') return 'government';
+  const x = CI_SECTORS.find(c => loose(c.label) === t) || CI_SECTORS.find(c => loose(c.label).startsWith(t) || t.startsWith(loose(c.label).split(' ')[0]));
+  return x ? x.id : '';
+}
+
+// Suggested values for a new facility of each category; the user can change them.
+// Schools and colleges sit in Government Services and Facilities (its Education Facilities subsector).
+const CAT_DEFAULTS = {
+  school:     { critical: true,  ciSector: 'government', lifeline: 'safety' },
+  childcare:  { critical: true,  ciSector: 'commercial', lifeline: 'safety' },
+  college:    { critical: false, ciSector: 'government', lifeline: 'safety' },
+  hospital:   { critical: true,  ciSector: 'health', lifeline: 'health' },
+  clinic:     { critical: false, ciSector: 'health', lifeline: 'health' },
+  nursing:    { critical: true,  ciSector: 'health', lifeline: 'health' },
+  fire:       { critical: true,  ciSector: 'emergency', lifeline: 'safety' },
+  police:     { critical: true,  ciSector: 'emergency', lifeline: 'safety' },
+  ems:        { critical: true,  ciSector: 'emergency', lifeline: 'safety' },
+  eoc:        { critical: true,  ciSector: 'emergency', lifeline: 'safety' },
+  shelter:    { critical: true,  ciSector: 'commercial', lifeline: 'food' },
+  steer:      { critical: false, ciSector: '', lifeline: '' },
+  water:      { critical: true,  ciSector: 'water', lifeline: 'water' },
+  wastewater: { critical: true,  ciSector: 'water', lifeline: 'water' },
+  power:      { critical: true,  ciSector: 'energy', lifeline: 'energy' },
+  fuel:       { critical: true,  ciSector: 'energy', lifeline: 'energy' },
+  telecom:    { critical: true,  ciSector: 'comms', lifeline: 'comms' },
+  transport:  { critical: true,  ciSector: 'transport', lifeline: 'transport' },
+  assembly:   { critical: false, ciSector: 'commercial', lifeline: '' },
+  prison:     { critical: false, ciSector: 'government', lifeline: 'safety' },
+  industrial: { critical: false, ciSector: 'chemical', lifeline: 'hazmat' },
+  other:      { critical: false, ciSector: '', lifeline: '' },
+};
+/** The suggested critical flag, CISA sector and lifeline for a category. */
+export function facilityDefaults(cat) { return { ...(CAT_DEFAULTS[cat] || CAT_DEFAULTS.other) }; }
+/** Fill critical / ciSector / lifeline from the category when the record has none of them yet. */
+export function withDefaults(f) {
+  if (!f || f.critical !== undefined || f.ciSector !== undefined || f.lifeline !== undefined) return f;
+  return Object.assign(f, facilityDefaults(f.cat));
+}
+
+// ───────────────────────── storage (this device's copy) ─────────────────────────
 const KEY = 'plumescope:facilities';
-export function loadFacilities() { try { const v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v) ? v : []; } catch { return []; } }
-export function saveFacilities(list) { try { localStorage.setItem(KEY, JSON.stringify(list)); return true; } catch { return false; } }
+const GONE_KEY = 'plumescope:facilities.deleted';   // tombstones, so a deletion reaches the server
+const OWNER_KEY = 'plumescope:facilities.agency';   // the agency this device's list is shared with
+const SYNC_KEY = 'plumescope:facilities.sync';      // last sync state (not backed up)
+export const FACILITY_KEYS = { list: KEY, deleted: GONE_KEY, sync: SYNC_KEY };
+const ls = () => (typeof localStorage !== 'undefined' ? localStorage : null);
+const readJSON = (k, d) => { try { const v = JSON.parse(ls()?.getItem(k) ?? 'null'); return v ?? d; } catch { return d; } };
+const nowISO = () => new Date().toISOString();
+/** Fields that make up a facility (everything but id, sync and time stamps). */
+export const FAC_FIELDS = ['name', 'cat', 'lat', 'lon', 'addr', 'critical', 'ciSector', 'lifeline', 'pop', 'capacity', 'afn', 'pets', 'contact', 'notes', 'src'];
+const content = (f) => JSON.stringify(FAC_FIELDS.map(k => f[k] ?? null));
+
+/** This device's facilities (live ones). Older records get the category defaults once. */
+export function loadFacilities() {
+  const v = readJSON(KEY, []);
+  const list = Array.isArray(v) ? v.filter(f => f && typeof f === 'object' && !f.deletedAt) : [];
+  let mig = false;
+  for (const f of list) if (f.critical === undefined && f.ciSector === undefined && f.lifeline === undefined) { withDefaults(f); mig = true; }
+  if (mig) { try { ls()?.setItem(KEY, JSON.stringify(list)); } catch { /* storage full */ } }
+  return list;
+}
+/** Tombstones of facilities deleted on this device: [{id, cloudId, deletedAt, name}]. */
+export function loadDeleted() { const v = readJSON(GONE_KEY, []); return Array.isArray(v) ? v : []; }
+
+/**
+ * Save the whole list. Records that changed get a new updatedAt; records that are
+ * no longer in the list are remembered as deleted (so the deletion is shared too).
+ * Returns false when the browser storage is full.
+ */
+export function saveFacilities(list, { quiet = false } = {}) {
+  const prev = new Map(loadFacilities().map(f => [f.id, f]));
+  const t = nowISO();
+  for (const f of list) {
+    const was = prev.get(f.id);
+    if (!was) { f.createdAt = f.createdAt || t; if (!f.cloudId || !f.updatedAt) f.updatedAt = t; }
+    else if (content(was) !== content(f)) f.updatedAt = t;
+    else if (!f.updatedAt && was.updatedAt) f.updatedAt = was.updatedAt;
+    prev.delete(f.id);
+  }
+  const gone = loadDeleted();
+  for (const f of prev.values()) if (!isSensitive(f)) gone.push({ id: f.id, cloudId: f.cloudId || null, deletedAt: t, name: f.name, cat: f.cat, lat: f.lat, lon: f.lon });
+  try {
+    ls()?.setItem(KEY, JSON.stringify(list));
+    if (prev.size) ls()?.setItem(GONE_KEY, JSON.stringify(gone.slice(-2000)));
+  } catch { return false; }
+  emitFacilities();
+  if (!quiet) syncSoon();
+  return true;
+}
 let seq = 0;
 export const newId = (p = 'u') => `${p}:${Date.now().toString(36)}${(seq++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+/** One facility by its id, or null. */
+export function facilityById(id) { return id ? loadFacilities().find(f => f.id === id) || null : null; }
+/** Add one facility to the register (category defaults filled in). Returns the saved record. */
+export function addFacility(rec) {
+  const list = loadFacilities();
+  const f = withDefaults({ id: newId(), src: 'added by hand', ...rec });
+  if (!f.name || !String(f.name).trim()) f.name = `${catOf(f.cat).label} (unnamed)`;
+  list.push(f);
+  if (!saveFacilities(list)) throw new Error('This browser is out of storage space. Export the facility list to keep it.');
+  return f;
+}
+/** Change fields of one facility. Returns the saved record, or null when not found. */
+export function updateFacility(id, patch) {
+  const list = loadFacilities(), f = list.find(x => x.id === id);
+  if (!f) return null;
+  Object.assign(f, patch);
+  if (!saveFacilities(list)) throw new Error('This browser is out of storage space.');
+  return f;
+}
+/** Remove one facility (shared deletions are soft: the server keeps a dated tombstone). */
+export function deleteFacility(id) { const list = loadFacilities(); const n = list.filter(f => f.id !== id); if (n.length !== list.length) saveFacilities(n); }
+
+/** The register facility a page record points to (facilityId, or the older libId / fromLib links). */
+export function linkedFacility(rec, list) {
+  const id = rec?.facilityId || rec?.libId || rec?.fromLib;
+  if (!id) return null;
+  return (list || loadFacilities()).find(f => f.id === id) || null;
+}
+/** A page record with name, address and location taken from the register when it is linked. */
+export function withRegister(rec, list, { name = true } = {}) {
+  const f = linkedFacility(rec, list);
+  if (!f) return rec;
+  return { ...rec, facilityId: f.id, ...(name ? { name: f.name } : {}), addr: f.addr || rec.addr || '', lat: f.lat, lon: f.lon, critical: !!f.critical, lifeline: f.lifeline || '' };
+}
+
+const subs = new Set();
+function emitFacilities() { for (const cb of subs) { try { cb(); } catch (e) { console.error(e); } } }
+let storageHooked = false;
+/** Call cb whenever the register changes (this tab, another tab, or a sync). Returns an unsubscribe function. */
+export function onFacilities(cb) {
+  subs.add(cb);
+  if (!storageHooked && typeof window !== 'undefined') {
+    storageHooked = true;
+    window.addEventListener('storage', (e) => { if (e.key === KEY || e.key === SYNC_KEY) emitFacilities(); });
+  }
+  return () => subs.delete(cb);
+}
 
 /** Add items to the list, skipping any with the same id or (same name within ~25 m). Returns count added. */
 export function mergeFacilities(list, items) {
@@ -79,9 +267,225 @@ export function mergeFacilities(list, items) {
     if (ids.has(f.id)) continue;
     const dup = list.some(g => g.name && g.name === f.name && Math.abs(g.lat - f.lat) < 0.00025 && Math.abs(g.lon - f.lon) < 0.0003);
     if (dup) continue;
+    withDefaults(f);
     list.push(f); ids.add(f.id); n++;
   }
   return n;
+}
+
+// ───────────────────────── sharing with the agency (pure parts) ─────────────────────────
+export const isSensitive = (f) => !!catOf(f?.cat).sensitive || f?.cat === 'steer';
+const MATCH_FT = 100;
+const normName = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+/** Same facility: same name (ignoring case and punctuation) within about 100 ft. */
+export function sameFacility(a, b) {
+  if (!a || !b || !normName(a.name) || normName(a.name) !== normName(b.name)) return false;
+  if (![a.lat, a.lon, b.lat, b.lon].every(v => Number.isFinite(+v))) return false;
+  return haversine(+a.lat, +a.lon, +b.lat, +b.lon) * 3.28084 <= MATCH_FT;
+}
+const clip = (v, n) => String(v ?? '').slice(0, n);
+/** Device record to a server row (never call for STEAR). */
+export function toServerRow(f, agencyId) {
+  if (isSensitive(f)) throw new Error('STEAR registrants are never shared.');
+  const pop = Number.isFinite(+f.pop) && +f.pop > 0 ? Math.round(+f.pop) : null;
+  const cap = {};
+  for (const k of ['beds', 'shelterSpaces', 'fuelDays']) if (Number.isFinite(+f.capacity?.[k]) && f.capacity?.[k] !== '' && f.capacity?.[k] != null) cap[k] = +f.capacity[k];
+  if (f.capacity?.generator != null) cap.generator = !!f.capacity.generator;
+  return {
+    agency_id: agencyId, local_id: clip(f.id, 200), name: clip(String(f.name || '').trim() || `${catOf(f.cat).label} (unnamed)`, 200), cat: FAC_CATS[f.cat] ? f.cat : 'other',
+    lat: +f.lat, lon: +f.lon, addr: clip(f.addr, 300), critical: !!f.critical, ci_sector: SECTOR_BY.has(f.ciSector) ? f.ciSector : '',
+    lifeline: LIFE_BY.has(f.lifeline) ? f.lifeline : '', pop, capacity: cap, afn: !!f.afn, pets: !!f.pets,
+    contact: clip(f.contact, 300), notes: clip(f.notes, 2000), src: clip(f.src, 60),
+  };
+}
+/** Server row to a device record. */
+export function fromServerRow(r, id) {
+  const u = (v) => (v === '' || v == null ? undefined : v);
+  const cap = r.capacity && typeof r.capacity === 'object' && Object.keys(r.capacity).length ? { ...r.capacity } : undefined;
+  return {
+    id: id || r.local_id || `c:${r.id}`, cloudId: r.id, name: r.name, cat: r.cat || 'other', lat: +r.lat, lon: +r.lon, addr: u(r.addr),
+    critical: !!r.critical, ciSector: r.ci_sector || '', lifeline: r.lifeline || '', pop: r.pop == null ? undefined : +r.pop, capacity: cap,
+    afn: r.afn || undefined, pets: r.pets || undefined, contact: u(r.contact), notes: u(r.notes), src: u(r.src),
+    createdAt: r.created_at, updatedAt: r.updated_at,
+  };
+}
+const later = (a, b) => String(a || '') > String(b || '');
+
+/**
+ * Work out a sync. device: live device records; gone: device tombstones; server: the agency's
+ * rows including soft-deleted ones. Newest updatedAt wins. STEAR never leaves the device.
+ * Returns { device, gone, inserts: [record], updates: [{cloudId, record, restore}], deletes: [{cloudId, at}], localOnly, pulled }.
+ */
+export function planSync({ device = [], gone = [], server = [], canEdit = false }) {
+  const byCloud = new Map(server.map(r => [r.id, r]));
+  const byLocal = new Map(server.filter(r => r.local_id && !r.deleted_at).map(r => [r.local_id, r]));
+  const used = new Set();
+  const out = [], inserts = [], updates = [], deletes = [], nextGone = [];
+  let localOnly = 0, pulled = 0;
+  for (const d of device) {
+    if (isSensitive(d)) { out.push(d); continue; }
+    let r = (d.cloudId && byCloud.get(d.cloudId)) || byLocal.get(d.id) || null;
+    if (r && used.has(r.id)) r = null;
+    if (!r) r = server.find(x => !x.deleted_at && !used.has(x.id) && sameFacility(d, x)) || null;
+    if (!r) {
+      out.push(d);
+      if (canEdit) inserts.push(d); else localOnly++;
+      continue;
+    }
+    used.add(r.id);
+    if (r.deleted_at) {
+      if (later(d.updatedAt, r.deleted_at) && canEdit) { const rec = { ...d, cloudId: r.id }; out.push(rec); updates.push({ cloudId: r.id, record: rec, restore: true }); }
+      else if (later(d.updatedAt, r.deleted_at)) { out.push(d); localOnly++; }
+      else { nextGone.push({ id: d.id, cloudId: r.id, deletedAt: r.deleted_at, name: d.name, cat: d.cat, synced: true }); pulled++; }
+      continue;
+    }
+    if (later(d.updatedAt, r.updated_at)) {
+      const rec = { ...d, cloudId: r.id };
+      out.push(rec);
+      if (canEdit) updates.push({ cloudId: r.id, record: rec }); else localOnly++;
+    } else {
+      const rec = fromServerRow(r, d.id);
+      if (content(rec) !== content(d)) pulled++;
+      out.push(rec);
+    }
+  }
+  const ids = new Set(out.map(f => f.id));
+  for (const g of gone) {
+    const r = (g.cloudId && byCloud.get(g.cloudId)) || byLocal.get(g.id) || (!g.cloudId && server.find(x => !x.deleted_at && !used.has(x.id) && sameFacility(g, x))) || null;
+    if (!r || used.has(r.id)) { if (!r && !g.cloudId) continue; nextGone.push(g); continue; }
+    used.add(r.id);
+    if (r.deleted_at) { nextGone.push({ ...g, cloudId: r.id, synced: true }); continue; }
+    if (later(g.deletedAt, r.updated_at)) {
+      if (canEdit) { deletes.push({ cloudId: r.id, at: g.deletedAt }); nextGone.push({ ...g, cloudId: r.id, synced: true }); }
+      else nextGone.push(g);
+    } else if (!ids.has(g.id)) { out.push(fromServerRow(r, g.id)); ids.add(g.id); pulled++; }
+  }
+  for (const r of server) {
+    if (used.has(r.id) || r.deleted_at) continue;
+    let id = r.local_id || `c:${r.id}`;
+    if (ids.has(id)) id = `c:${r.id}`;
+    if (ids.has(id)) continue;
+    out.push(fromServerRow(r, id)); ids.add(id); pulled++;
+  }
+  return { device: out, gone: nextGone, inserts, updates, deletes, localOnly, pulled };
+}
+
+// ───────────────────────── sharing with the agency (browser) ─────────────────────────
+/** The last sync state: {mode: 'shared'|'device', reason, agencyName, role, canEdit, at, error, localOnly, steer}. */
+export function syncState() { return readJSON(SYNC_KEY, null) || { mode: 'device', reason: 'never' }; }
+function setSyncState(st) { try { ls()?.setItem(SYNC_KEY, JSON.stringify({ ...st, checkedAt: nowISO() })); } catch { /* none */ } emitFacilities(); }
+/** One plain sentence about where the register lives now. */
+export function syncText(st = syncState()) {
+  const hm = (t) => { const d = new Date(t); return Number.isFinite(+d) ? d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false }) : ''; };
+  if (st.mode === 'shared') return `Shared with ${st.agencyName || 'your agency'}, last synced ${hm(st.at)}${st.canEdit ? '' : ' (you can view, not change, the shared list)'}.`;
+  if (st.reason === 'error') return `This device only: cannot reach the shared server (${st.error || 'offline'}). Changes are kept here and shared at the next sync.`;
+  if (st.reason === 'noagency') return 'This device only: you are signed in but not active in an agency yet.';
+  if (st.reason === 'otheragency') return `Sync paused: this device's list is shared with a different agency than ${st.agencyName || 'the one you are using now'}. Nothing was sent.`;
+  return 'This device only: sign in to share.';
+}
+/**
+ * Make this device's list belong to another agency: keeps STEAR registrants (device only),
+ * drops the rest and the deletion markers, so the next sync pulls the new agency's register.
+ * Export a CSV first if the device holds facilities the old agency does not have.
+ */
+export function adoptAgency(agencyId) {
+  const keep = loadFacilities().filter(isSensitive);
+  try { ls()?.setItem(KEY, JSON.stringify(keep)); ls()?.setItem(GONE_KEY, '[]'); ls()?.setItem(OWNER_KEY, agencyId); } catch { return false; }
+  setSyncState({ mode: 'device', reason: 'never' });
+  return true;
+}
+/** True when this browser holds a sign-in for the shared server (no network call). */
+export function hasSignIn() {
+  const s = ls(); if (!s) return false;
+  try { for (let i = 0; i < s.length; i++) { const k = s.key(i); if (/^sb-.+-auth-token$/.test(k || '') && s.getItem(k)) return true; } } catch { /* none */ }
+  return false;
+}
+async function ensureSupabase() {
+  if (globalThis.supabase?.createClient) return;
+  if (typeof document === 'undefined') throw new Error('No sign-in library here.');
+  await new Promise((res, rej) => {
+    const sc = document.createElement('script');
+    sc.src = new URL('../vendor/supabase.js', import.meta.url).href;
+    sc.onload = res; sc.onerror = () => rej(new Error('The sign-in library did not load.'));
+    document.head.appendChild(sc);
+  });
+}
+let running = null, soonT = 0;
+/** Share soon after a change, when signed in. */
+export function syncSoon(ms = 2500) {
+  if (typeof window === 'undefined' || !hasSignIn()) return;
+  clearTimeout(soonT); soonT = setTimeout(() => { syncFacilities().catch(() => {}); }, ms);
+}
+/** Sync on page load when signed in and the last sync is more than a few minutes old. */
+export function autoSync(maxAgeMin = 5) {
+  if (typeof window === 'undefined') return;
+  if (!hasSignIn()) { const st = syncState(); if (st.mode === 'shared' || st.reason !== 'signedout') setSyncState({ ...st, mode: 'device', reason: 'signedout' }); return; }
+  const st = syncState();
+  if (st.mode === 'shared' && Date.now() - Date.parse(st.at || 0) < maxAgeMin * 60000) return;
+  syncFacilities().catch(() => {});
+}
+
+/**
+ * Sync this device's register with the agency's shared list. Never throws: returns the new
+ * sync state. Signed out or offline, the register stays on this device and says so.
+ */
+export async function syncFacilities() {
+  if (running) return running;
+  running = (async () => {
+    const prev = syncState();
+    const steer = loadFacilities().filter(isSensitive).length;
+    let C;
+    try {
+      if (!hasSignIn()) { const st = { mode: 'device', reason: 'signedout', at: prev.at || null, steer }; setSyncState(st); return st; }
+      await ensureSupabase();
+      C = await import('./cloud.js');
+      const u = await C.user();
+      if (!u) { const st = { mode: 'device', reason: 'signedout', at: prev.at || null, steer }; setSyncState(st); return st; }
+      const cur = C.pickAgency(await C.myAgencies());
+      if (!cur) { const st = { mode: 'device', reason: 'noagency', at: prev.at || null, steer, email: u.email }; setSyncState(st); return st; }
+      const aid = cur.agency_id, canEdit = ['admin', 'editor'].includes(cur.role);
+      // A device list belongs to one agency. If the person has switched agencies, pause rather
+      // than push one agency's facilities into another's register.
+      const owner = ls()?.getItem(OWNER_KEY) || '';
+      if (owner && owner !== aid) { const st = { mode: 'device', reason: 'otheragency', agencyId: aid, agencyName: cur.agency?.name || '', at: prev.at || null, steer, email: u.email }; setSyncState(st); return st; }
+      if (!owner) { try { ls()?.setItem(OWNER_KEY, aid); } catch { /* storage full */ } }
+      const server = [];
+      for (let from = 0; ; from += 1000) {
+        const page = await C.select('facilities', q => q.eq('agency_id', aid).order('id').range(from, from + 999));
+        server.push(...page);
+        if (page.length < 1000) break;
+      }
+      // Rows another agency's sync left on this device stay; their cloud ids just do not match here.
+      const plan = planSync({ device: loadFacilities(), gone: loadDeleted(), server, canEdit });
+      const errors = [];
+      const list = plan.device, byId = new Map(list.map(f => [f.id, f]));
+      // inserts in batches; a failing batch is retried row by row
+      for (let i = 0; i < plan.inserts.length; i += 200) {
+        const chunk = plan.inserts.slice(i, i + 200);
+        const rows = chunk.map(f => toServerRow(f, aid));
+        let got = null;
+        try { const { data, error } = await C.db().from('facilities').insert(rows).select(); if (error) throw error; got = data || []; } catch { got = null; }
+        if (!got) { got = []; for (const r of rows) { try { got.push(await C.insert('facilities', r)); } catch (e) { errors.push(e.message || String(e)); } } }
+        for (const r of got) { const f = byId.get(r.local_id); if (f) { f.cloudId = r.id; f.updatedAt = r.updated_at; } }
+      }
+      for (const up of plan.updates) {
+        const row = toServerRow(up.record, aid); delete row.local_id; delete row.agency_id;
+        if (up.restore) row.deleted_at = null;
+        try { const r = await C.update('facilities', { id: up.cloudId }, row); const f = byId.get(up.record.id); if (f) f.updatedAt = r.updated_at; } catch (e) { errors.push(e.message || String(e)); }
+      }
+      for (const dl of plan.deletes) { try { await C.update('facilities', { id: dl.cloudId }, { deleted_at: dl.at }); } catch (e) { errors.push(e.message || String(e)); } }
+      try { ls()?.setItem(KEY, JSON.stringify(list)); ls()?.setItem(GONE_KEY, JSON.stringify(plan.gone.slice(-2000))); } catch { /* storage full */ }
+      const st = { mode: 'shared', agencyId: aid, agencyName: cur.agency?.name || '', role: cur.role, canEdit, at: nowISO(), steer: list.filter(isSensitive).length,
+        localOnly: plan.localOnly + errors.length, pulled: plan.pulled, pushed: plan.inserts.length + plan.updates.length + plan.deletes.length - errors.length, error: errors[0] || '' };
+      setSyncState(st);
+      return st;
+    } catch (e) {
+      const st = { mode: 'device', reason: 'error', error: e?.message || String(e), at: prev.at || null, steer };
+      setSyncState(st);
+      return st;
+    }
+  })();
+  try { return await running; } finally { running = null; }
 }
 
 // ───────────────────────── import ─────────────────────────
@@ -95,7 +499,10 @@ const F_CITY = /^(city|town|municipality)$/i;
 const F_POP = /^(population|enrollment|enrolment|occupants|capacity|shelter_?capacity|beds|students|pop|staff|household_?size|household|persons|people)$/i;
 const F_AFN = /^(ada|afn|accessible|accessibility|functional_?needs|fnss|medical_?shelter|special_?needs)$/i, F_PETS = /^(pets?|pet_?friendly|pets_?allowed|animals)$/i;
 const yes = (v) => v != null && /^(y|yes|true|1|x|si|sí)$/i.test(String(v).trim());
-const F_NOTE = /^(notes?|comments?|contact|phone|telephone|needs|medical_?needs|functional_?needs|transportation|assistance)$/i;
+const F_NOTE = /^(notes?|comments?|needs|medical_?needs|functional_?needs|transportation|assistance)$/i;
+const F_CONTACT = /^(contact|phone|telephone|poc|contact_?name|contact_?info|email)$/i;
+const F_CRIT = /^(critical|critical_?infrastructure|is_?critical|ci)$/i, F_LIFE = /^(lifeline|community_?lifeline)$/i, F_SECTOR = /^(ci_?sector|cisa_?sector|sector|infrastructure_?sector)$/i;
+const F_BEDS = /^(beds|licensed_?beds|bed_?count)$/i, F_SPACES = /^(shelter_?spaces|shelter_?capacity|spaces)$/i, F_GEN = /^(generator|has_?generator|backup_?power)$/i, F_FUEL = /^(fuel_?days|days_?of_?fuel)$/i;
 const pick = (obj, re) => { for (const k of Object.keys(obj)) if (re.test(k.trim()) && obj[k] != null && obj[k] !== '') return obj[k]; return null; };
 
 function fromProps(p, lat, lon, defaultCat, src) {
@@ -104,9 +511,23 @@ function fromProps(p, lat, lon, defaultCat, src) {
   const addr = [pick(p, F_ADDR), pick(p, F_CITY)].filter(Boolean).join(', ');
   const pop = parseFloat(String(pick(p, F_POP) ?? '').replace(/,/g, ''));
   const cat = classify(typ, name) || defaultCat || 'other';
-  return { id: newId('i'), name: name || `${catOf(cat).label} (unnamed)`, cat, lat: +lat, lon: +lon, addr: addr || undefined,
+  const f = { id: newId('i'), name: name || `${catOf(cat).label} (unnamed)`, cat, lat: +lat, lon: +lon, addr: addr || undefined,
     afn: yes(pick(p, F_AFN)) || undefined, pets: yes(pick(p, F_PETS)) || undefined,
     pop: Number.isFinite(pop) && pop > 0 ? pop : undefined, notes: pick(p, F_NOTE) ? String(pick(p, F_NOTE)) : undefined, src };
+  const contact = pick(p, F_CONTACT); if (contact) f.contact = String(contact);
+  // Critical infrastructure columns (as written by the register's own CSV export); else the category defaults.
+  const crit = pick(p, F_CRIT), life = lifelineId(pick(p, F_LIFE)), sec = sectorId(pick(p, F_SECTOR));
+  if (crit != null || life || sec) {
+    const d = facilityDefaults(cat);
+    f.critical = crit != null ? yes(crit) : d.critical; f.lifeline = life || (crit != null ? '' : d.lifeline); f.ciSector = sec || (crit != null ? '' : d.ciSector);
+  }
+  const cap = {}, num = (re) => { const v = parseFloat(String(pick(p, re) ?? '').replace(/,/g, '')); return Number.isFinite(v) && v >= 0 ? v : null; };
+  if (num(F_BEDS) != null) cap.beds = num(F_BEDS);
+  if (num(F_SPACES) != null) cap.shelterSpaces = num(F_SPACES);
+  if (pick(p, F_GEN) != null) cap.generator = yes(pick(p, F_GEN));
+  if (num(F_FUEL) != null) cap.fuelDays = num(F_FUEL);
+  if (Object.keys(cap).length) f.capacity = cap;
+  return withDefaults(f);
 }
 
 /** Minimal RFC-4180 CSV parser (quotes, escaped quotes, CRLF). */
@@ -223,8 +644,8 @@ function osmToFacility(el, cats) {
   const addr = [[t['addr:housenumber'], t['addr:street']].filter(Boolean).join(' '), t['addr:city']].filter(Boolean).join(', ');
   const kind = t.power === 'substation' ? 'Substation' : t.power === 'plant' ? 'Power plant' : t.railway === 'station' ? 'Rail station' : t.aeroway === 'aerodrome' ? 'Airport' : null;
   const cap = parseFloat(t.capacity || t.beds || '');
-  return { id: `osm:${el.type}/${el.id}`, name: t.name || t.operator && `${kind || catOf(cat).label} — ${t.operator}` || `${kind || catOf(cat).label} (unnamed)`, cat, lat, lon,
-    addr: addr || undefined, pop: Number.isFinite(cap) && cap > 0 && cat !== 'power' ? cap : undefined, notes: kind || undefined, src: 'OpenStreetMap' };
+  return withDefaults({ id: `osm:${el.type}/${el.id}`, name: t.name || t.operator && `${kind || catOf(cat).label}, ${t.operator}` || `${kind || catOf(cat).label} (unnamed)`, cat, lat, lon,
+    addr: addr || undefined, pop: Number.isFinite(cap) && cap > 0 && cat !== 'power' ? cap : undefined, notes: kind || undefined, src: 'OpenStreetMap' });
 }
 
 // ───────────────────────── impact assessment ─────────────────────────
@@ -315,8 +736,8 @@ export function assessFacilities(list, { result, frame, site, erg, ach = 0.5 }) 
   return rows;
 }
 
-/** Name shown in printed/shared outputs: STEER registrants are listed by address only. */
-export function publicName(f) { return catOf(f.cat).sensitive ? `STEER registrant${f.addr ? ' — ' + f.addr : ''}` : f.name; }
+/** Name shown in printed/shared outputs: STEAR registrants are listed by address only. */
+export function publicName(f) { return catOf(f.cat).sensitive ? `STEAR registrant${f.addr ? ', ' + f.addr : ''}` : f.name; }
 
 /** Short status label + colour for a row. */
 export function rowStatus(r) {
@@ -348,9 +769,18 @@ export function facilityIconImages(ratio = 2) {
 
 export function facilitiesCSV(rows, fmtDist) {
   const q = (v) => v == null ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
-  const head = ['name', 'category', 'latitude', 'longitude', 'address', 'occupants', 'status', 'distance', 'bearing_deg', 'arrival_min', 'peak_outdoor_ppm', 'peak_indoor_ppm', 'erg', 'source', 'notes'];
-  const lines = rows.map(r => [publicName(r.f), catOf(r.f.cat).label, r.f.lat.toFixed(6), r.f.lon.toFixed(6), r.f.addr, r.f.pop, rowStatus(r).text, fmtDist ? fmtDist(r.dist) : Math.round(r.dist),
+  const head = ['name', 'category', 'critical', 'lifeline', 'ci_sector', 'latitude', 'longitude', 'address', 'occupants', 'status', 'distance', 'bearing_deg', 'arrival_min', 'peak_outdoor_ppm', 'peak_indoor_ppm', 'erg', 'source', 'notes'];
+  const lines = rows.map(r => [publicName(r.f), catOf(r.f.cat).label, r.f.critical ? 'yes' : 'no', lifelineLabel(r.f.lifeline), sectorLabel(r.f.ciSector), r.f.lat.toFixed(6), r.f.lon.toFixed(6), r.f.addr, r.f.pop, rowStatus(r).text, fmtDist ? fmtDist(r.dist) : Math.round(r.dist),
     Math.round(r.brg), r.arrival != null ? (r.arrival / 60).toFixed(1) : '', r.peakOut != null ? +r.peakOut.toPrecision(3) : '', r.peakIn != null ? +r.peakIn.toPrecision(3) : '',
     r.erg === 'iso' ? 'initial isolation' : r.erg === 'pad' ? 'protective action' : '', r.f.src, r.f.notes].map(q).join(','));
   return [head.join(','), ...lines].join('\n');
+}
+
+/** The register as CSV (re-importable). STEAR registrants are left out. */
+export function registerCSV(list) {
+  const q = (v) => v == null ? '' : /[",\n\r]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
+  const head = ['name', 'category', 'critical', 'lifeline', 'ci_sector', 'latitude', 'longitude', 'address', 'population', 'beds', 'shelter_spaces', 'generator', 'fuel_days', 'afn', 'pets', 'contact', 'notes', 'source', 'id'];
+  const rows = list.filter(f => !isSensitive(f)).map(f => [f.name, f.cat, f.critical ? 'yes' : 'no', lifelineLabel(f.lifeline), sectorLabel(f.ciSector), (+f.lat).toFixed(6), (+f.lon).toFixed(6), f.addr, f.pop,
+    f.capacity?.beds, f.capacity?.shelterSpaces, f.capacity?.generator == null ? '' : f.capacity.generator ? 'yes' : 'no', f.capacity?.fuelDays, f.afn ? 'yes' : '', f.pets ? 'yes' : '', f.contact, f.notes, f.src, f.id].map(q).join(','));
+  return [head.join(','), ...rows].join('\r\n');
 }

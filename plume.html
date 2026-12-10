@@ -22,7 +22,7 @@
     <div class="seg" role="group" aria-label="Units"><button data-units="imperial" class="on">US</button><button data-units="metric">Metric</button></div>
     <div class="seg" role="group" aria-label="Basemap"><button data-style="dark" class="on">Dark</button><button data-style="light">Light</button><button data-style="satellite">Satellite</button></div>
     <button class="ghost" id="btn3d" title="Toggle 3-D terrain and tilt">3-D</button>
-    <button class="ghost" id="btnFacilities" title="Schools, hospitals, emergency services, utilities, shelters, STEER registrants">Facilities</button>
+    <button class="ghost" id="btnFacilities" title="Schools, hospitals, emergency services, utilities, shelters, STEAR registrants">Facilities</button>
     <button class="ghost" id="btnWarn" title="Draft public warning messages (WEA, EAS, social, Spanish) and a CAP alert">Warning</button>
     <button class="ghost evgo" id="btnEvacArea" title="Turn the threat zone into a protective action area on an incident, then plan routes, shelters and the public warning">Evacuate this area →</button>
     <button class="ghost" id="btnScenarios">Scenarios</button>
@@ -311,6 +311,8 @@
   <div class="row two"><label>Latitude<input id="fm_lat" type="number" step="0.000001"></label><label>Longitude<input id="fm_lon" type="number" step="0.000001"></label></div>
   <label>Address<input id="fm_addr"></label>
   <div class="row two"><label>Occupants / capacity / household<input id="fm_pop" type="number" min="0" placeholder="optional"></label><label>Notes<input id="fm_notes" placeholder="contact, needs, access…"></label></div>
+  <div class="row two"><label class="chk" style="align-self:end"><input type="checkbox" id="fm_crit"> Critical infrastructure</label><label>Community lifeline<select id="fm_life"></select></label></div>
+  <p class="hint" id="fm_steerNote" hidden>STEAR registrants stay on this device only and are never shared.</p>
   <div class="row checks hidden" id="fm_shelterOpts"><label class="chk"><input type="checkbox" id="fm_afn"> Accessible / functional-needs capable</label><label class="chk"><input type="checkbox" id="fm_pets"> Pets accepted</label></div>
   <div class="row btns"><button id="fm_save" class="primary-soft">Save</button><button data-close="facModal">Cancel</button></div>
 </div></div>
