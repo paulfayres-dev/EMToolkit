@@ -58,6 +58,7 @@
         <div class="row two">
           <label>Incident time
             <select id="timeMode"><option value="now">Now (live)</option><option value="custom">Specific date &amp; time</option></select>
+            <button id="btnTimeNow" type="button" class="small timenow hidden" title="Go back to the current time, with live weather">↺ Back to now</button>
           </label>
           <label id="whenWrap" class="hidden">Date &amp; time<input id="when" type="datetime-local"></label>
         </div>
@@ -228,7 +229,6 @@
   <!-- ───────────── MAP ───────────── -->
   <div class="mapwrap">
     <div id="map"></div>
-    <canvas id="particles"></canvas>
     <div class="hud wind" id="hudWind" title="Wind (blowing from)">
       <svg viewBox="-50 -50 100 100"><circle r="44" class="ring"/><g id="hudArrow"><path d="M0 -36 L9 -14 L3 -16 L3 30 L-3 30 L-3 -16 L-9 -14 Z" class="arrow"/></g><text y="-38" class="n">N</text></svg>
       <div class="hud-val" id="hudWindVal">—</div>
@@ -238,16 +238,20 @@
     <div class="topstack">
     <div class="maptools">
       <button id="btnProbe" class="toggle" title="Click any location (a school, a ship, a building) to see the concentration over time there — outdoors and indoors — plus arrival time and dose">⌖ Threat at point</button>
-      <button id="btnParticles" class="toggle on" title="Animated release particles">✦ Particles</button>
       <button id="btnVolume" class="toggle" title="3-D plume volume">▲ Volume</button>
       <button id="btnERG" class="toggle" title="Overlay ERG isolation and protective-action distances">ERG overlay</button>
       <button id="btnFacLayer" class="toggle on" title="Show or hide critical facilities">🏫 Facilities</button>
       <button data-addfac class="toggle" id="btnAddFac" title="Click the map to add a school, hospital, shelter or other critical facility">✚ Facility</button>
     </div>
     <div class="timeline hidden" id="timeline">
-      <button id="btnPlay" class="icon">▶</button>
-      <input type="range" id="tlRange" min="0" max="0" value="0">
-      <div id="tlLabel" class="mono"></div>
+      <button id="btnPlay" class="icon" title="Play through the forecast hours">▶</button>
+      <div class="tl-track">
+        <div class="tl-head"><b id="tlWhen"></b><span id="tlRel" class="tl-rel"></span></div>
+        <div class="tl-rangewrap"><input type="range" id="tlRange" min="0" max="0" value="0" aria-describedby="tlWhen"><span id="tlNowMark" class="tl-nowmark hidden" title="Current hour">now</span></div>
+        <div class="tl-ends"><span id="tlStart"></span><span id="tlEnd"></span></div>
+        <div id="tlLabel" class="mono"></div>
+      </div>
+      <button id="btnTlNow" type="button" class="small tl-now" title="Go back to the current hour">Now</button>
     </div>
     </div>
   </div>

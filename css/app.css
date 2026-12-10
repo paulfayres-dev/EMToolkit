@@ -63,7 +63,6 @@ body.hide-left .layout { --lw: var(--rail); }
 body.hide-right .layout { --rw: var(--rail); }
 .mapwrap { position: relative; grid-column: 2; grid-row: 1; min-width: 0; overflow: hidden; }
 #map { position: absolute; inset: 0; }
-#particles { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; mix-blend-mode: screen; }
 .panel { position: relative; min-width: 0; min-height: 0; background: var(--panel-solid); z-index: 10; display: flex; flex-direction: column; overflow: hidden; }
 .panel.left { grid-column: 1; grid-row: 1; border-right: 1px solid var(--line); }
 .panel.right { grid-column: 3; grid-row: 1; border-left: 1px solid var(--line); }
@@ -215,8 +214,21 @@ button.run:hover { filter: brightness(1.08); }
 .maptools button { background: var(--panel); backdrop-filter: blur(10px); font-size: 12px; }
 .timeline { width: min(620px, 100%);
   display: flex; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; backdrop-filter: blur(10px); }
-.timeline input[type=range] { flex: 1; accent-color: var(--accent); }
-.timeline #tlLabel { font-size: 11.5px; color: var(--muted); min-width: 150px; text-align: right; }
+.timeline .tl-track { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.timeline .tl-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
+.timeline .tl-head b { color: var(--text); font-weight: 600; }
+.timeline .tl-rel { font-size: 11.5px; color: #2ee6a6; font-weight: 600; }
+.timeline .tl-rel.away { color: #ffb347; }
+.timeline .tl-rangewrap { position: relative; padding-bottom: 12px; }
+.timeline input[type=range] { width: 100%; margin: 4px 0 0; accent-color: var(--accent); }
+.timeline .tl-nowmark { position: absolute; bottom: 0; transform: translateX(-50%); font-size: 9.5px; line-height: 1; color: #2ee6a6; pointer-events: none; }
+.timeline .tl-nowmark::before { content: ''; position: absolute; left: 50%; top: -5px; width: 1px; height: 5px; background: #2ee6a6; }
+.timeline .tl-ends { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); }
+.timeline #tlLabel { font-size: 11px; color: var(--muted); }
+.timeline .tl-now { flex: none; }
+.timeline .tl-now.away { border-color: #2ee6a6 !important; color: #2ee6a6 !important; font-weight: 700; }
+.timeline .tl-now:disabled { opacity: .45; cursor: default; }
+.timenow { display: block; margin-top: 6px; }
 
 /* source marker */
 .src-marker { width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle, #fff 0 25%, var(--red) 30% 60%, transparent 62%); position: relative; cursor: grab; }
@@ -455,3 +467,22 @@ a.badge:hover { border-color: var(--accent); }
 .cmp-m, .cmp-lvl, .cmp-form label { margin: 0; }
 .cmp-m input[type=checkbox] { width: auto; min-width: 0; } .cmp-m > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 .cmp-table th, .cmp-table td.mono { white-space: nowrap; }
+
+/* Phones: the map and the open sheet both shrink so the whole stack fits
+   between the header and the bottom of the visible screen (dvh leaves out the
+   browser's address bar and toolbar, which vh does not on iPhone Safari), and
+   the Run button stays pinned at the bottom of the setup sheet. */
+@media (max-width: 860px) {
+  .mapwrap { flex: 1 1 auto; min-height: 28vh; min-height: 28dvh; }
+  .panel { flex: 0 1 auto; min-height: 0; max-height: 54vh; max-height: 54dvh; }
+  body.hide-left .panel.left, body.hide-right .panel.right { flex: 0 0 40px; }
+  .runbar { padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .timeline { padding: 5px 8px; gap: 6px; border-radius: 10px; }
+  .timeline .tl-head { flex-wrap: nowrap; font-size: 11.5px; gap: 6px; white-space: nowrap; overflow: hidden; }
+  .timeline .tl-rel { font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; }
+  .timeline input[type=range] { margin-top: 2px; }
+  .timeline .tl-rangewrap { padding-bottom: 10px; }
+  .timeline #tlLabel { display: none; }
+  .timeline .tl-now { padding: 4px 8px !important; font-size: 11.5px; }
+  .timeline #btnPlay { padding: 2px 4px; }
+}

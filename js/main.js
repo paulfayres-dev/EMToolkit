@@ -19,7 +19,6 @@ import { zonedToDate, dateToZoned, startOfDayIn, tzAbbrev, deviceTimeZone } from
 import { buildTerrain } from './terrain.js';
 import { buildRoughness, uniformRoughness, ROUGHNESS_PRESETS } from './roughness.js';
 import { MapView } from './mapview.js';
-import { Particles } from './particles.js';
 import { drawSeries, drawWindSpark } from './chart.js';
 import { makeLocalFrame, compass, circle } from './geo.js';
 import { initQty, getQ, setQ, setSystem, fmtDistance, fmtArea, fmtSpeed, fmtMass, fmtRate, fmtTemp, fmtPpm, fmtDuration } from './units.js';
@@ -61,7 +60,6 @@ for (const [k, v] of Object.entries(ROUGHNESS_PRESETS)) $('#roughness').insertAd
 
 const mv = new MapView('map', { center: [-96.5, 37.5], zoom: 3.6, theme: 'dark', onStyle: () => {} });
 const map = mv.map;
-const particles = new Particles($('#particles'), map);
 let srcMarker = null, probeMarker = null;
 try { mv.setFacilityIcons(facilityIconImages()); } catch { map.once('style.load', () => mv.setFacilityIcons(facilityIconImages())); }
 
@@ -85,7 +83,7 @@ function setCols(cols) {
     if (cols.left) b.classList.add('hide-right');
     if (cols.right) b.classList.add('hide-left');
   }
-  requestAnimationFrame(() => { map.resize(); particles.resize(); });
+  requestAnimationFrame(() => { map.resize(); });
 }
 $$('[data-collapse]').forEach(btn => btn.addEventListener('click', () => setCols({ [btn.dataset.collapse]: false })));
 $$('[data-expand]').forEach(btn => btn.addEventListener('click', () => { btn.classList.remove('ping'); setCols({ [btn.dataset.expand]: true }); }));
@@ -166,6 +164,7 @@ $('#timeMode').addEventListener('change', () => {
   const custom = $('#timeMode').value === 'custom';
   $('#whenWrap').classList.toggle('hidden', !custom);
   $('#tzWrap').classList.toggle('hidden', !custom);
+  $('#btnTimeNow').classList.toggle('hidden', !custom);
   if (custom && !$('#when').value) { const d = new Date(); d.setMinutes(0, 0, 0); $('#when').value = dateToZoned(d, displayTZ()); }
   onTimeChanged();
 });
@@ -711,7 +710,6 @@ async function run() {
     showResultsColumn();
     mv.showResult(res, S.frame, ramp);
     mv.fitResult(res, S.frame);
-    particles.set(res, S.frame, ramp);
     renderResults();
     $('#results').scrollTop = 0;
     renderLegend(ramp, hazard);
@@ -1048,7 +1046,7 @@ function fmtLevel(v, unit, c) {
   return `${v} ${unit}`;
 }
 
-/** Map legend: threat zones plus a line for every active map layer (particles, volume, ERG overlay,
+/** Map legend: threat zones plus a line for every active map layer (volume, ERG overlay,
  *  point of interest). Re-rendered whenever a layer is toggled. */
 function renderLegend(levels, hazard) {
   if (levels) { S.legend = { levels, hazard }; }
@@ -1072,10 +1070,6 @@ function renderLegend(levels, hazard) {
       <div class="lg-row"><span class="lg-ic"><svg width="18" height="10"><line x1="0" y1="5" x2="18" y2="5" stroke="#cfd8e3" stroke-width="1.4" stroke-dasharray="1 4" stroke-linecap="round"/></svg></span>Plume centreline</div>`;
     }
     h += `<div class="lg-row"><span class="lg-ic"><svg width="18" height="12"><path d="M1 11 A10 10 0 0 1 17 11" fill="none" stroke="#8b9bb0" stroke-width="1"/></svg></span>Range rings — distance from the source</div>`;
-    if (particles.on && r.kind === 'plume') {
-      const tc = particles.timeScale > 1 ? `≈ ${Math.round(particles.timeScale).toLocaleString()}× real time` : 'real time';
-      h += `<div class="lg-sec">Particles</div><div class="lg-note">Animated release: dots ride the wind along the modelled plume (${tc}), spread by the modelled crosswind width and coloured by the concentration band they are in. Illustrative only — the coloured zones are the result.</div>`;
-    }
     if (mv.volume) {
       h += `<div class="lg-sec">Volume</div><div class="lg-note">Zones raised as stacked tiers, higher tier = higher concentration level. Heights are symbolic for reading the layers in 3-D — not the cloud's actual depth.</div>`;
     }
@@ -1178,7 +1172,6 @@ map.on('mousemove', (e) => {
 map.on('mouseout', () => $('#cursorReadout').classList.add('hidden'));
 
 // map toggles
-$('#btnParticles').addEventListener('click', (e) => { particles.on = !particles.on; e.currentTarget.classList.toggle('on', particles.on); refreshLegend(); });
 $('#btnVolume').addEventListener('click', (e) => {
   const on = !mv.volume; mv.setVolume(on); e.currentTarget.classList.toggle('on', on); refreshLegend();
   if (on && map.getPitch() < 30) map.easeTo({ pitch: 55, duration: 900 });
@@ -2006,11 +1999,52 @@ function setupTimeline() {
   $('#tlRange').max = S.wxRecords.length - 1; $('#tlRange').value = S.wxIdx;
   tlLabel();
 }
-function tlLabel() {
-  const r = S.wxRecords[S.wxIdx];
-  const future = r.time > Date.now();
-  $('#tlLabel').textContent = `${r.time.toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', month: 'short', day: 'numeric', timeZone: displayTZ() })} ${tzAbbrev(displayTZ(), r.time)} ${future ? '· forecast' : ''} · ${fmtSpeed(r.u10, S.units)} ${compass(r.dirFrom)} · ${r.cls}`;
+/** Date and time of a forecast hour in the display zone, e.g. "Thu, Dec 10, 14:00 CST". */
+function tlFmt(d, short = false) {
+  const o = short ? { weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } : { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
+  return `${d.toLocaleString([], { ...o, timeZone: displayTZ() })}${short ? '' : ' ' + tzAbbrev(displayTZ(), d)}`;
 }
+/** How far an hour is from the current time: "Now", "in 3 h", "2 h ago", "in 1 d 4 h". */
+function tlRel(d) {
+  const h = Math.round((d - Date.now()) / 3600000);
+  if (Math.abs((d - Date.now()) / 60000) < 31) return 'Now';
+  const a = Math.abs(h), txt = a >= 48 ? `${Math.floor(a / 24)} d${a % 24 ? ` ${a % 24} h` : ''}` : `${a} h`;
+  return h > 0 ? `in ${txt}` : `${txt} ago`;
+}
+/** Index of the forecast hour closest to the current time, or -1 if now is outside the range. */
+function tlNowIdx() {
+  const R = S.wxRecords || [], t = Date.now();
+  if (R.length < 2 || t < R[0].time - 1800000 || t > R[R.length - 1].time + 1800000) return -1;
+  let best = 0; R.forEach((r, i) => { if (Math.abs(r.time - t) < Math.abs(R[best].time - t)) best = i; }); return best;
+}
+function tlLabel() {
+  const R = S.wxRecords, r = R[S.wxIdx];
+  const rel = tlRel(r.time), atNow = rel === 'Now' && $('#timeMode').value !== 'custom';
+  $('#tlWhen').textContent = tlFmt(r.time);
+  $('#tlRel').textContent = rel === 'Now' ? 'Now' : `${rel}${r.time > Date.now() ? ' · forecast' : ''}`;
+  $('#tlRel').classList.toggle('away', rel !== 'Now');
+  $('#tlLabel').textContent = `${fmtSpeed(r.u10, S.units)} from ${compass(r.dirFrom)} · stability ${r.cls}`;
+  $('#tlStart').textContent = tlFmt(R[0].time, true);
+  $('#tlEnd').textContent = tlFmt(R[R.length - 1].time, true);
+  const ni = tlNowIdx(), mk = $('#tlNowMark');
+  mk.classList.toggle('hidden', ni < 0);
+  if (ni >= 0) mk.style.left = `calc(${(ni / (R.length - 1)) * 100}% + ${8 - (ni / (R.length - 1)) * 16}px)`;
+  const nb = $('#btnTlNow'); nb.classList.toggle('away', !atNow); nb.disabled = atNow;
+  nb.title = atNow ? 'Showing the current hour' : 'Go back to the current hour';
+}
+/** Back to the current time: leave a specific date for live mode, or move the slider to the current hour. */
+function backToNow() {
+  if (playTimer) $('#btnPlay').click();
+  if ($('#timeMode').value === 'custom') {
+    $('#timeMode').value = 'now'; $('#timeMode').dispatchEvent(new Event('change'));
+    toast('Back to now: live weather for the current hour.');
+    return;
+  }
+  const ni = tlNowIdx(); if (ni < 0 || !S.wxRecords) return;
+  $('#tlRange').value = ni; tlApply(ni);
+}
+$('#btnTlNow').addEventListener('click', backToNow);
+$('#btnTimeNow').addEventListener('click', backToNow);
 let tlBusy = false;
 async function tlApply(i) {
   S.wxIdx = i; S.tlTime = i === S.wxNearestIdx ? null : S.wxRecords[i].time; applyWx(S.wxRecords[i]); updateSun(); drawSpark(); tlLabel();
@@ -2066,6 +2100,7 @@ function restore(s) {
   for (const [id, v] of Object.entries(s.chk || {})) if ($('#' + id)) $('#' + id).checked = v;
   $('#whenWrap').classList.toggle('hidden', $('#timeMode').value !== 'custom');
   $('#tzWrap').classList.toggle('hidden', $('#timeMode').value !== 'custom');
+  $('#btnTimeNow').classList.toggle('hidden', $('#timeMode').value !== 'custom');
   $('#d_mode').dispatchEvent(new Event('change'));
   if (s.srcType) $(`#srcTabs [data-src="${s.srcType}"]`)?.click();
   if (s.chem) { const lib = CHEMICALS.find(c => c.id === s.chem.id); selectChem(lib || s.chem); }

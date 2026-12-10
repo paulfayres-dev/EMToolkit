@@ -299,7 +299,7 @@ Stability class is computed (Pasquill–Turner) from wind, solar altitude and cl
 
 **Hazards** — toxic cloud, flammable area (flash fire), vapour-cloud explosion, pool fire, jet fire, BLEVE fireball, mass explosion. Levels of concern: AEGL, RMP endpoint, IDLH or custom; % LEL; kW/m²; psi.
 
-**Results** — the map legend describes every active layer (zones, uncertainty band, particles, volume, ERG overlay). Map rotate/tilt buttons sit under the zoom control (or right-drag / Ctrl-drag). Glowing concentration field draped on the map; threat-zone contours with distance and area; wind-direction uncertainty envelope; animated release particles; 3-D terrain and terraced plume volume; source strength; burn-lethality probit distances; blast overpressure. **Threat at point** gives outdoor and indoor concentration-time curves, arrival time and dose at any location you click. A hover readout shows concentration or heat flux under the cursor.
+**Results** — the map legend describes every active layer (zones, uncertainty band, volume, ERG overlay). Map rotate/tilt buttons sit under the zoom control (or right-drag / Ctrl-drag). Glowing concentration field draped on the map; threat-zone contours with distance and area; wind-direction uncertainty envelope; 3-D terrain and terraced plume volume; source strength; burn-lethality probit distances; blast overpressure. **Threat at point** gives outdoor and indoor concentration-time curves, arrival time and dose at any location you click. A hover readout shows concentration or heat flux under the cursor.
 
 **Reference library** — per-chemical deep links (CAMEO, NIOSH NPG, PubChem, AEGL, ERG via Transport Canada's web ERG, eCFR, ECHA), ERG guide index, hazard classes, IMDG segregation terms and EmS fire schedules, and links into 49 CFR 171–177, IMDG/EmS/MFAG, IBC/IGC/IMSBC, 46 CFR, RMP, PSM, HAZWOPER, NFPA 921 and CSB.
 
@@ -482,7 +482,6 @@ ops.html, js/ops.js   Incident log
 js/icsforms.js        ICS form layouts built from the log
 js/main.js            app controller
 js/mapview.js         basemap styles, terrain, result layers
-js/particles.js       animated release particles
 js/weather.js         Open-Meteo, NWS, geocoding
 js/terrain.js         DEM sampler (Terrarium tiles)
 js/roughness.js       z₀ field from vector tiles
