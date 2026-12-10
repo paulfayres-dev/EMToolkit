@@ -66,6 +66,7 @@ function renderTop() {
   $('#me').value = me() || '';
   $('#dirNames').innerHTML = directory().names.map(n => `<option>${esc(n)}</option>`).join('');
   $('#lnOps').href = `ops.html${S.inc ? `?incident=${S.inc}` : ''}`;
+  for (const a of $$('#lnDecl, #lnDecl2')) a.href = `declarations.html${S.inc ? `?incident=${S.inc}` : ''}`;
   $('#exNote').innerHTML = isEx() ? '<p class="ffex"><b>EXERCISE.</b> Everything here belongs to this exercise.</p>' : '';
   const P = periods(), opt = P.map(p => `<option value="${p.id}">Operational Period ${p.n}: ${esc(when(p.start))} to ${esc(when(p.end))}</option>`).join('');
   if (!P.some(p => p.id === S.per)) S.per = (S.inc && currentPeriodOf(S.inc)?.id) || null;

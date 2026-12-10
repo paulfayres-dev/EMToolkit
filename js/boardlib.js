@@ -127,7 +127,8 @@ export function incidentPicture(i, data = {}, now = Date.now()) {
   const T = mine('tasks').filter(t => TASK_OPEN.includes(t.status));
   const ll = lifelinesNow(mine('lifelines')), unstable = Object.keys(LIFELINES).filter(k => ll[k]?.status === 'unstable');
   const R = mine('requests').filter(r => !['released', 'cancelled'].includes(r.status));
-  const D = mine('declarations');
+  // An exercise declaration never counts on a real incident.
+  const D = mine('declarations').filter(d => !d.exercise || !!i.exercise);
   const B = mine('boards'), rows = mine('boardrows');
   const red = B.reduce((n, b) => n + redRows(b, rows.filter(r => r.boardId === b.id)).length, 0);
   const L = mine('log').sort((a, b) => (b.at || '').localeCompare(a.at || ''));

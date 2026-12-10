@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Declarations · EM Toolkit</title>
+<meta name="description" content="Local disaster declarations under Texas Government Code 418.108 for every hazard, with their continuation and termination, burn ban and fireworks orders, the statutory clocks, filing and publicity records, draft templates, PDF, print, CSV and calendar.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='7' y='4' width='18' height='24' rx='2' fill='%230d131c' stroke='%23ffd166' stroke-width='2'/%3E%3Cpath d='M11 11h10M11 16h10M11 21h6' stroke='%23ffd166' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/cloud.css">
+<link rel="stylesheet" href="css/declarations.css">
+</head>
+<body class="clx dcpx">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="clwrap">
+  <h1>Declarations and orders</h1>
+  <p class="hint">Local disaster declarations by the County Judge or Mayor (Texas Government Code 418.108) for any hazard, their continuation and termination, burn ban orders (Local Government Code 352.081), fireworks orders (Local Government Code 352.051) and other orders. A drafting aid, not legal advice: the county attorney reviews every template before use.</p>
+  <div class="clwho">
+    <label>Show <select id="inc" aria-label="Incident"></select></label>
+    <label>You are <input id="me" list="dirNames" placeholder="Your name" autocomplete="off"></label>
+  </div>
+  <div id="migNote"></div>
+  <div id="alert"></div>
+
+  <section id="listView">
+    <section class="clsec">
+      <h2>Declarations and orders <span class="btns"><button class="small primary" id="bNew">+ New</button><button class="small" id="bCsv">CSV</button><button class="small" id="bIcs" title="Every deadline: lapse, fireworks end, burn ban end and continuation meetings">Calendar</button></span></h2>
+      <div class="dcfilter" role="group" aria-label="Filter">
+        <button class="small on" data-filter="all">All</button><button class="small" data-filter="active">In effect</button><button class="small" data-filter="draft">Drafts</button><button class="small" data-filter="ended">Ended</button>
+      </div>
+      <section class="cform hidden" id="f-new"></section>
+      <div id="list"></div>
+    </section>
+  </section>
+
+  <section id="detail" class="hidden"></section>
+
+  <details class="rhow"><summary>How this works and the rules it follows</summary>
+    <ol>
+      <li><b>Clocks start at signature,</b> not at drafting, sending or filing. A county or city disaster declaration lapses seven days after it is signed unless it is continued or renewed by or with the consent of the commissioners court (city council for a city) (Government Code 418.108(b)). Record each continuation with the date it runs to.</li>
+      <li><b>Fireworks:</b> a fireworks restriction in a 418.108 declaration that goes beyond Local Government Code 352.051 lasts 60 hours unless the county judge requests and the governor grants an extension (418.108(i)). A commissioners court order under 352.051 is a separate fireworks order here.</li>
+      <li><b>Filing and publicity:</b> the declaration, and any order ending it, is given prompt and general publicity and filed promptly with the county clerk (city secretary for a city) (418.108(c)). Record who did each and when.</li>
+      <li><b>Optional clauses:</b> evacuation (418.108(f)), control of ingress and egress (418.108(g)), and the higher penalty only when the emergency management plan adopts 418.173.</li>
+      <li><b>Burn ban</b> orders run 90 days from adoption unless the order sets an earlier end (Local Government Code 352.081). A real burn ban also updates the Firefighting page's burn ban card.</li>
+      <li>The page warns 24 hours before a lapse and shows <b>Lapsed</b> after. Every step goes on the incident log as a key decision when the record is tied to an incident, otherwise on the day-to-day log.</li>
+      <li><b>Names are typed, not verified.</b> There is no electronic signature: print, sign in ink, then record the signature here.</li>
+      <li><b>Exercise</b> records carry EXERCISE on screen, in print, on every PDF page and in file names, and never show on real dashboards.</li>
+      <li>Saved in this browser on this device. Use Backup in Settings to keep a copy.</li>
+    </ol>
+  </details>
+</main>
+<datalist id="dirNames"></datalist>
+<div id="toast" class="toast hidden" role="status"></div>
+<script type="module" src="js/declarations.js"></script>
+</body>
+</html>

@@ -54,7 +54,7 @@ const tile = ([icon, t, href, d]) => `<a class="ictile" href="${esc(withInc(href
 function toolsFor(a) {
   const L = {
     eoc: [['Open the EOC view', `index.html?view=eoc`], ['Situation Report', 'sitrep.html'], ['Control Room', 'control.html']],
-    policy: [['Policy Room', 'policy.html'], ['Declarations', 'sitrep.html']],
+    policy: [['Policy Room', 'policy.html'], ['Declarations', 'declarations.html']],
     jic: [['Joint Information Center', 'jic.html'], ['External Affairs', 'affairs.html'], ['Public Damage Reports', 'intake.html']],
     mac: [['MAC tools: Policy Room', 'policy.html'], ['Partner View', 'partner.html'], ['Agencies and Sharing', 'agencies.html'], ['Resource Requests', 'resources.html']],
   }[a.kind] || [];

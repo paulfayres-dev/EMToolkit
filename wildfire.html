@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wildland Fire · EM Toolkit</title>
+<meta name="description" content="Fire weather and danger for a Texas county or point: red flag status, the response plan category, KBDI, fuel moisture, FFWI, probability of ignition, active wildfires, and what is exposed in an area.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3c2 6 9 8 9 16a9 9 0 0 1-18 0c0-5 3-7 4-10 1 3 3 4 3 4s-1-6 2-10z' fill='%23ff6b00'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/wildfire.css">
+</head>
+<body class="wfx">
+<header class="topbar">
+  <a class="brand" href="./"></a>
+  <div class="top-actions">
+    <button class="ghost evgo" id="btnIncident" title="Start a Wildland fire incident and open the Incident page">Start an incident</button>
+  </div>
+</header>
+
+<main class="layout">
+  <aside class="panel left" id="leftCol">
+    <button class="rail" data-expand="left" title="Show setup"><span class="rail-chev">›</span><span class="rail-lbl">Setup</span></button>
+    <div class="ph"><h2>Setup</h2><div class="ph-actions"><button class="icon collapse" data-collapse="left" title="Collapse to the side">‹</button></div></div>
+    <div id="inputPanel">
+      <p class="wfmig hint hidden" id="migLine"></p>
+
+      <section class="card open">
+        <h2><span class="num">1</span> Location <span class="summary" id="sumLoc"></span></h2>
+        <div class="body">
+          <div class="wfseg" role="group" aria-label="Location by">
+            <button data-mode="county" class="on">County</button><button data-mode="point">Point</button>
+          </div>
+          <label id="countyWrap">Texas county<select id="county"></select></label>
+          <div id="pointWrap" class="hidden">
+            <div class="row two"><label>Latitude<input id="lat" type="number" step="0.0001"></label><label>Longitude<input id="lon" type="number" step="0.0001"></label></div>
+            <div class="row btns"><button id="btnPickPoint" class="toggle">Pick on the map</button></div>
+            <p class="hint">KBDI and the area scan use the county nearest the point.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="card open">
+        <h2><span class="num">2</span> Time <span class="summary" id="sumTime"></span></h2>
+        <div class="body">
+          <div class="wftime">
+            <div class="wftl-head"><b id="tlWhen">Now</b><span id="tlRel" class="wftl-rel"></span></div>
+            <input type="range" id="tlRange" min="0" max="0" value="0" aria-label="Forecast hour" disabled>
+            <div class="wftl-ends"><span id="tlStart"></span><span id="tlEnd"></span></div>
+          </div>
+          <div class="row btns"><button id="btnNow" type="button" class="small" disabled title="Showing the current hour">Now</button></div>
+          <p class="hint">Slide to a forecast hour (up to 78 hours). Now goes back to the current hour.</p>
+        </div>
+      </section>
+
+      <section class="card open">
+        <h2><span class="num">3</span> Fire danger and plan <span class="summary" id="sumPlan"></span></h2>
+        <div class="body">
+          <label>Today's NFDRS forecast fire danger</label>
+          <div class="wfdanger" id="dangerRow"></div>
+          <p class="hint">The plan's primary trigger (NFDRS, from the Energy Release Component and Burning Index). Read it off the <a href="https://twc.tamu.edu/tfs/rawsd/" target="_blank" rel="noopener">TFS forecast fire danger map</a> and set it here. TFS publishes it as a picture, not as data, so it is set by hand.</p>
+          <label>Treat as Red Flag</label>
+          <div class="wfseg" role="group" aria-label="Treat as Red Flag" id="rfRow">
+            <button data-rf="auto" class="on">Auto (NWS)</button><button data-rf="yes">Yes</button><button data-rf="no">No</button>
+          </div>
+          <p class="hint">Only an NWS-issued Red Flag Warning raises the plan level. Auto follows the NWS and ends when the warning expires. Yes stays on until you clear it; use Log this to record it.</p>
+          <label>Accentuating circumstances (plan page 2)</label>
+          <div id="circRow" class="wfcirc"></div>
+          <div class="row two"><label>Staffing from<input id="staffStart" value="12 pm"></label><label>to<input id="staffEnd" value="6 pm"></label></div>
+          <label>Response plan<select id="planSel"></select></label>
+          <label>Days since wetting rain<input id="rain" type="number" min="0" max="120" step="1" placeholder="Not set"></label>
+          <p class="hint">Not fetched: type it in. It adds up to 10 to the severity score.</p>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2><span class="num">4</span> Your own values <span class="summary" id="sumMan"></span></h2>
+        <div class="body">
+          <p class="hint" style="margin-top:0">Any value typed here replaces the forecast for the hour shown. Leave blank to use the feeds.</p>
+          <div class="row three">
+            <label>Temp °F<input id="mT" type="number" min="-20" max="125"></label>
+            <label>RH %<input id="mRH" type="number" min="1" max="100"></label>
+            <label>Wind mph<input id="mW" type="number" min="0" max="100"></label>
+          </div>
+          <div class="row two">
+            <label>Gust mph<input id="mG" type="number" min="0" max="120"></label>
+            <label>KBDI<input id="mK" type="number" min="0" max="800" step="5"></label>
+          </div>
+          <div class="row btns"><button id="btnClearMan" class="small">Clear my values</button></div>
+        </div>
+      </section>
+
+      <section class="card open">
+        <h2><span class="num">5</span> Map <span class="summary" id="sumMap"></span></h2>
+        <div class="body">
+          <div class="row checks"><label class="chk"><input type="checkbox" id="critOnly" checked> Critical facilities only</label></div>
+          <div class="row checks"><label class="chk"><input type="checkbox" id="showStruct" checked> Structures</label></div>
+          <p class="hint" id="structNote"></p>
+          <div class="row btns"><button id="btnScan" class="small">Scan the area (2 counties deep)</button></div>
+          <p class="hint" id="scanMsg"></p>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2><span class="num">6</span> Wildfire season</h2>
+        <div class="body"><ul class="wfseason" id="season"></ul></div>
+      </section>
+
+      <div class="runbar">
+        <button id="btnRun" class="run">↻ Refresh</button>
+        <div class="status" id="status">Ready</div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="mapwrap">
+    <div id="map"></div>
+    <div class="topstack">
+      <div class="maptools">
+        <button id="btnCircle" class="toggle" title="Click the map to draw a circle">◯ Circle</button>
+        <button id="btnPoly" class="toggle" title="Click points on the map, then Finish">⬠ Area</button>
+        <button id="btnFinish" class="hidden">Finish</button>
+        <label class="wfrad">Radius mi<input id="radius" type="number" min="0.1" max="50" step="0.1" value="1"></label>
+        <button id="btnClearArea" class="hidden">Clear</button>
+      </div>
+    </div>
+    <div class="wflegend" id="legend"></div>
+  </div>
+
+  <aside class="panel right" id="resultsPanel">
+    <button class="rail" data-expand="right" title="Show results"><span class="rail-chev">‹</span><span class="rail-lbl">Results</span></button>
+    <div class="ph"><h2>Results</h2><div class="ph-actions"><button class="icon collapse" data-collapse="right" title="Collapse to the side">›</button></div></div>
+    <div id="results" class="resbody"><div class="empty-state"><p>Pick a county or point, then Refresh.</p><p class="hint">Fire danger, red flag status, the response category, KBDI, fuel moisture and active fires show here.</p></div></div>
+    <!-- Fire spread model hookup point. Empty and hidden until the spread module mounts here. -->
+    <div id="spreadPanel" class="resbody wfspread" hidden></div>
+  </aside>
+</main>
+
+<div class="modal hidden" id="incModal" role="dialog" aria-modal="true" aria-labelledby="incTitle"><div class="modal-card">
+  <h3 id="incTitle">Start a wildland fire incident</h3>
+  <p class="hint" style="margin-top:0">Makes the incident the same way the Office home does, then opens the Incident page.</p>
+  <label>Name<input id="ni_name" autocomplete="off"></label>
+  <label>Location<input id="ni_loc" autocomplete="off" placeholder="Where, in words"></label>
+  <div class="row checks"><label class="chk"><input type="checkbox" id="ni_ex"> This is an exercise</label></div>
+  <div class="row btns"><button class="primary" id="ni_go">Start and open the incident</button><button id="ni_cancel">Cancel</button></div>
+</div></div>
+<div class="toast hidden" id="toast"></div>
+
+<script src="vendor/maplibre-gl.js"></script>
+<script type="module" src="js/wildfire.js"></script>
+</body>
+</html>

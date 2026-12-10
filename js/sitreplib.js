@@ -70,32 +70,10 @@ export function lifelinesNow(recs = []) {
 }
 
 // ── declarations ───────────────────────────────────────────────────────
-export const DECL_KINDS = {
-  county: { label: 'County disaster declaration', by: 'County Judge', local: true },
-  city: { label: 'City disaster declaration', by: 'Mayor', local: true },
-  governor: { label: "Governor's disaster proclamation", by: 'Governor' },
-  emergency: { label: 'Federal emergency declaration (EM)', by: 'President' },
-  major: { label: 'Major disaster declaration (DR)', by: 'President' },
-  sba: { label: 'SBA administrative declaration', by: 'SBA' },
-};
-export const LOCAL_DAYS = 7;
-/**
- * When a declaration ends: a local one lapses seven days after it was signed
- * or last renewed unless the governing body continues it (to the date it
- * sets); others run until ended.
- */
-export function declEnds(d) {
-  if (!live(d) || d.endedAt) return d?.endedAt || null;
-  if (!DECL_KINDS[d.kind]?.local) return d.until || null;
-  const last = [...(d.renewals || [])].sort((a, b) => (b.at || '').localeCompare(a.at || ''))[0];
-  if (last?.until) return last.until;
-  return d.signedAt ? new Date(Date.parse(d.signedAt) + LOCAL_DAYS * D).toISOString() : null;
-}
-export const declActive = (d, now = Date.now()) => live(d) && !d.endedAt && !!d.signedAt && Date.parse(d.signedAt) <= now && (() => { const e = declEnds(d); return !e || Date.parse(e) > now; })();
-/** Hours left on an active local declaration, or null. */
-export function hoursLeft(d, now = Date.now()) { const e = declEnds(d); return declActive(d, now) && e ? Math.round((Date.parse(e) - now) / H) : null; }
-/** A local declaration lapsing within `within` hours. */
-export const expiring = (d, now = Date.now(), within = 24) => !!DECL_KINDS[d?.kind]?.local && declActive(d, now) && hoursLeft(d, now) != null && hoursLeft(d, now) <= within;
+// The rules live in decllib.js (the Declarations page); re-exported here so
+// existing imports keep working.
+import { DECL_KINDS, LOCAL_DAYS, declEnds, declActive, hoursLeft, expiring } from './decllib.js';
+export { DECL_KINDS, LOCAL_DAYS, declEnds, declActive, hoursLeft, expiring };
 
 // ── TDEM-147: key local emergency management officials ────────────────
 export const ROLES_147 = {
