@@ -105,14 +105,13 @@ const SECTIONS = {
       <button class="danger" id="erase">Erase everything on this device…</button></div>`;
   },
   accounts() {
-    return `<h1>Accounts and sharing <span class="scope">Planned</span></h1>
-    <p class="lead">Not built yet. Nothing here signs you in or controls access, and nothing leaves this browser.</p>
+    return `<h1>Accounts and sharing</h1>
+    <p class="lead">Sign-in, agencies and roles live on the shared server. Most pages still keep their data in this browser; moving it to the server comes later.</p>
     <div class="stcard"><ul class="roadmap">
-      <li><b>Agency accounts and sign-in.</b> Each agency's data kept separate in a hosted database (Supabase).</li>
-      <li><b>Users and roles.</b> Agency administrators add people and set what they can change; agency settings move here.</li>
-      <li><b>Sharing between agencies.</b> An agency chooses which incidents, reports and facilities other agencies can see.</li>
-      <li><b>Messages between computers.</b> Today a message reaches people using the same browser; with accounts it reaches them wherever they sign in.</li><li><b>Live updates.</b> Entries made at the EOC appear on every connected screen.</li></ul>
-      <p class="hint">Records already carry the fields this needs (agency, sharing, timestamps, exercise flag, soft deletes), so nothing entered now will need re-entering.</p></div>`;
+      <li><b>Your account.</b> Name, password, two-step sign-in and signing out: <a href="account.html">Your account</a>.</li>
+      <li><b>Agencies, people and roles.</b> Admins invite people with a link (an email file to send from your own email program, or a copied link) and set roles: <a href="agencies.html">Agencies and sharing</a>.</li>
+      <li><b>Sharing between agencies.</b> Two agencies see each other's shared records only after both sign a sharing agreement.</li>
+      <li><b>Still to come.</b> Incidents, logs and messages stored on the server and shared by everyone in the agency; live updates across screens.</li></ul></div>`;
   },
 };
 

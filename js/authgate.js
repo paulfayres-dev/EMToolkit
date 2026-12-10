@@ -1,0 +1,257 @@
+// The sign-in gate. mountShell (js/shell.js) calls startGate() on every page
+// before the page draws. When sign-in is required, the page stays hidden
+// under a sign-in screen until the server says this account may use the
+// toolkit: a developer, or an active member of an active agency.
+//
+// The switch is EMT_REQUIRE_LOGIN below.
+//   false (now): pages open without sign-in, as they always have. A signed-in
+//                person still sees who they are, their agency and Sign out in
+//                the header. ?local=1 skips every server call (today's
+//                behavior exactly).
+//   true:        every toolkit page asks for sign-in. ?local=1 is ignored.
+// To switch: set EMT_REQUIRE_LOGIN = true in this file and publish the site.
+// Pages that always need sign-in (Account, Developer console) pass force.
+//
+// Hiding the page is not what protects data. The data on most pages lives
+// in this browser (js/store.js), and the server's row level security rules
+// protect everything stored on the server. The gate decides who gets the
+// toolkit's screens.
+import * as C from './cloud.js';
+import { esc } from './store.js';
+import { gateDecision, usable, ROLE_LABEL, emailOk } from './accountlib.js';
+import * as MFA from './mfa.js';
+
+/** The switch. false: pages open without sign-in. true: every toolkit page asks for it. */
+export const EMT_REQUIRE_LOGIN = false;
+
+const st = { required: false, allowUnlinked: false, decision: null, session: null, access: null, aal: null, error: null, busy: false, painters: new Set(), ready: null, listening: false };
+
+/** Login is required: the switch, or the test hook (which can only make the gate stricter). */
+export function loginRequired() { return EMT_REQUIRE_LOGIN || globalThis.__EMT_TEST_REQUIRE_LOGIN === true; }
+/** The gate's current state: decision, session, access (from the server), aal. */
+export function state() { return st; }
+/** Resolves when the first check is done. */
+export function ready() { return st.ready || Promise.resolve(st); }
+/** Call fn whenever the signed-in state changes (the header repaints its account part). */
+export function onChange(fn) { st.painters.add(fn); }
+const paint = () => st.painters.forEach(f => { try { f(); } catch { /* never break the page */ } });
+
+/** Start the gate for this page. force: the page always needs sign-in. allowUnlinked: any signed-in account may use it. */
+export function startGate({ force = false, allowUnlinked = false } = {}) {
+  if (st.ready) return st.ready;
+  st.required = force || loginRequired(); st.allowUnlinked = allowUnlinked;
+  injectCss();
+  const local = new URLSearchParams(location.search).get('local') === '1';
+  if (st.required) document.documentElement.classList.add('emt-gated');
+  else if (local) { st.decision = 'local'; return (st.ready = Promise.resolve(st)); }
+  else if (!C.hasStoredSession()) { st.decision = 'open'; return (st.ready = Promise.resolve(st)); }
+  return (st.ready = check());
+}
+
+const isNetwork = (e) => (typeof navigator !== 'undefined' && navigator.onLine === false) || /failed to fetch|networkerror|load failed|network request failed/i.test(e?.message || '');
+
+async function check() {
+  try { await C.loadLib(); } catch (e) {
+    st.error = e;
+    if (st.required) show('error');
+    return st;
+  }
+  listen();
+  st.session = await C.session().catch(() => null);
+  st.access = null; st.aal = null; st.error = null;
+  let offline = false;
+  if (st.session) {
+    st.aal = await MFA.level().catch(() => null);
+    try { st.access = await C.access({ fresh: true }); } catch (e) { st.error = e; offline = isNetwork(e); }
+  }
+  st.decision = gateDecision({ require: st.required, session: st.session, aal: st.aal, access: st.access, offline, allowUnlinked: st.allowUnlinked });
+  if (['open', 'offline', 'local'].includes(st.decision)) reveal(); else show(st.decision);
+  if (!st.access?.developer && C.viewAs()) C.setViewAs(null);   // never honored for anyone else
+  banner();
+  paint();
+  return st;
+}
+
+function listen() {
+  if (st.listening) return; st.listening = true;
+  // Sign out in one tab signs out every tab (Supabase tells the others; the storage event is a backstop).
+  const out = () => {
+    if (st.busy) return;
+    C.access.p = null; st.session = null; st.access = null;
+    if (st.required) { document.documentElement.classList.add('emt-gated'); show('signin', { note: 'You were signed out.' }); }
+    banner(); paint();
+  };
+  try {
+    C.onAuth((ev) => {
+      if (ev === 'SIGNED_OUT') out();
+      else if (ev === 'SIGNED_IN' && !st.busy && document.getElementById('emtGate')?.dataset.screen === 'signin') location.reload();
+    });
+  } catch { /* the library is missing: nothing to listen to */ }
+  window.addEventListener('storage', (e) => { if (e.key === C.AUTH_KEY && !e.newValue) out(); });
+}
+
+// ── the screen over the page ────────────────────────────────────────────
+function injectCss() {
+  if (document.getElementById('emtGateCss')) return;
+  const s = document.createElement('style');
+  s.id = 'emtGateCss';   // the hiding rule must apply at once, before css/auth.css arrives
+  s.textContent = 'html.emt-gated body > *:not(.emtgate):not(.emtbanner){visibility:hidden!important}';
+  document.head.append(s);
+  const l = document.createElement('link');
+  l.rel = 'stylesheet'; l.href = new URL('css/auth.css', document.baseURI).href;
+  document.head.append(l);
+}
+function reveal() {
+  document.documentElement.classList.remove('emt-gated');
+  document.getElementById('emtGate')?.remove();
+  if (st.decision === 'offline') toastNote('Offline: could not check your access with the server. Working from this device.');
+}
+function toastNote(msg) {
+  const n = document.createElement('div');
+  n.className = 'emtbanner emtoffline'; n.setAttribute('role', 'status'); n.textContent = msg;
+  document.body.append(n); setTimeout(() => n.remove(), 8000);
+}
+
+const LOGO = '<svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="9" fill="#0d131c" stroke="#4cc9f0" stroke-width="2"/><path d="M11 27 L20 11 L29 27 Z" fill="none" stroke="#ff9f1c" stroke-width="3" stroke-linejoin="round"/><circle cx="20" cy="22" r="2" fill="#ff3b5c"/></svg>';
+
+/** Show a screen: signin, mfa, notlinked, pending, suspended, error. optional: a sign-in the person can close. */
+function show(screen, { optional = false, note = '' } = {}) {
+  let g = document.getElementById('emtGate');
+  if (!g) {
+    g = document.createElement('div');
+    g.id = 'emtGate'; g.className = 'emtgate'; g.setAttribute('role', 'dialog'); g.setAttribute('aria-modal', 'true'); g.setAttribute('aria-labelledby', 'emtGateT');
+    document.body.append(g);
+    g.addEventListener('click', onClick); g.addEventListener('keydown', onKey);
+  }
+  g.dataset.screen = screen; g.dataset.optional = optional ? '1' : '';
+  const email = st.access?.email || st.session?.user?.email || '';
+  const who = email ? `<p class="emtwho">Signed in as <b>${esc(email)}</b></p>` : '';
+  const out = '<div class="emtbtns"><button data-g="signout">Sign out</button><button data-g="recheck">Check again</button></div>';
+  const body = {
+    signin: () => `<h1 id="emtGateT">Sign in to EM Toolkit</h1>
+      ${note ? `<p class="emtnote">${esc(note)}</p>` : ''}
+      <form class="emtform" data-g="pwform" novalidate>
+        <label>Email<input id="emtEmail" type="email" autocomplete="username" required></label>
+        <label>Password<input id="emtPw" type="password" autocomplete="current-password" required></label>
+        <button class="primary" type="submit" id="emtSignIn">Sign in</button>
+      </form>
+      <div class="emtlinks"><button class="linkish" data-g="otp">Email me a sign-in link</button><button class="linkish" data-g="forgot">Forgot password</button></div>
+      <p class="emtmsg" id="emtMsg" role="status"></p>
+      <p class="emtsmall">No account? Accounts come only from an invite. Ask your agency's admin to send you one.</p>
+      ${optional ? '<div class="emtbtns"><button data-g="close">Not now</button></div>' : ''}`,
+    mfa: () => `<h1 id="emtGateT">One more step</h1>${who}${MFA.codeFormHTML('emtMfa', { title: 'Authenticator code', note: 'Your account uses two-step sign-in. Type the 6-digit code your authenticator app shows for EM Toolkit.' })}${out}`,
+    notlinked: () => `<h1 id="emtGateT">Your account is not linked to an agency yet</h1>${who}
+      <p>To use EM Toolkit, your agency's admin sends you an invite link. Open it while signed in with this email, and your account joins the agency.</p>${out}`,
+    pending: () => `<h1 id="emtGateT">Waiting for approval</h1>${who}
+      <p>You asked to join ${esc((st.access?.memberships || []).filter(m => m.status === 'pending').map(m => m.name).join(', '))}. An admin of that agency has to approve you, or send you an invite link.</p>${out}`,
+    suspended: () => `<h1 id="emtGateT">Your agency's access is paused</h1>${who}
+      <p>${esc((st.access?.memberships || []).filter(m => m.status === 'active').map(m => m.name).join(', '))} is suspended in EM Toolkit, so its members cannot sign in to it. Contact your agency's leadership or the EM Toolkit developer.</p>${out}`,
+    error: () => `<h1 id="emtGateT">Could not check your access</h1>${who}
+      <p class="emtnote">${esc(st.error?.message || 'The server did not answer.')}</p>${out}`,
+  }[screen]();
+  g.innerHTML = `<div class="emtcard">${LOGO}${body}</div>`;
+  setTimeout(() => (g.querySelector('#emtEmail') || g.querySelector('#emtMfaCode') || g.querySelector('button'))?.focus(), 0);
+}
+const msg = (t, err) => { const m = document.getElementById('emtMsg') || document.getElementById('emtMfaErr'); if (m) { m.textContent = t; m.classList.toggle('err', !!err); } };
+
+async function onClick(e) {
+  if (e.target.closest('#emtMfaGo')) { mfaGo(); return; }
+  const b = e.target.closest('[data-g]'); if (!b || b.tagName === 'FORM') return;
+  const g = b.dataset.g, email = document.getElementById('emtEmail')?.value.trim() || '';
+  if (g === 'close') { document.getElementById('emtGate')?.remove(); return; }
+  if (g === 'signout') { st.busy = true; await C.signOut().catch(() => {}); location.reload(); return; }
+  if (g === 'recheck') { location.reload(); return; }
+  if (g === 'otp' || g === 'forgot') {
+    if (!emailOk(email)) { msg('Type your email first.', true); document.getElementById('emtEmail')?.focus(); return; }
+    b.disabled = true;
+    try {
+      if (g === 'otp') { await C.signIn(email, location.href.split('#')[0]); msg('If this email has an account, a sign-in link is on its way. Open it in this browser.'); }
+      else { await C.sendReset(email); msg('If this email has an account, a link to set a new password is on its way. It works for one hour.'); }
+    } catch (er) { msg(er.message, true); } finally { b.disabled = false; }
+  }
+}
+function onKey(e) {
+  if (e.key === 'Enter' && e.target.id === 'emtMfaCode') { e.preventDefault(); mfaGo(); }
+  if (e.key === 'Escape' && document.getElementById('emtGate')?.dataset.optional) document.getElementById('emtGate').remove();
+}
+document.addEventListener('submit', async (e) => {
+  if (!e.target.matches?.('form[data-g="pwform"]')) return;
+  e.preventDefault();
+  const email = document.getElementById('emtEmail').value.trim(), pw = document.getElementById('emtPw').value;
+  if (!emailOk(email) || !pw) { msg('Type your email and password.', true); return; }
+  const btn = document.getElementById('emtSignIn'); btn.disabled = true; st.busy = true;
+  try {
+    await C.signInPassword(email, pw);
+    const lv = await MFA.level().catch(() => null);
+    if (lv && lv.nextLevel === 'aal2' && lv.currentLevel !== 'aal2') { st.session = await C.session(); show('mfa', { optional: document.getElementById('emtGate')?.dataset.optional === '1' }); st.busy = false; return; }
+    done();
+  } catch (er) { msg(er.message, true); st.busy = false; } finally { btn.disabled = false; }
+});
+async function mfaGo() {
+  const code = document.getElementById('emtMfaCode')?.value;
+  st.busy = true;
+  try {
+    const { verified } = await MFA.factors();
+    if (!verified.length) throw new Error('No authenticator is set up for this account.');
+    await MFA.verify(verified[0].id, code);
+    done();
+  } catch (er) { msg(er.message, true); st.busy = false; }
+}
+/** Signed in: a required gate reloads the page so it draws for this account; an optional one just closes. */
+function done() {
+  if (st.required) { location.reload(); return; }
+  document.getElementById('emtGate')?.remove();
+  st.ready = null; st.busy = false; startGate({ allowUnlinked: st.allowUnlinked });
+}
+
+/** Open the sign-in screen from the header (when sign-in is optional). */
+export async function openSignIn() {
+  try { await C.loadLib(); } catch (e) { alert(e.message); return; }
+  listen();
+  show('signin', { optional: !st.required });
+}
+
+// ── the header's account part (inside the profile menu) ─────────────────
+/** HTML for the top of the profile menu: who is signed in, the agency (with a switcher), links, Sign out. */
+export function accountMenuHTML() {
+  if (st.decision === 'local') return '<div class="shacct"><span class="shacct-note">Local mode (?local=1): no sign-in, nothing goes to the server.</span></div>';
+  if (!st.session) {
+    return `<div class="shacct"><button class="shacct-btn" data-emt-acct="signin">Sign in</button>${st.required ? '' : '<span class="shacct-note">Optional for now: this page works on this device without it.</span>'}</div>`;
+  }
+  const a = st.access, email = a?.email || st.session.user?.email || '';
+  const act = usable(a?.memberships);
+  let curId = null; try { curId = localStorage.getItem('emt:cloudAgency'); } catch { /* none */ }
+  const cur = act.find(m => m.agency_id === curId) || act.find(m => m.role !== 'partner') || act[0];
+  const va = a?.developer ? C.viewAs() : null;
+  const agencyLine = !a ? '<span class="shacct-note">Could not reach the server to check your agency.</span>'
+    : act.length > 1 ? `<label class="shacct-ag">Agency<select data-emt-acct="agency" aria-label="Working as agency">${act.map(m => `<option value="${esc(m.agency_id)}"${m === cur ? ' selected' : ''}>${esc(m.name)} (${esc(ROLE_LABEL[m.role] || m.role)})</option>`).join('')}</select></label>`
+    : cur ? `<span class="shacct-ag1">${esc(cur.name)} · ${esc(ROLE_LABEL[cur.role] || cur.role)}</span>`
+    : `<span class="shacct-note">${a.developer ? 'No agency membership (developer)' : 'Not linked to an agency yet'}</span>`;
+  return `<div class="shacct">
+    <span class="shacct-email">${esc(email)}</span>
+    ${a?.developer ? `<span class="shacct-dev">Developer${a.developer_ready ? ' · MFA verified' : ' · verify MFA for developer access'}</span>` : ''}
+    ${va ? `<span class="shacct-va">Viewing as ${esc(ROLE_LABEL[va.role] || va.role)} in ${esc(va.agency_name || '')}</span>` : ''}
+    ${agencyLine}
+    <div class="shacct-links"><a href="account.html">Your account</a>${a?.developer ? '<a href="admin.html">Developer console</a>' : ''}<button class="shacct-btn" data-emt-acct="signout">Sign out</button></div>
+  </div>`;
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest?.('[data-emt-acct]'); if (!b || b.tagName === 'SELECT') return;
+  if (b.dataset.emtAcct === 'signin') { e.preventDefault(); openSignIn(); }
+  if (b.dataset.emtAcct === 'signout') { e.preventDefault(); st.busy = true; await C.signOut().catch(() => {}); C.setViewAs(null); location.reload(); }
+  if (b.dataset.emtAcct === 'stopva') { C.setViewAs(null); location.reload(); }
+});
+document.addEventListener('change', (e) => {
+  if (e.target.matches?.('select[data-emt-acct="agency"]')) { C.setAgency(e.target.value); location.reload(); }
+});
+
+/** The "View as" banner: shown only for a developer the server confirmed this page load. */
+function banner() {
+  document.getElementById('emtVa')?.remove();
+  const va = st.access?.developer ? C.viewAs() : null;
+  if (!va) return;
+  const b = document.createElement('div');
+  b.id = 'emtVa'; b.className = 'emtbanner emtva'; b.setAttribute('role', 'status');
+  b.innerHTML = `<b>Viewing as ${esc(ROLE_LABEL[va.role] || va.role)} in ${esc(va.agency_name || 'an agency')}.</b> <span>Screens show what that role would see. The server still applies your own developer access.</span> <button data-emt-acct="stopva">Stop</button>`;
+  document.body.append(b);
+}

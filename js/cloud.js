@@ -7,6 +7,7 @@
 // The URL and publishable key are meant to be public; the row level security
 // rules in supabase/migrations are what protect the data.
 /* global supabase */
+import { viewAsMembership } from './accountlib.js';
 export const SUPABASE_URL = 'https://ocpbrjypciqerbdlchue.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_nC5Y9QiNO_nE3tDjDy-osw_nus2SNqa';
 export const CLOUD_NOTE = 'Stored on the shared server, not just this browser. You see your own agency and the agencies yours has a signed sharing agreement with.';
@@ -24,13 +25,58 @@ const fail = (error) => { if (error) throw new Error(error.message || String(err
 export async function session() { const { data, error } = await db().auth.getSession(); fail(error); return data.session; }
 export async function user() { return (await session())?.user || null; }
 export function onAuth(cb) { return db().auth.onAuthStateChange((ev, s) => cb(ev, s)); }
-/** Email a one-time sign-in link that comes back to this page. */
-export async function signIn(email) {
-  const back = location.href.split('#')[0].split('?')[0];
-  const { error } = await db().auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: back, shouldCreateUser: true } });
-  fail(error);
+/** Email a one-time sign-in link that comes back to this page. It never makes an account:
+ *  accounts come only from an invite. `back` keeps the query (the accept page needs ?t=). */
+export async function signIn(email, back = location.href.split('#')[0].split('?')[0]) {
+  const { error } = await db().auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: back, shouldCreateUser: false } });
+  // An email with no account answers "Signups not allowed for otp". Say the same thing
+  // either way, so the form does not tell strangers which emails have accounts.
+  if (error && !/signups? not allowed|not found|user not/i.test(error.message || '')) fail(error);
 }
-export async function signOut() { const { error } = await db().auth.signOut(); fail(error); }
+export async function signInPassword(email, password) {
+  const { data, error } = await db().auth.signInWithPassword({ email: email.trim(), password });
+  if (error) throw new Error(/invalid login|invalid credentials/i.test(error.message || '') ? 'Email or password is wrong.' : (/not confirmed/i.test(error.message || '') ? 'This account is not finished yet. Open the invite link from your email.' : error.message));
+  return data.session;
+}
+/** Email a password reset link that opens reset.html. Asked through a one-off client in
+ *  implicit mode, so the link also works when opened on another device. */
+export async function sendReset(email, to = new URL('reset.html', location.href).href) {
+  const tmp = globalThis.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { flowType: 'implicit', persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'emt-reset-request' } });
+  const { error } = await tmp.auth.resetPasswordForEmail(email.trim(), { redirectTo: to });
+  if (error && (error.status === 429 || /rate|too many/i.test(error.message || ''))) throw new Error('Too many requests. Wait a minute and try again.');
+}
+export async function signOut(scope = 'local') { const { error } = await db().auth.signOut({ scope }); fail(error); access.p = null; }
+
+/** Where Supabase keeps the session in this browser. */
+export const AUTH_KEY = `sb-${new URL(SUPABASE_URL).hostname.split('.')[0]}-auth-token`;
+export function hasStoredSession() { try { return !!localStorage.getItem(AUTH_KEY); } catch { return false; } }
+/** Load vendor/supabase.js when a page did not include it (the sign-in gate on local pages). */
+export function loadLib() {
+  if (globalThis.supabase?.createClient) return Promise.resolve();
+  return loadLib.p ||= new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = new URL('vendor/supabase.js', document.baseURI).href;
+    s.onload = () => res(); s.onerror = () => { loadLib.p = null; rej(new Error('The sign-in library did not load. Check the connection and reload.')); };
+    document.head.append(s);
+  });
+}
+/** Who I am to the server: developer or not, MFA level, every membership. Once per page load. */
+export function access({ fresh = false } = {}) {
+  if (fresh) access.p = null;
+  return access.p ||= rpc('my_access').catch((e) => { access.p = null; throw e; });
+}
+/** Call an edge function as the signed-in person (or anonymously). Returns { status, body }. */
+export async function fn(name, body, { anon = false } = {}) {
+  const tok = anon ? null : (await session())?.access_token;
+  const r = await fetch(`${SUPABASE_URL}/functions/v1/${name}`, { method: 'POST',
+    headers: { 'content-type': 'application/json', apikey: SUPABASE_KEY, ...(tok ? { authorization: `Bearer ${tok}` } : {}) }, body: JSON.stringify(body) });
+  let out = null; try { out = await r.json(); } catch { /* not json */ }
+  return { status: r.status, body: out };
+}
+
+/** "View as" (developer only): kept for this tab, honored only after the server says this account is a developer. */
+export function viewAs() { try { return JSON.parse(sessionStorage.getItem('emt:viewAs') || 'null'); } catch { return null; } }
+export function setViewAs(v) { try { if (v) sessionStorage.setItem('emt:viewAs', JSON.stringify(v)); else sessionStorage.removeItem('emt:viewAs'); } catch { /* none */ } }
 
 export async function rpc(fn, args = {}) { const { data, error } = await db().rpc(fn, args); fail(error); return data; }
 export async function select(table, build = (q) => q) { const { data, error } = await build(db().from(table).select('*')); fail(error); return data || []; }
@@ -38,10 +84,13 @@ export async function insert(table, row) { const { data, error } = await db().fr
 export async function update(table, match, row) { let q = db().from(table).update(row); for (const [k, v] of Object.entries(match)) q = q.eq(k, v); const { data, error } = await q.select(); fail(error); if (!data?.length) throw new Error('Not saved: you may not have permission to change this.'); return data[0]; }
 export async function remove(table, match) { let q = db().from(table).delete(); for (const [k, v] of Object.entries(match)) q = q.eq(k, v); const { error } = await q; fail(error); }
 
-/** My memberships with each agency, after turning any invites to my email into memberships. */
+/** My memberships with each agency, after turning any old email invites into memberships.
+ *  A developer using "View as" gets the one membership they chose to look through instead. */
 export async function myAgencies() {
   await rpc('accept_invites').catch(() => 0);
   const u = await user(); if (!u) return [];
+  const va = viewAs();
+  if (va) { const a = await access().catch(() => null); const m = viewAsMembership(a, va); if (m) return [m]; }
   const { data, error } = await db().from('memberships').select('agency_id, role, status, agencies(id, name, kind, county, status)').eq('user_id', u.id);
   fail(error);
   return (data || []).map(m => ({ ...m, agency: m.agencies })).sort((a, b) => (a.status !== 'active') - (b.status !== 'active') || a.agency.name.localeCompare(b.agency.name));

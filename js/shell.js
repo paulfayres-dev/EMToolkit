@@ -13,6 +13,7 @@ import { localInput } from './when.js';
 import { LEVELS, current as eocNow, exerciseStatus, levelShort, levelText } from './eocstatus.js';
 import { active as activeOf, summary as actSummary } from './activation.js';
 import { menuGroups, searchItems } from './nav.js';
+import { startGate, accountMenuHTML, onChange as onAccountChange } from './authgate.js';
 
 export const APP_NAME = 'EM Toolkit';
 export const MODULES = [
@@ -26,6 +27,8 @@ export const MODULES = [
   { id: 'sitrep', label: 'Situation Report', href: 'sitrep.html', icon: '📋', incident: true },
   { id: 'declarations', label: 'Declarations', href: 'declarations.html', icon: '📜' },
   { id: 'briefings', label: 'Briefings', href: 'briefings.html', icon: '✉' },
+  { id: 'account', label: 'Your account', href: 'account.html', icon: '👤' },
+  { id: 'admin', label: 'Developer console', href: 'admin.html', icon: '🛠' },
   { id: 'boards', label: 'Plays & Boards', href: 'boards.html', icon: '▦', incident: true },
   { id: 'control', label: 'Control Room', href: 'control.html', icon: '🖥' },
   { id: 'policy', label: 'Policy Room', href: 'policy.html', icon: '📺', incident: true },
@@ -115,10 +118,12 @@ function bindMenu(menu, module) {
  * Put the toolkit brand, module switcher and profile menu into the page header.
  * `header` is the page's header element; the element matching `brandSel` is replaced.
  */
-export function mountShell({ module, header = document.querySelector('header'), brandSel = '.brand', after } = {}) {
+export function mountShell({ module, header = document.querySelector('header'), brandSel = '.brand', after, requireLogin = false, allowUnlinked = false } = {}) {
+  // The sign-in gate goes first, so a page that needs sign-in stays hidden until it passes (js/authgate.js).
+  startGate({ force: requireLogin, allowUnlinked });
   if (!header) return;
   document.body.classList.add('shelled');
-  const cur = MODULES.find(m => m.id === module) || ({ settings: { label: 'Settings', icon: '⚙' }, reunify: { label: 'Family Reunification', icon: '🤝' }, jobaid: { label: 'ESF Job Aids', icon: '📘' } })[module] || null;
+  const cur = MODULES.find(m => m.id === module) || ({ settings: { label: 'Settings', icon: '⚙' }, reunify: { label: 'Family Reunification', icon: '🤝' }, jobaid: { label: 'ESF Job Aids', icon: '📘' }, admin: { label: 'Developer console', icon: '🛠' }, account: { label: 'Your account', icon: '👤' } })[module] || null;
   const brand = document.createElement('div');
   brand.className = 'shbrandwrap';
   brand.innerHTML = `<a class="shbrand" href="./" title="${APP_NAME} home">${LOGO}<span class="shname">${APP_NAME}</span></a>
@@ -187,6 +192,7 @@ export function mountShell({ module, header = document.querySelector('header'), 
   incTick(); store.on('activations', incTick); store.on('incidents', incTick); store.on('settings', incTick);
   window.addEventListener('storage', (e) => { if (e.key?.startsWith('emt:eocstatus')) eocTick(); });
   renderAvatar(av); badge();
+  onAccountChange(() => renderAvatar(av));
   store.on('settings', () => { renderAvatar(av); badge(); });
   store.on('messages', badge); store.on('roster', badge); store.on('tasknotes', badge); store.on('org', badge);
   window.addEventListener('storage', (e) => { if (e.key === 'emt:settings') { renderAvatar(av); badge(); } });
@@ -211,6 +217,8 @@ export function mountShell({ module, header = document.querySelector('header'), 
       m.style.maxHeight = `${innerHeight - Math.max(8, r.bottom + 6) - 10}px`;
     }
     m.classList.remove('hidden'); b.setAttribute('aria-expanded', 'true');
+    // A right-aligned menu whose button wrapped to the left edge would open off screen: align it left instead.
+    if (m.classList.contains('shright')) { m.style.left = m.style.right = ''; if (m.getBoundingClientRect().left < 8) { m.style.left = '0'; m.style.right = 'auto'; } }
     if (m === navMenu) setTimeout(() => m.querySelector('.shsearch input')?.focus(), 0);
   };
   // "/" opens the tool menu with the search box ready, unless you are typing in a field.
@@ -231,8 +239,8 @@ function renderAvatar(av) {
   const btn = av.querySelector('.shavbtn');
   btn.innerHTML = ini ? `<span>${esc(ini)}</span>` : '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="currentColor"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" fill="currentColor"/></svg>';
   btn.setAttribute('aria-label', p.name ? `Profile: ${p.name}` : 'Profile and settings');
-  av.querySelector('.shmenu').innerHTML = `
-    <div class="shwho"><b>${esc(p.name || 'No profile yet')}</b><span>${esc([p.title, p.agency].filter(Boolean).join(' · ') || 'Add your name so logs and forms are credited to you')}</span><span class="shdev">No sign-in yet: profile is saved on this device</span></div>
+  av.querySelector('.shmenu').innerHTML = `${accountMenuHTML()}
+    <div class="shwho"><b>${esc(p.name || 'No profile yet')}</b><span>${esc([p.title, p.agency].filter(Boolean).join(' · ') || 'Add your name so logs and forms are credited to you')}</span><span class="shdev">This profile is saved on this device</span></div>
     <div class="shgrp">You</div>
     <a role="menuitem" href="settings.html#profile">Profile</a>
     <a role="menuitem" href="settings.html#preferences">Preferences</a>
@@ -240,7 +248,8 @@ function renderAvatar(av) {
     <a role="menuitem" href="settings.html#agency">Agency settings</a>
     <a role="menuitem" href="settings.html#data">Data and backup</a>
     <div class="shgrp">Administration</div>
-    <a role="menuitem" href="settings.html#accounts">Accounts and sharing <span class="shsoon">planned</span></a>`;
+    <a role="menuitem" href="agencies.html">Agencies and sharing</a>
+    <a role="menuitem" href="account.html">Your account</a>`;
 }
 
 // ── Log activity: one button in the header, any page, any phase ────────────

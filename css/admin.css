@@ -1,0 +1,24 @@
+/* Developer console */
+.adwrap { max-width: 1100px; }
+.adswitch { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; padding: 8px 12px; margin: 8px 0 14px; border-radius: 8px; font-size: 12.5px;
+  border: 1px solid rgba(255, 209, 102, .4); border-left: 4px solid #ffd166; background: rgba(255, 209, 102, .06); }
+.adswitch.on { border-color: rgba(61, 220, 151, .4); border-left-color: #3ddc97; background: rgba(61, 220, 151, .06); }
+.adswitch details { flex-basis: 100%; }
+.adswitch summary { cursor: pointer; color: var(--accent); }
+.adswitch code, .addel code { font-family: var(--mono); font-size: 12px; background: rgba(0, 0, 0, .3); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+.adtabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 12px; }
+.adtabs button { font-size: 12.5px; padding: 6px 12px; }
+.adtabs button.on { background: rgba(76, 201, 240, .16); border-color: var(--accent); }
+.adgrid { display: grid; grid-template-columns: 2fr 1.4fr 1fr .6fr; gap: 8px; margin: 0 0 8px; }
+.adgrid.two { grid-template-columns: 1fr 1fr; }
+.adgrid label, .addel label { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--muted); }
+.adgrid input, .adgrid select, .addel input, .clwho > input[type=search] { background: rgba(5, 9, 14, .6); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; color: var(--text); font: inherit; min-width: 0; width: 100%; }
+@media (max-width: 720px) { .adgrid, .adgrid.two { grid-template-columns: 1fr; } }
+.adtable tr.sel td { background: rgba(76, 201, 240, .06); }
+.addetail h3 { font-size: 13px; margin: 16px 0 6px; }
+.addetail > h2 .ast { text-transform: none; letter-spacing: 0; }
+.addel { margin: 6px 0 10px; padding: 10px 12px; border: 1px solid rgba(255, 59, 92, .45); border-left: 4px solid #ff3b5c; border-radius: 8px; background: rgba(255, 59, 92, .06); font-size: 12.5px; }
+.addel ul { margin: 4px 0 8px 18px; padding: 0; }
+.addel .btns { display: flex; gap: 6px; margin-top: 8px; }
+.btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.clsec > h2 .btns { margin-left: auto; }
