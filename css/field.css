@@ -134,7 +134,7 @@ body.picking #map canvas { cursor: crosshair !important; }
   .fpanel { border: 0; }
   .typegrid { grid-template-columns: repeat(2, 1fr); }
   .typegrid button { min-height: 42px; font-size: 13px; }
-  .mobtabs { display: grid; grid-template-columns: repeat(4, 1fr); position: fixed; left: 0; right: 0; bottom: 0; height: 52px; z-index: 30;
+  .mobtabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; height: 52px; z-index: 30;
     background: var(--panel-solid); border-top: 1px solid var(--line); }
   .mobtabs button { background: transparent; border: 0; color: var(--muted); font-weight: 600; }
   .mobtabs button.on { color: var(--text); box-shadow: 0 -2px 0 var(--accent) inset; }

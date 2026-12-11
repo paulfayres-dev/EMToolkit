@@ -111,7 +111,7 @@ body.exercise .olayout { top: 80px; }
   .ent .acts { display: flex; position: static; grid-column: 2; margin-top: 4px; }
 }
 .otabs button { padding: 6px 2px; font-size: 11.5px; }
-@media (max-width: 900px) { .ops .mobtabs { grid-template-columns: repeat(6, 1fr); } .ops .mobtabs button { font-size: 12px; } }
+@media (max-width: 900px) { .ops .mobtabs { grid-template-columns: repeat(6, minmax(0, 1fr)); } .ops .mobtabs button { font-size: 12px; min-width: 0; padding: 0 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
 .picklist { display: flex; flex-direction: column; gap: 3px; max-height: 210px; overflow-y: auto; border: 1px solid var(--line); border-radius: 9px; padding: 4px; }
 .pick { display: flex; align-items: center; gap: 7px; margin: 0; padding: 5px 6px; border-radius: 7px; color: var(--text); font-size: 12.5px; cursor: pointer; flex-wrap: wrap; }
 .pick:hover { background: rgba(255, 255, 255, .04); }
