@@ -122,7 +122,7 @@ function deleteIncident() {
   store.remove('incidents', S.incId);
   $('#incModal').classList.add('hidden');
   const next = incidents()[0];
-  if (next) selectIncident(next.id); else { S.incId = null; S.inc = null; openIncModal(true); }
+  if (next) selectIncident(next.id); else { S.incId = null; S.inc = null; renderIncSel(); renderAll(); }
 }
 function nextSeq() {
   const inc = store.get('incidents', S.incId);
@@ -691,7 +691,7 @@ function filtered() {
 function renderLog() {
   $('#nLog').textContent = S.reports.length;
   const rows = filtered();
-  if (!S.incId) { $('#logList').innerHTML = '<div class="emptyhint">Start an incident to log reports.</div>'; return; }
+  if (!S.incId) { $('#logList').innerHTML = '<div class="emptyhint">No incident is open. Reports go with an incident.<div style="margin-top:10px"><button class="primary" type="button" data-startinc>Start an incident</button></div></div>'; return; }
   if (!rows.length) { $('#logList').innerHTML = `<div class="emptyhint">${S.reports.length ? 'No reports match the filters.' : 'No reports yet. Pick a type, set a location, and save.'}</div>`; return; }
   $('#logList').innerHTML = rows.map(r => {
     const t = typeOf(r.type), life = typeOf(r.type).life || r.trapped || r.injured || r.fatalities;
@@ -1439,7 +1439,8 @@ function wire() {
   $('#btnNewInc').addEventListener('click', () => openIncModal(true));
   $('#btnEditInc').addEventListener('click', () => S.inc ? openIncModal(false) : openIncModal(true));
   $('#inc_save').addEventListener('click', saveIncident);
-  $('#inc_cancel').addEventListener('click', () => { $('#incModal').classList.add('hidden'); if (!S.incId) { $('#inc_name').value ||= ''; saveIncident(); } });
+  $('#inc_cancel').addEventListener('click', () => $('#incModal').classList.add('hidden'));
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-startinc]')) openIncModal(true); });
   $('#inc_del').addEventListener('click', deleteIncident);
 
   $('#btnImport').addEventListener('click', () => { $('#impOut').textContent = ''; $('#impFile').value = ''; $('#impModal').classList.remove('hidden'); });
@@ -1507,7 +1508,7 @@ wire();
   const all = incidents();
   const pick = all.find(i => i.id === want) || all.find(i => i.id === store.settings().lastIncident) || all.find(i => i.status !== 'closed') || all[0];
   if (pick) selectIncident(pick.id);
-  else { renderIncSel(); renderAll(); openIncModal(true); }
+  else { renderIncSel(); renderAll(); }  // no incident: never open the form on its own
   if (new URL(location.href).searchParams.get('new') === '1') openIncModal(true);
 }
 mountShell({ module: 'field' });

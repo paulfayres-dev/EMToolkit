@@ -241,7 +241,7 @@ function itemHTML(i) {
 function renderFeed(scroll) {
   const f = $('#feed');
   const atBottom = f.scrollHeight - f.scrollTop - f.clientHeight < 80;
-  if (!S.incId) { f.innerHTML = '<div class="emptyhint">Start an incident to begin the log.</div>'; return; }
+  if (!S.incId) { f.innerHTML = `<div class="emptyhint">${incidents().length ? 'Pick an incident above, or start a new one.' : 'No incident is open. The log starts when an incident does.'}<div style="margin-top:10px"><button class="primary" data-startinc>Start an incident</button></div></div>`; return; }
   const all = feedItems(), v = logView();
   renderLogTools(all);
   const items = all.filter(i => !v.hide.includes(i.sec));
@@ -829,7 +829,8 @@ function wire() {
   $('#inc_save').addEventListener('click', () => saveIncident());
   $('#inc_go').addEventListener('click', () => saveIncident(true));
   $('#inc_type').addEventListener('change', incFlowHint);
-  $('#inc_cancel').addEventListener('click', () => { if (!S.incId) saveIncident(); else $('#incModal').classList.add('hidden'); });
+  $('#inc_cancel').addEventListener('click', () => $('#incModal').classList.add('hidden'));
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-startinc]')) openIncModal(true); });
   $('#opChip').addEventListener('click', openOpModal);
   $('#op_close').addEventListener('click', () => $('#opModal').classList.add('hidden'));
   $('#opModal').addEventListener('click', (e) => { if (e.target.id === 'opModal') $('#opModal').classList.add('hidden'); });
@@ -984,7 +985,7 @@ setKind('update');
   const want = new URL(location.href).searchParams.get('incident');
   const all = incidents();
   const pick = all.find(i => i.id === want) || all.find(i => i.id === store.settings().lastIncident) || all.find(i => i.status !== 'closed') || all[0];
-  if (pick) selectIncident(pick.id); else { renderAll(); openIncModal(true); }
+  if (pick) selectIncident(pick.id); else renderAll();  // no incident: show the empty log, never open the form on its own
   const q = new URL(location.href).searchParams;
   if (q.get('new') === '1') { S.newExercise = q.get('exercise') === '1'; openIncModal(true); S.newExercise = false; }
   const ht = location.hash.slice(1);
