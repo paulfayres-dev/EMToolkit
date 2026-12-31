@@ -24,6 +24,7 @@ import { agency as myAgency } from './agency.js';
 import { buildEml, EMAIL_NOTE } from './brieflib.js';
 import { encode, toSvg } from './qr.js';
 import * as W from './wfreadylib.js';
+import * as BB from './burnban.js';
 import { pickStore, DEFAULT_SETTINGS } from './wfcloud.js';
 
 mountShell({ module: 'wfready' });
@@ -213,6 +214,12 @@ function renderResources() {
 $('#res').addEventListener('click', (e) => { const b = e.target.closest('[data-status]'); if (b) openModal('status', b.dataset.status); });
 
 function checklistItems() { return W.checklistFor(cat().catIdx ?? 0, S.set.checklist); }
+/** Under "Consider a burn ban": the next agenda deadline from the Burn ban watch on this device. */
+function banLine() {
+  let b = null; try { b = BB.summary(); } catch { b = null; }
+  if (!b || !b.text) return '';
+  return `<span class="bbline${b.urgent ? ' urg' : ''}">${esc(b.text)} <a href="${esc(b.href)}">Burn ban watch</a></span>`;
+}
 function renderChecklist() {
   const items = checklistItems(), marks = S.morning?.checklist || {}, m = cat();
   const pg = W.checklistProgress(items, marks);
@@ -220,7 +227,7 @@ function renderChecklist() {
   const lvName = (l) => plan().categories[l]?.n || W.DEFAULT_CHECKLIST[l] && ['Routine Operations', 'Increased Awareness', 'Proactive Response', 'Enhanced Response'][l];
   $('#chk').innerHTML = `${m.category ? '' : '<p class="muted small">No fire danger set for today, so the Routine list shows. Set the danger above to get the list for the day\'s category.</p>'}
     <ol class="chk">${items.map(it => { const k = marks[it.id] || {};
-      return `<li class="ci st-${k.state || 'open'}" data-id="${esc(it.id)}"><div class="ct"><span>${esc(it.text)}</span><span class="lvl">${esc(lvName(it.level) || '')}</span></div>
+      return `<li class="ci st-${k.state || 'open'}" data-id="${esc(it.id)}"><div class="ct"><span>${esc(it.text)}${it.id === 'burnban' ? banLine() : ''}</span><span class="lvl">${esc(lvName(it.level) || '')}</span></div>
       <div class="cb" role="group" aria-label="Status">${Object.entries(W.ITEM_STATES).map(([s, l]) => `<button type="button" class="small${k.state === s ? ' on' : ''}" data-set="${s}" aria-pressed="${k.state === s}">${k.state === s ? '✓ ' : ''}${esc(l)}</button>`).join('')}</div>
       <div class="cm"><input data-note placeholder="Note" maxlength="300" value="${esc(k.note || '')}" aria-label="Note"${canEdit() ? '' : ' disabled'}>${k.by || k.at ? `<span class="muted small">${esc(k.by || '')}${k.by ? ' (typed, not verified)' : ''}${k.at ? ` at ${esc(hm(k.at))}` : ''}</span>` : ''}</div></li>`; }).join('')}</ol>`;
 }

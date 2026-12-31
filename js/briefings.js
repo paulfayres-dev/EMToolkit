@@ -579,15 +579,17 @@ async function fwaPlan() {
   a.response = { category: r.cat.n, actions: acts, source: 'plan', reasons: a.redFlag && !reasons.length ? ['Red Flag Warning'] : reasons, plan: plan.name || '' };
   renderFwa();
 }
+/** Save the county reading in the burn ban watch's KBDI history (one per day). */
+function keepKbdi(r) { import('./burnban.js').then(B => B.recordKbdi({ date: r.date, avg: r.mean, min: r.min, max: r.max, change: r.change, source: `Texas A&M Forest Service, ${r.source || 'KBDI'}` })).catch(() => {}); }
 async function fwaKbdi({ quiet = false } = {}) {
   const county = String(agency().county || store.settings().wildland?.county || '').replace(/\s+county$/i, '').trim();
   if (!county) return quiet ? null : toast('Set the county in Agency settings first.', true);
   const X = await firewxfeeds(), k = fnOf(X, 'kbdiCounty');
   if (!k) return quiet ? null : toast('The KBDI feed is not available here. Type the values from the KBDI map.', true);
-  if (quiet) { try { const r = await k(county); Object.assign(S.fwa.fuel, { kbdiAvg: r.mean != null ? Math.round(r.mean) : '', kbdiMin: r.min != null ? Math.round(r.min) : '', kbdiMax: r.max != null ? Math.round(r.max) : '' }); (S.fwa.src ||= {}).kbdi = { auto: true, source: `${r.source || 'TFS'}, ${county} County${r.date ? ` ${r.date}` : ''}`, at: nowText() }; renderFwa(); } catch (e) { (S.fd ||= {}).na = { ...(S.fd.na || {}), 'fuel.kbdiAvg': `not available: ${e.message || e}` }; renderFdStatus(); } return null; }
+  if (quiet) { try { const r = await k(county); keepKbdi(r); Object.assign(S.fwa.fuel, { kbdiAvg: r.mean != null ? Math.round(r.mean) : '', kbdiMin: r.min != null ? Math.round(r.min) : '', kbdiMax: r.max != null ? Math.round(r.max) : '' }); (S.fwa.src ||= {}).kbdi = { auto: true, source: `${r.source || 'TFS'}, ${county} County${r.date ? ` ${r.date}` : ''}`, at: nowText() }; renderFwa(); } catch (e) { (S.fd ||= {}).na = { ...(S.fd.na || {}), 'fuel.kbdiAvg': `not available: ${e.message || e}` }; renderFdStatus(); } return null; }
   toast('Getting KBDI...');
   try {
-    const r = await k(county);
+    const r = await k(county); keepKbdi(r);
     Object.assign(S.fwa.fuel, { kbdiAvg: r.mean != null ? Math.round(r.mean) : '', kbdiMin: r.min != null ? Math.round(r.min) : '', kbdiMax: r.max != null ? Math.round(r.max) : '' });
     (S.fwa.src ||= {}).kbdi = { auto: true, source: `${r.source || 'TFS'}${r.date ? ` ${r.date}` : ''}`, at: nowText() };
     renderFwa(); toast('KBDI filled in.');

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tools index · EM Toolkit</title>
+<meta name="description" content="Every tool in the toolkit, by area or A to Z, with search in plain words and a pin to put a tool on the home page.">
+<link rel="icon" type="image/png" href="icons/icon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/tools.css">
+</head>
+<body class="toolsp">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="tpage" id="tpage">
+  <h1>Tools index</h1>
+  <p class="lead">Every tool, in plain words. Pin the ones you use and they show on the home page.</p>
+  <input type="search" id="q" class="tq" placeholder="What do you need? For example burn ban, shelter, check in" aria-label="Search tools" autocomplete="off">
+  <div class="tdbar"><span id="count" class="hint" role="status"></span><span class="tseg" role="group" aria-label="Order"><button type="button" data-mode="area" aria-pressed="true">By area</button><button type="button" data-mode="az" aria-pressed="false">A to Z</button></span></div>
+  <div id="list"></div>
+</main>
+<div id="toast" class="toast hidden" role="status"></div>
+<script type="module" src="js/tools.js"></script>
+</body>
+</html>

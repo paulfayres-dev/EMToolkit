@@ -22,6 +22,8 @@ import { TX_COUNTIES, county as countyOf, areaSet, nearestCounty } from './txcou
 import * as L from './firewxlib.js';
 import * as F from './firewxfeeds.js';
 import * as NF from './nfdrsfeeds.js';
+import * as BB from './burnban.js';
+import * as BBL from './burnbanlib.js';
 import { migrateWfmsApparatus, migrateWfmsSettings, cloudFor, hasOldData } from './wfmsmigrate.js';
 
 mountShell({ module: 'wildfire' });
@@ -186,7 +188,7 @@ async function refresh(force = false) {
   S.feeds = {}; drawCenter(); flyTo(p);
   const jobs = [
     F.nwsAlertsAt(p.lat, p.lon).then(a => { S.alerts = a; const rf = a.find(x => /red flag warning/i.test(x.event)); S.rfAuto = rf ? { ends: rf.ends, headline: rf.headline } : false; feed('NWS alerts', true, `${a.length} active`); }, e => { S.alerts = null; S.rfAuto = null; feed('NWS alerts', false, e.message); }),
-    F.kbdiCounty(p.county).then(k => { S.kbdi = k; feed('TFS KBDI', true, `${p.county} County from ${k.source}`); }, e => { S.kbdi = null; feed('TFS KBDI', false, e.message); }),
+    F.kbdiCounty(p.county).then(k => { S.kbdi = k; BB.recordKbdi({ date: k.date, avg: k.mean, min: k.min, max: k.max, change: k.change, source: `Texas A&M Forest Service, ${k.source}` }); feed('TFS KBDI', true, `${p.county} County from ${k.source}`); }, e => { S.kbdi = null; feed('TFS KBDI', false, e.message); }),
     NF.fireDangerToday({ lat: p.lat, lon: p.lon, state: p.point ? (agency().state || '') : 'TX', stations: store.settings().nfdrs?.stations || '', today: today() })
       .then(r => { S.nf = r; S.nfErr = ''; const na = Object.entries(r.values).filter(([, v]) => v.na).map(([k]) => k); feed('Fire danger data', true, `${r.texas ? 'Texas A&M Forest Service' : 'USFS FEMS'}${r.stations.find(s => s.used) ? `, station ${r.stations.find(s => s.used).id}` : ''}${na.length ? `; not available: ${na.join(', ')}` : ''}`); syncSetup(); },
         e => { S.nf = null; S.nfErr = e.message || String(e); feed('Fire danger data', false, S.nfErr); syncSetup(); }),
@@ -196,7 +198,7 @@ async function refresh(force = false) {
   const wx = (async () => {
     try { S.pt = await F.nwsPoint(p.lat, p.lon); feed('NWS points', true, S.pt.cwa ? `office ${S.pt.cwa}` : ''); } catch (e) { S.pt = null; S.hours = []; feed('NWS points', false, e.message); return; }
     try { S.hours = await F.nwsHourly(S.pt); feed('NWS hourly forecast', true, `${S.hours.length} hours`); } catch (e) { S.hours = []; feed('NWS hourly forecast', false, e.message); return; }
-    try { await F.nwsGrid(S.pt, S.hours); feed('NWS gridpoint data', true, 'gusts, mixing height'); } catch (e) { feed('NWS gridpoint data', false, `${e.message} (no gusts)`); }
+    try { await F.nwsGrid(S.pt, S.hours); BB.recordRain(S.hours); feed('NWS gridpoint data', true, 'gusts, mixing height'); } catch (e) { feed('NWS gridpoint data', false, `${e.message} (no gusts)`); }
     try { const o = await F.nwsObs(S.pt); S.obs = o.hours; feed('NWS observations', true, `station ${o.station}, ${o.hours.length} readings`); } catch (e) { S.obs = []; feed('NWS observations', false, e.message); }
   })();
   await Promise.all([...jobs, wx]);
@@ -311,12 +313,14 @@ function nfdrsHTML() {
     ${(r.notes || []).map(n => `<p class="hint">${esc(n)}</p>`).join('')}
     <p class="hint"><a href="${esc(NF.PAGES.tfs)}" target="_blank" rel="noopener">TFS fire danger maps</a> · <a href="${esc(NF.PAGES.fems)}" target="_blank" rel="noopener">USFS FEMS</a> · <a href="${esc(NF.PAGES.sfp)}" target="_blank" rel="noopener">NWCG 7-day outlook</a></p>`);
 }
+/** The KBDI with its signed daily change when the saved reading for that value has one: "593 (+1)". */
+function kbdiShown(k) { const h = BB.history().pop(); return h && h.avg === Math.round(k.v) && Number.isInteger(h.change) ? BBL.kbdiText(h) : String(Math.round(k.v)); }
 function metricsHTML(m) {
   const k = kbdiNow(), kd = S.kbdi, kn = S.feeds['TFS KBDI'];
   const band = k ? kbdiBand(k.v) : null;
   const tile = (n, v, u, note) => `<div class="wftile"><span>${n}</span><b>${v}<small>${u}</small></b><em>${note}</em></div>`;
   return sec('KBDI, fuel moisture, FFWI, ignition', `<div class="wftiles">
-    ${tile('KBDI', k ? esc(k.v) : 'not available', k ? '/800' : '', k ? `${esc(L.kbdiNote(k.v))}${band ? `. ${esc(band.label)}` : ''}. ${k.src === 'typed' ? 'Typed by you' : `${esc(kd.source)}${kd.min != null && kd.max != null ? `, county range ${esc(kd.min)} to ${esc(kd.max)}` : ''}${kd.date ? `, ${esc(kd.date)}` : ''}`}` : esc(kn && !kn.ok ? kn.msg : 'Refresh to look it up'))}
+    ${tile('KBDI', k ? esc(kbdiShown(k)) : 'not available', k ? '/800' : '', k ? `${esc(L.kbdiNote(k.v))}${band ? `. ${esc(band.label)}` : ''}. ${k.src === 'typed' ? 'Typed by you' : `${esc(kd.source)}${kd.min != null && kd.max != null ? `, county range ${esc(kd.min)} to ${esc(kd.max)}` : ''}${kd.date ? `, ${esc(kd.date)}` : ''}`}` : esc(kn && !kn.ok ? kn.msg : 'Refresh to look it up'))}
     ${tile('Fine dead fuel moisture', m ? m.fdfm.toFixed(1) : '-', '%', '1-hour fuels (Fosberg EMC)')}
     ${tile('Fosberg FFWI', m ? Math.round(m.ffwi) : '-', '/100', 'Wind and dryness')}
     ${tile('Probability of ignition', m ? m.pig : '-', '%', 'Exposed fine fuels, approximate')}

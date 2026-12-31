@@ -142,3 +142,6 @@ label.chk1 { display: flex; gap: 8px; align-items: center; color: var(--text); }
   .cm input { border: 0; }
   a { color: #000; }
 }
+.ci .bbline { display: block; margin-top: 4px; font-size: 13px; color: var(--muted, #9fb0c3); }
+.ci .bbline.urg { color: #ff9f1c; font-weight: 600; }
+.ci .bbline a { color: inherit; text-decoration: underline; }

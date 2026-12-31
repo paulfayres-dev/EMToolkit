@@ -71,3 +71,23 @@
 .dcpx .rhow { margin-top: 18px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 10px; }
 .dcpx .rhow summary { cursor: pointer; color: var(--text); }
 .dcpx .rhow li { margin: 5px 0; }
+
+/* Burn ban watch */
+.bbpanel { margin-top: 18px; }
+.bbpanel h3 { font-size: 15px; margin: 14px 0 6px; }
+.bblines p { margin: 4px 0; }
+.bbrec { border: 1px solid var(--line, #2a3646); border-left: 4px solid #ff9f1c; border-radius: 8px; padding: 10px 12px; margin: 10px 0; }
+.bbrec.urg { border-left-color: #ff3b5c; }
+.bbrec.opt { border-left-color: #3a4a5e; }
+.bbrec p { margin: 4px 0 8px; }
+.bbrec textarea, .bbpanel textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; }
+.bbpanel label { display: block; margin: 8px 0; }
+.bbpanel label.chk { display: inline-flex; align-items: center; gap: 4px; margin: 4px 10px 4px 0; min-height: 44px; }
+.bbpanel input, .bbpanel select { font-size: 16px; min-height: 40px; max-width: 100%; box-sizing: border-box; }
+.bbpanel .row { display: flex; flex-wrap: wrap; gap: 10px; }
+.bbpanel .row > label { flex: 1 1 180px; min-width: 0; }
+.bbpanel fieldset.bbbody { border: 1px solid var(--line, #2a3646); border-radius: 8px; margin: 10px 0; padding: 8px 12px; min-width: 0; }
+.bbpanel details { margin: 12px 0; }
+.bbpanel summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
+.bbhist { padding-left: 18px; }
+.bbpanel .btnlink { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border: 1px solid var(--line, #2a3646); border-radius: 8px; color: var(--text, #e6edf5); text-decoration: none; }

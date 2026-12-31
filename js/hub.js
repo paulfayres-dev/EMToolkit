@@ -1,8 +1,13 @@
-// Toolkit home: the Office. Routine work (Prevent, Protect, Prepare) by phase, with a New incident
-// button and the open incidents on top. Everything starts with an incident: a new one opens its
-// Incident page (incident.html), where the EOC, a JIC or a MAC Group is activated if it needs one.
-// The EOC view by position (Policy Group, Command Staff, Sections with their ESFs) is reached from
-// the Incident page as index.html?view=eoc&incident=ID.
+// Toolkit home. A short briefing for the person signed in on this device:
+// today's line for the next 24 hours from what the app saved, four status
+// tiles, open incidents, recommended tasks for the hazards and incidents,
+// four Start here buttons for the chosen role, what is waiting on you, and
+// pinned tools with every other tool one tap away (All tools, or tools.html).
+// The rules live in js/homelib.js; the tool list in js/toolindex.js.
+//
+// The EOC view by position (Policy Group, Command Staff, Sections with their
+// ESFs) is index.html?view=eoc, reached from the Incident page as
+// index.html?view=eoc&incident=ID. ?new=1 (and &exercise=1) opens New incident.
 import * as store from './store.js';
 import { esc } from './store.js';
 import { mountShell } from './shell.js';
@@ -11,130 +16,28 @@ import { LEVELS, current as eocNow, exerciseStatus, levelText, saPeriod } from '
 import { hm, zoneAbbr } from './when.js';
 import { createIncident, summary as actSummary, duration } from './activation.js';
 import { INCIDENT_TYPES } from './fieldlib.js';
-import { currentUser, setCurrentUser } from './messaging.js';
+import { currentUser, setCurrentUser, unreadCount } from './messaging.js';
+import { OPEN as TASK_OPEN, isMine, isOverdue, unreadTaskNotes } from './tasks.js';
+import { TOOLS as MODULES, tool } from './toolindex.js';
+import * as H from './homelib.js';
+import * as TU from './toolsui.js';
+import { latestByDept, countyTotals, localDay } from './wfreadylib.js';
+import { parAssignments, parState, parMinutes } from './staginglib.js';
+import { parOverdue as sarParOverdue } from './sarlib.js';
+import { reviewState } from './risklib.js';
+import { banState } from './firelib.js';
+import { currentPeriodOf } from './periods.js';
+import { hasStoredSession } from './cloud.js';
+import { state as authState, onChange as onAuth } from './authgate.js';
+import { usable, ROLE_LABEL } from './accountlib.js';
+import * as BB from './burnban.js';
 
 mountShell({ module: 'home', header: document.querySelector('.hubhead'), brandSel: '.hbrand' });
 const $ = (s) => document.querySelector(s);
-const $$ = (s) => [...document.querySelectorAll(s)];
 
-const PHASES = {
-  prevent: 'Stop an incident from happening: hazard identification and fire-danger awareness.',
-  protect: 'Reduce harm to people and critical sites before something happens.',
-  prepare: 'Watch the jurisdiction and plan, train and exercise: the situational awareness map shows the EOC status and anything above normal this Operational Period; know your facilities, shelters and likely scenarios before the call comes.',
-};
 const EOC_HINT = 'The EOC organized by position: pick your position or ESF and its job aid and tools follow. ESFs sit under the section that directs them.';
 
-// href null = planned, not built yet.
-const MODULES = [
-  { id: 'sa', esf: [], icon: '◎', title: 'Situational awareness', href: 'sa.html', phases: ['prepare', 'respond', 'recover'], dynamic: true,
-    text: 'The EOC status and everything above normal for your jurisdiction this Operational Period, hazards and operations, on one map. One view for the whole EOC and one for each ESF.' },
-  { id: 'hazards', esf: [], icon: '⚠', title: 'Hazard awareness', href: 'hazards.html', phases: ['prepare', 'respond', 'recover'], dynamic: true,
-    text: 'Every annex hazard for your area on one board, in the source\'s own terms: severe thunderstorms by SPC category, and tornadoes, damaging winds and large hail by their own SPC probabilities; watches, warnings, mesoscale discussions, radar and storm reports; hurricanes, floods and river gauges, winter, heat, high wind, fire weather, earthquakes, tsunamis and volcanoes. One briefing for the EOC.' },
-  { id: 'incidents', esf: [5], icon: '🗂', title: 'Incidents', href: 'ops.html', phases: ['respond', 'recover'], dynamic: true,
-    text: 'Open incidents and their next step. The Incident log holds the running log, check-in, plan and radio channels.' },
-  { id: 'forms', esf: [5], icon: '📄', title: 'ICS forms', href: 'ops.html#forms', phases: ['respond', 'recover'],
-    text: 'ICS 201 to 214 and 309 build themselves from the incident log for any Operational Period: preview, print, or the whole IAP packet.' },
-  { id: 'assign', esf: [4, 9, 13], icon: '🚒', title: 'Assignments & resources', href: 'ops.html#assign', phases: ['respond'],
-    text: 'Send units and teams to open needs, track en route, on scene and complete, and see who is available. Builds the ICS 204.', note: 'In Incident log' },
-  { id: 'policy', esf: [5], icon: '📺', title: 'Policy room dashboard', href: 'policy.html', phases: ['respond', 'recover'],
-    text: 'The incident at a glance for elected officials on the policy room TV: map, key numbers, resources by Operational Period, state and federal requests, objectives and decisions.' },
-  { id: 'boards', esf: [5], icon: '▦', title: 'Plays & Boards', href: 'boards.html', phases: ['prepare', 'respond', 'recover'],
-    text: 'Plays that open an incident already set up, with tasks to the positions, status boards, objectives and a message; template packs for hurricanes, floods, winter storms, wildfire, hazmat, tornadoes, COOP, civil unrest, school emergencies and planned events; status boards anyone in the EOC keeps up together; and snapshots that freeze a board or the whole picture for each Operational Period.' },
-  { id: 'control', esf: [5], icon: '🖥', title: 'Control Room', href: 'control.html', phases: ['respond', 'recover'],
-    text: 'Every open incident side by side, the one needing most attention first: tasks overdue or needing help, events to approve, unstable lifelines, urgent requests and STARs, declarations, protective actions and board rows in red, with the latest log entries across all of them.' },
-  { id: 'sitrep', esf: [5], icon: '📋', title: 'Situation Report', href: 'sitrep.html', phases: ['respond', 'recover'],
-    text: 'Significant events approved before they go up the chain; the eight FEMA Community Lifelines set stable, stabilizing or unstable with what the boards show; the situation report for each Operational Period compiled from every ESF\'s status, approved and issued; local, Governor and federal declarations with the 7-day limit on a local declaration, a damage summary worksheet and the TDEM-147 officials list.' },
-  { id: 'planningp', esf: [5], icon: '🅿', title: 'Planning P and meetings', href: 'planning.html', phases: ['respond', 'recover'],
-    text: 'Walk the EOC through the planning cycle: each meeting scheduled from the Operational Period, with its agenda, who attends from the org chart, notes, decisions and IAP approval.' },
-  { id: 'staging', esf: [7], icon: '🅢', title: 'Check-in and staging', href: 'staging.html', phases: ['respond', 'recover'],
-    text: 'Check resources in, with optional NIMS / NWCG and TIFMAS typing checklists. Staging sees everything available, fills what Operations asks for, and asks the EOC for the rest.' },
-  { id: 'requests', esf: [7], icon: '📦', title: 'Resource requests', href: 'resources.html', phases: ['respond', 'recover'],
-    text: 'Request, approve and order outside resources: local, mutual aid, regional, then a STAR to the state. Track them to arrival and release. Each prints as an ICS 213RR.' },
-  { id: 'field', esf: [3, 9, 5], icon: '📻', title: 'Field reports', href: 'field.html', phases: ['respond', 'recover'],
-    text: 'Log 911 calls, responder and amateur radio traffic and spotter reports. See damage areas, estimated tornado tracks and open needs on a map.' },
-  { id: 'plume', esf: [10], icon: '☁', title: 'Hazmat plume', href: 'plume.html', phases: ['respond', 'prepare', 'protect'],
-    text: 'Toxic, fire and explosion threat zones for chemical releases with live weather, terrain and buildings. ERG lookup, AEGL/ERPG levels and indoor exposure.' },
-  { id: 'warn', esf: [15], icon: '📢', title: 'Public warning', href: 'evacuation.html', phases: ['respond'],
-    text: 'Draft WEA, EAS, social and Spanish messages for any protective action area, following warning research, with a CAP 1.2 file for IPAWS. Logged when sent.', note: 'In Evacuation & shelter' },
-  { id: 'roads', esf: [1, 3, 13], icon: '🚧', title: 'Road closures', href: 'roads.html', phases: ['respond'],
-    text: 'Every closure, restriction and reopening on a map, with the time, source and who reported it. Road status in plain words for the EOC and the public; evacuation routing avoids closed roads.' },
-  { id: 'transport', esf: [1, 6], icon: '🚌', title: 'Transportation', href: 'transport.html', phases: ['respond'],
-    text: 'Buses, paratransit and drivers; pickup points; ride requests for people who cannot leave on their own, tracked to delivery; vehicle hours for reimbursement.' },
-  { id: 'publicworks', esf: [3], icon: '🏗', title: 'Public works', href: 'publicworks.html', phases: ['respond', 'recover'],
-    text: 'Damaged public roads, bridges, buildings and utilities by FEMA Public Assistance category, with cost estimates against the county threshold; building safety placards; debris sites, load tickets and volumes, on a map.' },
-  { id: 'health', esf: [8], icon: '⚕️', title: 'Public Health & Medical', href: 'health.html', phases: ['prepare', 'respond', 'recover'],
-    text: 'Hospital status and beds from the ESF 8 desk or each hospital liaison, with stale reports flagged; casualty scenes with START triage counts and where every patient went; nursing homes, assisted living and dialysis centers checked in; people on power-dependent equipment as counts; boil water notices, cooling centers, PODs and the fatality count.' },
-  { id: 'sar', esf: [9], icon: '🆘', title: 'Search & Rescue', href: 'sar.html', phases: ['respond'],
-    text: 'Rescue requests by priority, from calls or field reports, with how many were rescued, assisted or found deceased; teams and task forces with personnel accountability (PAR) checks that turn red when overdue; search sectors drawn on the map with hasty, primary or secondary coverage; structures searched with the FEMA search marking.' },
-  { id: 'hazmat', esf: [10], icon: '☣', title: 'Oil & Hazmat', href: 'hazmat.html', phases: ['respond', 'recover', 'prepare'],
-    text: 'Each spill or release with containment and the notifications that apply (National Response Center, TCEQ, LEPC, Railroad Commission, PHMSA) with times and report numbers; air monitoring readings against 10% LEL, oxygen limits, AEGLs and your action level, flagged when above a limit outside the threat area; hazmat teams, hot zone entries on an air clock with backup, decon lines with counts; Tier II facilities near a release.' },
-  { id: 'ag', esf: [11], icon: '🌾', title: 'Agriculture & Animals', href: 'ag.html', phases: ['respond', 'recover', 'prepare'],
-    text: 'Pet shelters next to people shelters with animals by tag number (no owner names), livestock holding sites with head by species; animal calls from pets left behind to cattle on the road; crop, pasture, livestock, fence and barn losses for the FSA and AgriLife reports with any crop at 30% loss called out; D-SNAP and food sites, animal and plant disease, quarantines, and natural and cultural resources damaged.' },
-  { id: 'energy', esf: [12], icon: '⚡', title: 'Energy', href: 'energy.html', phases: ['respond', 'recover', 'prepare'],
-    text: 'Customers without power by utility over time with restoration estimates and a trend; hospitals, water plants, 911, shelters, nursing homes and cell sites on utility, generator or no power, with hours of fuel and the restoration priority list for the utility; generators with a fuel countdown; fuel stocks, stations and orders; gas leaks, pipeline incidents and the ERCOT grid condition.' },
-  { id: 'safety', esf: [13], icon: '🛡', title: 'Public Safety', href: 'safety.html', phases: ['respond', 'recover'],
-    text: 'Traffic control and access control points with the agency staffing each, officers needed and assigned, and a relief clock for each shift; re-entry rules at each access point with counts of residents, contractors and utility crews let in and people turned away; security posts at shelters, PODs and damaged areas, and patrol zones; the curfew with hours, area and order number; security incidents counted by kind; and law enforcement agencies, mutual aid and state requests against what the posts need.' },
-  { id: 'business', esf: [14], icon: '🏪', title: 'Business & Infrastructure', href: 'business.html', phases: ['respond', 'recover'],
-    text: 'Grocery stores, pharmacies, fuel stations, hardware stores, banks and child care open, limited or closed with what each needs to reopen; water, wastewater, phone, 911, cell, internet, broadcast, rail and pipeline lifelines by provider with customers out and restoration times; business contacts, offers of help and supply chain shortages; and business losses, employees affected and the SBA physical and economic injury declaration counts.' },
-  { id: 'inventory', esf: [4, 7, 13], icon: '🚛', title: 'Resource Inventory', href: 'inventory.html', phases: ['prepare', 'respond'],
-    text: 'Shared across agencies, with sign-in: each department keeps its apparatus (NWCG engine types, tenders, dozers, aircraft), equipment, capabilities, staffing and people with qualifications and red cards. Agencies with a signed sharing agreement see what is available now for mutual aid and whether the county can fill a wildland engine strike team; people show to them only as counts.' },
-  { id: 'readiness', esf: [4, 5, 7, 9], icon: '🧑‍🚒', title: 'Readiness & Callouts', href: 'readiness.html', phases: ['prepare', 'respond'],
-    text: 'Shared within your agency, with sign-in: qualification dates with reminders and the qualifications each group must hold; on-call shifts with minimum staffing checked a week ahead; training and exercise attendance with hours, where approval grants the qualification; callouts to groups, qualifications or who is on call, with answers, escalation and text, email and call links; and opt-in live location while the page is open.' },
-  { id: 'equipment', esf: [3, 4, 7], icon: '🧰', title: 'Equipment & Supplies', href: 'equipment.html', phases: ['prepare', 'respond'],
-    text: 'Shared within your agency, with sign-in: inspection checklists on a schedule with due and overdue items, repairs with cost and out-of-service, kits and what is in them, warranty dates, supplies with lots, expiry and minimum stock, and barcode, QR and NFC lookup with printable labels.' },
-  { id: 'agencies', esf: [5, 7], icon: '🤝', title: 'Agencies & Sharing', href: 'agencies.html', phases: ['prepare'],
-    text: 'Sign in by emailed link; agency members and roles; invitations; resource sharing agreements that one agency proposes and signs and the other signs or declines, with the signed text, names, times and an audit trail of every change.' },
-  { id: 'fire', esf: [4], icon: '🚒', title: 'Firefighting', href: 'firefighting.html', phases: ['respond', 'prepare'],
-    text: 'Every fire department and ESD with its units as available, committed, on mutual aid or out of service, and gaps in coverage; mutual aid and TIFMAS requests in and out with times for reimbursement; the burn ban, fire danger and the live fire weather outlook; hydrants out and fill sites on a map.' },
-  { id: 'jic', esf: [15], icon: '📣', title: 'Joint Information Center', href: 'jic.html', phases: ['prepare', 'respond', 'recover'],
-    text: 'Public messages drafted by the PIO and approved and delivered by the Policy Group, with every version and decision kept; media inquiries with deadlines; rumor control from verified facts; press conferences and briefings with speakers and talking points.' },
-  { id: 'affairs', esf: [15], icon: '📢', title: 'External Affairs', href: 'affairs.html', phases: ['prepare', 'respond', 'recover'],
-    text: 'Elected officials on a roster with staff contacts, who has been briefed and what they were told, inquiries and requests from their offices with a due time, and visits; canvassing, town halls and booths with doors, people reached, languages, concerns heard and follow-ups owed, on a map; the public inquiry line tallied by topic with one tap a call, topics rising, and questions that need an approved answer; and social media posts by platform, topic, tone and reach, with misinformation sent to rumor control.' },
-  { id: 'comms', esf: [2], icon: '📡', title: 'Communications', href: 'comms.html', phases: ['respond', 'recover'],
-    text: 'Every system the EOC depends on (radio, 911, phones, cellular, internet, alerting, amateur radio, satellite) as up, degraded or down, with tickets and restoration times; a PACE plan for each link; radios and phones handed out; a status summary for the briefing.' },
-  { id: 'evac', esf: [1, 6, 13], icon: '🚗', title: 'Evacuation & shelter', href: 'evacuation.html', phases: ['respond', 'prepare'],
-    text: 'Protective action areas for any incident: order and lift evacuations and shelter in place, plan exits, traffic control points and shelters on real roads, and warn the public.' },
-  { id: 'fac', esf: [6, 8], icon: '🏫', title: 'Critical facilities & shelters', href: 'plume.html?open=facilities', phases: ['prepare', 'protect', 'respond'],
-    text: 'Schools, hospitals, nursing homes, utilities, shelters with capacity, and STEAR registrants. Feeds the ICS 206 hospital list and the Field reports map.' },
-  { id: 'wildfire', esf: [4], icon: '🔥', title: 'Wildland fire', href: 'wildfire.html', phases: ['protect', 'prepare', 'respond'],
-    text: 'Fire weather and danger for a county or point, red flag status, the response plan category, KBDI, active wildfires, the area scan, and critical facilities and structures exposed near a fire.' },
-  { id: 'wfready', esf: [4], icon: '🔥', title: 'Wildland readiness', href: 'wfready.html', phases: ['prepare', 'respond'],
-    text: 'The county wildland fire morning: fire weather and the plan category, units in and out of service by department, staffing, who has not checked in, the morning checklist and pre-staging, daily department check-in links, and starting an incident from today.' },
-  { id: 'briefings', esf: [4, 5, 15], icon: '✉', title: 'Briefings', href: 'briefings.html', phases: ['prevent', 'prepare', 'respond'],
-    text: 'Burn ban updates, the daily Fire Weather Analysis, red flag and response notices, and the bilingual burn ban flyer for departments, dispatch, precincts and partners, as email files, in-system messages or shared bulletins.' },
-  { id: 'declarations', esf: [5], icon: '📜', title: 'Declarations', href: 'declarations.html', phases: ['prevent', 'respond', 'recover'],
-    text: 'Local disaster declarations (Government Code 418.108) for every hazard with the seven-day and fireworks 60-hour clocks, continuation, termination, filing and publicity; burn ban and fireworks orders from Fire Marshal draft through county attorney review and court adoption.' },
-  { id: 'exer', esf: [], icon: '🎯', title: 'Exercises', href: './?new=1&exercise=1', phases: ['prepare'],
-    text: 'Run a tabletop or functional exercise with the real tools. Everything it produces is stamped EXERCISE, from the log to every ICS form.', note: 'Starts an exercise incident' },
-  { id: 'scen', esf: [10], icon: '🧪', title: 'Hazmat scenarios', href: 'plume.html', phases: ['prepare'],
-    text: 'Build and save release scenarios for exercises and planning.', note: 'In Hazmat plume' },
-  { id: 'pda', esf: [3, 14], icon: '🏚', title: 'Damage assessment', href: 'field.html', phases: ['recover'],
-    text: 'Structures by FEMA damage level from damage-assessment teams; totals roll into the situation summary and ICS 209.', note: 'In Field reports' },
-  { id: 'reunify', esf: [6], icon: '🤝', title: 'Family reunification', href: 'reunification.html', planned: true, phases: ['prepare', 'respond', 'recover'],
-    text: 'Reunification centers: open a center, take in people who were separated and families looking for them, match, verify ID and authorization, and record every release.' },
-  { id: 'tasks', esf: [], icon: '☑', title: 'Tasks', href: 'tasks.html', phases: [], text: 'Give, receive, delegate and follow up: Policy Group to EOC Director, Director to sections, chiefs to their people, as many levels as needed. Search the board; the level above is told when each is done.' },
-  { id: 'costs', esf: [5, 7], icon: '💲', title: 'Costs & Grants', href: 'costs.html', phases: ['respond', 'recover', 'prepare'], text: 'Incident costs by FEMA Public Assistance category: force account labor and equipment hours with rates, materials, contracts and mutual aid, by Operational Period, with the federal and local shares; resource requests with a cost brought in once each. Grant awards with spending, local match, time used and reports due, with warnings when spending or match falls behind.' },
-  { id: 'shelterops', esf: [6], icon: '🏠', title: 'Shelter operations', href: null, phases: ['respond', 'recover'], text: 'Live shelter population, capacity, pets and access-and-functional-needs counts.' },
-  { id: 'risk', esf: [5], icon: '📊', title: 'Risk Management', href: 'risk.html', phases: ['prevent', 'protect', 'prepare', 'recover'],
-    text: 'The whole risk cycle for any agency (emergency management, fire, law enforcement, a business or an insurer): a hazard inventory with frequency from the Incident Log, findings or the FEMA National Risk Index; likelihood x consequence with the worst impact type shown; tolerability regions with ALARP; treatment with the hierarchy of controls, the 5 E\'s and a bow-tie; and findings from investigations, inspections and after-action reports that flag risks for review.' },
-  { id: 'hira', esf: [5], icon: '⚖', title: 'Hazard Analysis (old page)', href: 'hira.html', phases: ['prevent', 'protect', 'prepare'],
-    text: 'Score each hazard for probability, impact on people, property and operations, and how ready the county is, with the relative risk and the method shown. The county\'s own incident counts by hazard and year sit next to each score; the top hazards point to the plays and exercise scenarios to practice.' },
-  { id: 'plans', esf: [5], icon: '📚', title: 'Plans & Reviews', href: 'plans.html', phases: ['prepare', 'protect', 'recover'],
-    text: 'Shared within your agency, with sign-in: the EOP, annexes, continuity plans, building plans and SOPs, each with an owner, approval, version history and a review date (every six months unless you change it); continuity details with essential functions, recovery times, alternate sites, succession and delegations; committee and LEPC meetings with agenda, attendance, minutes and follow-up actions.' },
-  { id: 'aar', esf: [5], icon: '📝', title: 'After-Action & Improvement', href: 'aar.html', phases: ['recover', 'prepare'],
-    text: 'Shared within your agency, with sign-in: an after-action report for an incident or exercise with its timeline built from the Incident Log, messages, requests, tasks and decisions; strengths and areas for improvement by core capability; and an improvement plan of corrective actions with owners, due dates and the plan each one changes, with overdue items flagged.' },
-  { id: 'daily', esf: [5], icon: '☀', title: 'Daily Operations', href: 'daily.html', phases: ['prepare', 'respond'],
-    text: 'The EOC on a normal day: weather and hazard levels, equipment checks due, the EOC sign-in sheet, the county event calendar and the daily log, with one button that turns a daily item into an incident and carries its log entries over.' },
-  { id: 'volunteers', esf: [6, 7, 15], icon: '🙋', title: 'Volunteers & CERT', href: 'volunteers.html', phases: ['prepare', 'respond', 'recover'],
-    text: 'Shared within your agency, with sign-in: CERT and other volunteers with their status, background check and credentials, training from Readiness, deployment by callout, and hours by day and incident that approve into donated-resource value for Costs & Grants.' },
-  { id: 'structures', esf: [3, 5, 14], icon: '🏘', title: 'Structure Inventory', href: 'structures.html', phases: ['prepare', 'recover'],
-    text: 'Every structure in the county from the appraisal district\'s GIS export, with address, improvement value, year built and use, so damage assessors pick a structure and Field fills in the rest. Owner names are dropped on import and never stored. Kept on this device, and shared within your agency with sign-in.' },
-  { id: 'intake', esf: [5, 14, 15], icon: '📨', title: 'Public Damage Reports', href: 'intake.html', phases: ['respond', 'recover'],
-    text: 'Shared within your agency, with sign-in: open a public form residents use to report damage to their home or business, share its link and QR code, and triage what comes in. Send a report to Field for a team to check. Callback numbers stay out of lists and exports.' },
-  { id: 'partner', esf: [5, 7], icon: '🔗', title: 'Partner View', href: 'partner.html', phases: ['respond', 'recover'],
-    text: 'For partner organizations, with sign-in: what the EOC chooses to publish (situation summary, map points and links) and a place to send requests. Partners see nothing else; the EOC answers requests and copies them into Resource Requests.' },
-];
-
+// ── the EOC view by position (?view=eoc) ─────────────────────────────────
 /** One incident row: name to the Incident log, counts, and the next step in its ESF workflow. */
 function incidentRow(i) {
   const rs = store.list('reports', r => r.incidentId === i.id);
@@ -234,41 +137,216 @@ function esfView() {
   const body = `${head}${note.startsWith('<div') ? note : ''}<div class="cards">${ms.map(m => cardHTML(m)).join('')}</div>${note.startsWith('<p') ? note : ''}`;
   return `<div class="esfwrap${esfOpen ? '' : ' collapsed'}">${side}<div class="esfbody">${body}</div></div>`;
 }
-/** The Office: New incident, and the open incidents with what is active for each. */
-function officeHTML() {
-  const open = store.list('incidents', i => i.status !== 'closed').sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
-  const row = (i) => {
-    const sum = actSummary(i.id), start = Date.parse(i.startedAt || i.createdAt);
-    return `<a class="oinc${i.exercise ? ' isex' : ''}" href="incident.html?incident=${encodeURIComponent(i.id)}">
-      <span class="on">${i.exercise ? '<span class="ex">EX</span>' : ''}${esc(i.name || 'Untitled incident')}</span>
-      <span class="om">${esc(i.type || 'Other')} · ${esc(duration(Date.now() - start))}${i.phase === 'recovery' ? ' · Recovery' : ''}</span>
-      ${sum ? `<span class="oc">${sum.split(' · ').map(x => `<b>${esc(x)}</b>`).join('')}</span>` : '<span class="oc none">Nothing activated</span>'}</a>`;
+
+// ── the home ─────────────────────────────────────────────────────────────
+const LS = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage unavailable */ } } };
+const deviceToday = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const openIncidents = () => store.list('incidents', i => i.status !== 'closed').sort((a, b) => (!!a.exercise - !!b.exercise) || (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+const startOf = (i) => Date.parse(i.startedAt || i.createdAt) || Date.now();
+
+/** The signed-in membership, when the account check has already run (no extra call). */
+function membership() {
+  const a = authState()?.access; if (!a) return null;
+  const act = usable(a.memberships); if (!act.length) return null;
+  const curId = LS.get('emt:cloudAgency');
+  return act.find(m => m.agency_id === curId) || act.find(m => m.role !== 'partner') || act[0];
+}
+
+/** Facts for each open incident that the recommended tasks read. */
+function incidentFacts(i) {
+  const p = currentPeriodOf(i.id);
+  const issued = p ? store.list('sitreps', r => r.incidentId === i.id && r.periodId === p.id && r.status === 'issued').length : 1;
+  const every = parMinutes(i, store.settings().wfready?.parMinutes);
+  return {
+    id: i.id, name: i.name, type: i.type, exercise: !!i.exercise, ageText: duration(Date.now() - startOf(i)),
+    sitrepDue: p && !issued ? { n: p.n } : null,
+    rrPending: store.list('requests', r => r.incidentId === i.id && r.status === 'requested').length,
+    parOverdue: parAssignments(store.list('assignments', a => a.incidentId === i.id)).filter(a => parState(a, every).overdue > 0).length,
+    sarParOverdue: store.list('sarteams', t => t.incidentId === i.id).filter(t => sarParOverdue(t)).length,
   };
-  return `<div class="ohead"><div><h2>Office</h2><p class="phasehint">Routine work: prevention, protection and preparedness. When something happens, start an incident.</p></div>
-      <button class="primary onew" data-newinc>+ New incident</button></div>
-    ${open.length ? `<div class="olist">${open.slice(0, 8).map(row).join('')}</div>${open.length > 8 ? `<p class="hint">${open.length - 8} more open in the <a href="ops.html">Incident Log</a>.</p>` : ''}` : '<p class="hint onone">No open incidents.</p>'}
-    <p class="hint olinks"><a href="ops.html">Incident Log</a> · <a href="control.html">Control Room</a> · <a href="./?view=eoc">EOC view by position</a></p>`;
 }
-const viewEoc = () => new URLSearchParams(location.search).get('view') === 'eoc';
-function setPhase(p) {
-  const eoc = p === 'eoc';
-  $$('[data-phase]').forEach(b => { const on = !eoc && b.dataset.phase === p; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
-  const incId = new URLSearchParams(location.search).get('incident'), inc = eoc && incId ? store.get('incidents', incId) : null;
-  $('#office').classList.toggle('hidden', eoc);
-  if (!eoc) $('#office').innerHTML = officeHTML();
-  $('#phaseTitle').innerHTML = eoc ? `EOC view${inc ? `: ${inc.exercise ? '<span class="ex">EX</span> ' : ''}${esc(inc.name)}` : ''}` : p[0].toUpperCase() + p.slice(1);
-  $('#phaseHint').innerHTML = eoc ? `${esc(EOC_HINT)} ${inc ? `<a href="incident.html?incident=${encodeURIComponent(inc.id)}">← Back to the Incident page</a>` : '<a href="./">← Office</a>'}` : esc(PHASES[p]);
-  $('#cards').classList.toggle('esfmode', eoc);
-  document.body.classList.toggle('esfon', eoc);
-  document.body.classList.toggle('esfshut', eoc && !esfOpen);
-  setHeaderH();
-  if (eoc) $('#cards').innerHTML = esfView();
-  else {
-    const ms = MODULES.filter(m => m.phases.includes(p)).sort((a, b) => (b.id === 'sa') - (a.id === 'sa') || (b.id === 'incidents') - (a.id === 'incidents') || (!a.href || !!a.planned) - (!b.href || !!b.planned));
-    $('#cards').innerHTML = ms.map(m => cardHTML(m)).join('');
-    try { sessionStorage.setItem('emt:phase', p); } catch { /* storage unavailable */ }
+/** Departments not checked in today on Wildland readiness, from this device's records; null when unknown here. */
+function notCheckedIn() {
+  if (hasStoredSession()) return null;  // signed in: the morning board reads the shared server
+  const depts = store.list('wfdepts').filter(d => !d.exercise);
+  if (!depts.length) return null;
+  const day = localDay(store.settings().wfready?.tz || undefined);
+  return countyTotals(depts, latestByDept(store.list('wfstatus'), day)).notIn.length;
+}
+
+function facts() {
+  const s = store.settings(), today = deviceToday();
+  const hz = H.hazardState(s.hzLast);
+  const fire = H.fireState({ settings: s, today, plans: store.list('wfplans'), hz });
+  const incs = openIncidents();
+  return { s, today, hz, fire, incs, role: TU.role(), notIn: notCheckedIn(), banActive: banState(s.burnBan).active };
+}
+
+function briefingHTML(F) {
+  const name = currentUser(), m = membership(), h = H.headline({ hz: F.hz, fire: F.fire, incidents: F.incs });
+  const who = [m ? `${esc(m.name)} · ${esc(ROLE_LABEL[m.role] || m.role)}` : '', name ? `<span title="The name typed on this device. It is not verified.">${esc(name)} (typed, not verified)</span>` : ''].filter(Boolean).join(' · ');
+  const role = TU.role();
+  return `<div class="hbhead"><div class="hbwho"><h1>${esc(H.greeting(new Date().getHours()))}${name ? `, ${esc(name)}` : ''}</h1>${who ? `<p class="hbsub">${who}</p>` : ''}</div>
+    <label class="hbrole">View as<select id="hmRole" aria-label="View the home as">${H.ROLE_ORDER.map(k => `<option value="${k}"${k === role ? ' selected' : ''}>${esc(H.ROLES[k].label)}</option>`).join('')}</select></label></div>
+    <p class="hbline" id="hmHeadline"><span class="hbk">Today's briefing</span>${esc(h.text)}</p>
+    <div class="hbtiles">${tilesHTML(F)}</div>
+    ${hazListHTML(F)}`;
+}
+function tile({ href, c, k, v, d }) { return `<a class="hbt" href="${href}" style="--c:${c}"><small>${esc(k)}</small><b>${esc(v)}</b><em>${esc(d)}</em></a>`; }
+function tilesHTML(F) {
+  const st = eocNow(), ex = exerciseStatus(), L = LEVELS[st.level];
+  const eoc = { href: 'sa.html', c: L.color, k: 'EOC', v: levelText(st.level), d: ex ? `Exercise: ${levelText(ex.level)}` : st.at ? `Set ${H.ago(Date.now() - Date.parse(st.at))}${st.by ? ` by ${st.by} (typed)` : ''}` : 'Not changed on this device' };
+  const real = F.incs.filter(i => !i.exercise), exn = F.incs.length - real.length;
+  const inc = { href: 'ops.html', c: real.length ? '#ff9f1c' : '#2ee6a6', k: 'Incidents', v: real.length ? `${real.length} open` : 'None open', d: exn ? `and ${exn} EX open` : real.length ? (real[0].name || 'Untitled incident') : 'Incident Log' };
+  const fd = F.s.fireDanger, fire = F.fire.set
+    ? { href: 'wildfire.html', c: F.fire.color, k: 'Fire danger', v: F.fire.danger, d: `${F.fire.category}${F.fire.redFlag ? ', Red Flag' : ''}${fd?.setAt && fd.date === F.today ? `, set ${H.ago(Date.now() - Date.parse(fd.setAt))}` : ', set today'}` }
+    : { href: 'wildfire.html', c: '#3a4a5e', k: 'Fire danger', v: 'Not set today', d: F.fire.redFlag ? 'Red Flag in effect. Open to set' : 'Open to check' };
+  const top = F.hz.up[0];
+  const haz = !F.hz.have ? { href: 'hazards.html', c: '#3a4a5e', k: 'Hazards', v: 'Not checked yet', d: 'Open to check' }
+    : { href: 'hazards.html', c: F.hz.stale ? '#3a4a5e' : top ? H.HZ_COLORS[top.level] : H.HZ_COLORS[1], k: 'Hazards', v: top ? (top.term && top.term !== 'None' ? top.term : top.label) : 'Nothing above normal', d: `Checked ${H.ago(Date.now() - Date.parse(F.hz.at))}${F.hz.stale ? ', out of date' : ''}` };
+  return [eoc, inc, fire, haz].map(tile).join('');
+}
+/** The hazards above normal, with level color and term; or an honest line and an update button. */
+function hazListHTML(F) {
+  const z = F.hz;
+  if (!z.have || z.stale) return `<div class="hbhz none"><span>${z.have ? `Hazards were last checked ${esc(H.ago(Date.now() - Date.parse(z.at)))}${z.area ? ` for ${esc(z.area)}` : ''}. That may be out of date.` : 'The next 24 hours have not been checked on this device yet.'}</span><a class="btn" href="hazards.html">Update hazards</a></div>`;
+  if (!z.up.length) return `<div class="hbhz none"><span>Nothing above normal for ${esc(z.area || 'your area')}.</span></div>`;
+  return `<ul class="hbhz">${z.up.slice(0, 4).map(x => `<li style="--c:${H.HZ_COLORS[x.level] || H.HZ_COLORS[0]}"><b>${esc(x.label)}</b>${x.term && x.term !== 'None' ? ` <span>${esc(x.term)}</span>` : ''}${x.summary && x.summary !== x.term ? `<small>${esc(x.summary)}</small>` : ''}</li>`).join('')}</ul>${z.up.length > 4 ? `<p class="hbmore"><a href="hazards.html">${z.up.length - 4} more on Hazard awareness</a></p>` : ''}`;
+}
+
+/** Open incidents at the top: up to 3, with how long and what is active. */
+function incidentsHTML(F) {
+  if (!F.incs.length) return '';
+  const row = (i) => {
+    const sum = actSummary(i.id);
+    return `<a class="hminc${i.exercise ? ' isex' : ''}" href="incident.html?incident=${encodeURIComponent(i.id)}"><span class="n">${i.exercise ? '<span class="ex">EX</span>' : ''}${esc(i.name || 'Untitled incident')}</span>
+      <span class="m">${esc(i.type || 'Other')} · open ${esc(duration(Date.now() - startOf(i)))}${i.phase === 'recovery' ? ' · Recovery' : ''}</span>
+      <span class="m">${sum ? esc(sum) : 'Nothing activated'}</span></a>`;
+  };
+  return `<section class="hmincs" aria-label="Open incidents"><h2>Open incidents</h2><div class="hmincl">${F.incs.slice(0, 3).map(row).join('')}</div>
+    ${F.incs.length > 3 ? `<p class="hbmore">${F.incs.length - 3} more in the <a href="ops.html">Incident Log</a></p>` : ''}</section>`;
+}
+
+/** Recommended tasks, open incidents first; each can be marked done for today. */
+function recsHTML(F) {
+  const done = H.doneToday(readJSON(H.DONE_KEY), F.today);
+  const bb = BB.homeTasks({ role: F.role, today: F.today, done });
+  const list = [...bb.filter(t => t.urgent), ...H.recommend({ role: F.role, hz: F.hz, fire: F.fire, incidents: F.incs.slice(0, 3).map(incidentFacts), notIn: F.notIn, banActive: F.banActive }, done).filter(t => !(bb.length && t.k === 'wf-burnban')), ...bb.filter(t => !t.urgent)];
+  const body = list.length ? `<ul class="hmrec">${list.slice(0, 6).map(t => `<li class="${t.urgent ? 'urg' : ''}${t.incident ? ' inc' : ''}"><a href="${esc(t.href)}"><b>${esc(t.title)}</b><span>${esc(t.why)}</span></a><button type="button" class="hmdone" data-done="${esc(t.k)}" aria-label="Mark done for today: ${esc(t.title)}" title="Done for today">✓</button></li>`).join('')}</ul>${list.length > 6 ? `<p class="hbmore">${list.length - 6} more after these</p>` : ''}`
+    : `<p class="hmnone">${F.hz.have && !F.hz.stale ? 'Nothing recommended right now.' : 'Nothing to recommend from saved data. <a href="hazards.html">Update hazards</a> so the list can follow them.'}</p>`;
+  return `<section class="hmsec"><h2>Recommended tasks</h2>${body}</section>`;
+}
+
+function startHTML(F) {
+  const r = H.ROLES[F.role], s = F.s, name = currentUser();
+  const live = (b) => {
+    if (b.k === 'msgs' && name) { const n = unreadCount(name); return n ? `${n} unread` : 'Nothing unread'; }
+    if (b.k === 'morning' && F.fire.set) return `${F.fire.danger}, ${F.fire.category}${F.notIn ? `, ${F.notIn} not in` : ''}`;
+    if (b.k === 'hazards' && F.hz.have) return `Checked ${H.ago(Date.now() - Date.parse(F.hz.at))}`;
+    if (b.k === 'sitrep') { const due = F.incs.map(incidentFacts).filter(x => x.sitrepDue).length; if (due) return `${plural(due, 'incident')} without one this period`; }
+    return b.line;
+  };
+  void s;
+  return `<section class="hmsec"><h2>Start here</h2><div class="hmstart">${r.start.map((b, i) => b.newinc
+    ? `<button type="button" class="hmbtn${i === 0 ? ' main' : ''}" data-newinc><b>${esc(b.title)}</b><span>${esc(live(b))}</span></button>`
+    : `<a class="hmbtn${i === 0 ? ' main' : ''}" href="${esc(b.href)}"><b>${esc(b.title)}</b><span>${esc(live(b))}</span></a>`).join('')}</div></section>`;
+}
+
+/** Waiting on you: only what this device's records show. */
+function waitingItems(F) {
+  const name = currentUser(), out = [];
+  if (name) {
+    const mine = store.list('tasks', t => TASK_OPEN.includes(t.status) && isMine(t, name)).sort((a, b) => (isOverdue(b) - isOverdue(a)) || (a.due || 'z').localeCompare(b.due || 'z'));
+    for (const t of mine) out.push({ c: isOverdue(t) ? '#ff3b5c' : t.status === 'new' ? '#ffd166' : '#4cc9f0', b: `${t.code ? `${t.code}: ` : ''}${t.title}`, d: `${isOverdue(t) ? 'Overdue, due ' : t.due ? 'Due ' : ''}${t.due ? new Date(t.due).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : t.status === 'new' ? 'New, not accepted yet' : 'Open'} · from ${t.from} (typed)`, a: 'Open', href: `tasks.html?task=${encodeURIComponent(t.id)}` });
+    const n = unreadCount(name); if (n) out.push({ c: '#4cc9f0', b: `${plural(n, 'unread message')}`, d: `To ${name} or your positions`, a: 'Read', href: 'messages.html' });
+    const tn = unreadTaskNotes(name); if (tn) out.push({ c: '#4cc9f0', b: `${plural(tn, 'task update')} for you`, d: 'Done, needs help or changed', a: 'See', href: 'tasks.html' });
   }
+  if (F.notIn && ['fm', 'em'].includes(F.role)) out.push({ c: '#ffd166', b: `${plural(F.notIn, 'department')} not checked in today`, d: 'Wildland readiness, this device', a: 'See who', href: 'wfready.html' });
+  if (['fm', 'em', 'admin'].includes(F.role)) {
+    const due = store.list('risks', r => !r.exercise).filter(r => { const x = reviewState(r, F.today); return x.overdue || x.flagged; });
+    if (due.length) out.push({ c: '#ffd166', b: `${plural(due.length, 'risk review')} due`, d: due.slice(0, 2).map(r => r.label).filter(Boolean).join(', '), a: 'Review', href: 'risk.html' });
+  }
+  return out;
 }
+function waitingHTML(F) {
+  const it = waitingItems(F), name = currentUser();
+  const body = it.length ? `<ul class="hmwait">${it.slice(0, 5).map(x => `<li style="--c:${x.c}"><i class="dot"></i><div><b>${esc(x.b)}</b><span>${esc(x.d)}</span></div><a class="btn" href="${esc(x.href)}">${esc(x.a)}</a></li>`).join('')}</ul>${it.length > 5 ? `<p class="hbmore">${it.length - 5} more</p>` : ''}`
+    : `<p class="hmnone">Nothing waiting on you.${name ? '' : ' Tasks and messages for you show here once your name is set in <a href="settings.html">Settings</a> (typed, not verified).'}</p>`;
+  return `<section class="hmsec"><h2>Waiting on you</h2>${body}</section>`;
+}
+
+function pinsHTML() {
+  const ps = TU.pins().map(tool).filter(Boolean);
+  const body = ps.length ? `<div class="hmpins">${ps.map(t => `<a class="hmpin${!t.href || t.planned ? ' off' : ''}" href="${esc(t.href || 'tools.html')}"><span class="g" aria-hidden="true">${t.icon}</span><span><b>${esc(t.title)}</b><small>${esc(t.short)}</small></span></a>`).join('')}</div>`
+    : '<p class="hmnone">No tools pinned. Open All tools and tap a pin.</p>';
+  return `<section class="hmsec"><h2>Your tools</h2>
+    <div class="hmfind"><input type="search" id="hmQ" placeholder="Find a tool, for example burn ban" aria-label="Find a tool" autocomplete="off"></div>
+    ${body}<button type="button" class="hmall" id="hmAll">All tools (${MODULES.length})</button></section>`;
+}
+
+function welcomeHTML(F) {
+  if (LS.get(H.WELCOME_KEY)) return '';
+  const r = H.ROLES[F.role];
+  return `<section class="hmwel" aria-label="Getting started"><div class="hmwelh"><h2>Welcome. Three steps to set up for ${esc(r.label.toLowerCase())}</h2><button type="button" class="hmx" id="hmWelX" aria-label="Dismiss the welcome">Dismiss</button></div>
+    <ol>${r.welcome.map(s => `<li>${s.pinPanel ? `<button type="button" class="lnk" data-openall><b>${esc(s.title)}</b></button>` : `<a href="${esc(s.href)}"><b>${esc(s.title)}</b></a>`}<span>${esc(s.line)}</span></li>`).join('')}</ol></section>`;
+}
+
+function exBannerHTML(F) {
+  const ex = exerciseStatus(), exInc = F.incs.filter(i => i.exercise);
+  if (!ex && !exInc.length) return '';
+  return `<div class="hmexban" role="note"><b>EXERCISE</b> ${ex ? `EOC exercise status ${esc(levelText(ex.level))}. ` : ''}${exInc.length ? `${plural(exInc.length, 'exercise incident')} open. ` : ''}Exercise records are marked EX and never change real status.</div>`;
+}
+
+function readJSON(k) { try { return JSON.parse(LS.get(k) || 'null'); } catch { return null; } }
+
+function renderHome() {
+  const F = facts();
+  $('#home').innerHTML = `${exBannerHTML(F)}${incidentsHTML(F)}<section class="hbrief" aria-label="Today's briefing">${briefingHTML(F)}</section>
+    <div class="hmgrid"><div class="hmcol">${recsHTML(F)}${startHTML(F)}${welcomeHTML(F)}${waitingHTML(F)}</div><div class="hmcol">${pinsHTML()}</div></div>`;
+  if (!$('#toolsDlg').classList.contains('hidden')) renderPanel();
+}
+
+// ── All tools panel ──────────────────────────────────────────────────────
+let panelMode = 'area', opener = null;
+function renderPanel() {
+  const q = $('#tdQ').value, r = TU.listHTML(q, panelMode);
+  $('#tdList').innerHTML = r.html;
+  $('#tdCount').textContent = q.trim() ? `${plural(r.count, 'tool')} match` : `${plural(r.count, 'tool')} in six areas`;
+  $('#tdFull').href = `tools.html${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ''}`;
+  document.querySelectorAll('[data-tdmode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tdmode === panelMode));
+}
+function openPanel(q = '') {
+  opener = document.activeElement;
+  $('#tdQ').value = q; $('#toolsDlg').classList.remove('hidden'); document.body.classList.add('dlgopen');
+  renderPanel(); setTimeout(() => { $('#tdQ').focus(); const v = $('#tdQ').value; $('#tdQ').setSelectionRange(v.length, v.length); }, 20);
+}
+function closePanel() { $('#toolsDlg').classList.add('hidden'); document.body.classList.remove('dlgopen'); renderHome(); (opener && document.contains(opener) ? opener : $('#hmAll'))?.focus(); }
+$('#toolsDlg').addEventListener('click', (e) => {
+  if (e.target.id === 'toolsDlg' || e.target.closest('[data-tdclose]')) { closePanel(); return; }
+  const m = e.target.closest('[data-tdmode]'); if (m) { panelMode = m.dataset.tdmode; renderPanel(); return; }
+  const p = e.target.closest('[data-pin]'); if (p) { const id = p.dataset.pin; TU.toggle(id); renderPanel(); document.querySelector(`#tdList [data-pin="${CSS.escape(id)}"]`)?.focus(); }
+});
+$('#tdQ').addEventListener('input', renderPanel);
+$('#toolsDlg').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { e.preventDefault(); closePanel(); return; }
+  if (e.key === 'Tab') {  // keep focus inside the panel
+    const f = [...$('#toolsDlg').querySelectorAll('a[href], button, input')].filter(x => x.offsetParent);
+    if (!f.length) return;
+    if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+  }
+});
+
+$('#home').addEventListener('click', (e) => {
+  if (e.target.closest('#hmAll') || e.target.closest('[data-openall]')) { openPanel(''); return; }
+  if (e.target.closest('#hmWelX')) { LS.set(H.WELCOME_KEY, new Date().toISOString()); renderHome(); $('#hmAll')?.focus(); return; }
+  const d = e.target.closest('[data-done]');
+  if (d) { const day = deviceToday(); LS.set(H.DONE_KEY, JSON.stringify(H.markDone(readJSON(H.DONE_KEY), day, d.dataset.done))); renderHome(); toast('Marked done for today.'); }
+});
+$('#home').addEventListener('change', (e) => { if (e.target.id === 'hmRole') { TU.setRole(e.target.value); renderHome(); $('#hmRole')?.focus(); } });
+$('#home').addEventListener('input', (e) => { if (e.target.id === 'hmQ' && e.target.value.trim()) { const v = e.target.value; e.target.value = ''; openPanel(v); } });
+$('#home').addEventListener('keydown', (e) => { if (e.target.id === 'hmQ' && e.key === 'Enter') { e.preventDefault(); openPanel(e.target.value); } });
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), 2500); }
 
 // ── New incident ─────────────────────────────────────────────────────────
 function openNew(exercise = false) {
@@ -292,23 +370,33 @@ document.addEventListener('click', (e) => { if (e.target.closest('[data-newinc]'
 /** The ESF sidebar runs from the bottom of the header to the bottom of the window. */
 function setHeaderH() { const h = document.querySelector('.hubhead'); if (h) document.body.style.setProperty('--hh', `${h.getBoundingClientRect().height}px`); }
 window.addEventListener('resize', setHeaderH);
-let phase = 'prepare';
-$$('[data-phase]').forEach(b => b.addEventListener('click', () => {
-  phase = b.dataset.phase;
-  if (viewEoc()) history.replaceState(null, '', location.pathname);
-  setPhase(phase);
-}));
+
+// ── which view ───────────────────────────────────────────────────────────
+const viewEoc = () => new URLSearchParams(location.search).get('view') === 'eoc';
+function renderEoc() {
+  const incId = new URLSearchParams(location.search).get('incident'), inc = incId ? store.get('incidents', incId) : null;
+  $('#phaseTitle').innerHTML = `EOC view${inc ? `: ${inc.exercise ? '<span class="ex">EX</span> ' : ''}${esc(inc.name)}` : ''}`;
+  $('#phaseHint').innerHTML = `${esc(EOC_HINT)} ${inc ? `<a href="incident.html?incident=${encodeURIComponent(inc.id)}">← Back to the Incident page</a>` : '<a href="./">← Home</a>'}`;
+  document.body.classList.toggle('esfshut', !esfOpen);
+  setHeaderH();
+  $('#cards').innerHTML = esfView();
+}
+function render() { if (viewEoc()) renderEoc(); else renderHome(); }
+{
+  const eoc = viewEoc();
+  $('#eoc').classList.toggle('hidden', !eoc); $('#home').classList.toggle('hidden', eoc);
+  document.body.classList.toggle('esfon', eoc); document.body.classList.toggle('homeon', !eoc);
+}
 $('#cards').addEventListener('click', (e) => {
-  if (e.target.closest('.esftog')) { esfOpen = !esfOpen; try { localStorage.setItem('emt:esfOpen', esfOpen ? '1' : '0'); } catch { /* storage unavailable */ } setPhase('eoc'); return; }
+  if (e.target.closest('.esftog')) { esfOpen = !esfOpen; try { localStorage.setItem('emt:esfOpen', esfOpen ? '1' : '0'); } catch { /* storage unavailable */ } renderEoc(); return; }
   const b = e.target.closest('[data-sel]'); if (!b) return;
   rrSel = b.dataset.sel; try { localStorage.setItem('emt:rrSel', rrSel); } catch { /* storage unavailable */ }
   if (matchMedia('(max-width: 960px)').matches) esfOpen = false;
-  setPhase('eoc');
+  renderEoc();
 });
-const cur = () => (viewEoc() ? 'eoc' : phase);
-for (const c of ['incidents', 'reports', 'assignments', 'areas', 'log', 'eocstatus', 'activations']) store.on(c, () => { if ($('#newInc').classList.contains('hidden')) setPhase(cur()); });
-try { phase = sessionStorage.getItem('emt:phase') || 'prepare'; } catch { /* storage unavailable */ }
-if (!PHASES[phase]) phase = 'prepare';
-setPhase(cur());
-setInterval(() => { if (!viewEoc() && $('#newInc').classList.contains('hidden')) $('#office').innerHTML = officeHTML(); }, 60000);
+const idle = () => $('#newInc').classList.contains('hidden') && $('#toolsDlg').classList.contains('hidden') && !document.activeElement?.matches?.('#hmRole, #hmQ');
+for (const c of ['incidents', 'reports', 'assignments', 'areas', 'log', 'eocstatus', 'activations', 'settings', 'tasks', 'messages', 'risks', 'wfstatus', 'wfdepts', 'requests', 'sitreps']) store.on(c, () => { if (idle()) render(); });
+onAuth(() => { if (!viewEoc() && idle()) renderHome(); });
+render();
+setInterval(() => { if (idle()) render(); }, 60000);
 { const q = new URLSearchParams(location.search); if (q.get('new') === '1') { openNew(q.get('exercise') === '1'); history.replaceState(null, '', location.pathname); } }

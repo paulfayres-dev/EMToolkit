@@ -104,7 +104,7 @@ ok(/418\.108\(f\)/.test(wf2) && /418\.108\(g\)/.test(wf2) && /not to exceed \$1,
 const fl = L.docText(L.buildDoc({ ...signed, kind: 'city', hazard: 'flood', signerTitle: 'Mayor' }));
 ok(/CITY OF KAUFMAN/.test(fl) && /flooding/.test(fl) && /gives the mayor the power/.test(fl) && /unless the city council consents/.test(fl) && /City Secretary/.test(fl) && !/fireworks/.test(fl), 'city flood template: mayor, council, city secretary; no fireworks');
 const bb = L.docText(L.buildDoc(ban));
-ok(/352\.081/.test(bb) && /\[VERIFY each exception/.test(bb) && /Precinct 4/.test(bb), 'burn ban order cites 352.081 and leaves blanks for the attorney');
+ok(/352\.081/.test(bb) && /\[average KBDI\]/.test(bb) && /TEMPLATE FOR COUNTY ATTORNEY REVIEW/.test(bb) && /Precinct 4/.test(bb), 'burn ban order cites 352.081 and leaves blanks for the attorney');
 ok(/352\.051/.test(L.docText(L.buildDoc({ ...ban, kind: 'fireworks' }))), 'fireworks order cites 352.051');
 ok(/ORDER CONSENTING TO THE CONTINUATION/.test(L.docText(L.buildDoc(cont, { doc: 'renewal' }))) && /ORDER TERMINATING/.test(L.docText(L.buildDoc(ended, { doc: 'termination' }))), 'continuation and termination documents');
 ok(/DRAFT, NOT REVIEWED/.test(wtx) && !wf.reviewed, 'not reviewed until a review is recorded');

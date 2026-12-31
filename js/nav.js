@@ -5,7 +5,7 @@
 // passes in the module list, the incident and its activations.
 
 /** Office: the routine work, with or without an incident. */
-export const OFFICE = ['home', 'daily', 'plans', 'risk', 'hira', 'declarations', 'briefings', 'aar', 'readiness', 'equipment', 'inventory', 'volunteers', 'structures', 'agencies', 'partner', 'hazards', 'sa', 'plume', 'wildfire', 'wfready', 'wildland', 'tasks', 'messages', 'activity'];
+export const OFFICE = ['home', 'tools', 'daily', 'plans', 'risk', 'hira', 'declarations', 'briefings', 'aar', 'readiness', 'equipment', 'inventory', 'volunteers', 'structures', 'agencies', 'partner', 'hazards', 'sa', 'plume', 'wildfire', 'wfready', 'wildland', 'tasks', 'messages', 'activity'];
 /** Incident command (ICS) tools for the incident, the Incident page first. */
 export const INCIDENT = ['incident', 'ops', 'field', 'planning', 'resources', 'staging', 'boards', 'evac', 'roads', 'costs', 'intake'];
 /** EOC tools, with the ESF pages. `policy` (Policy Room) only when the Policy Group is convened. */

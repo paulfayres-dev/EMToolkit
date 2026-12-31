@@ -18,6 +18,7 @@ import { startGate, accountMenuHTML, onChange as onAccountChange } from './authg
 export const APP_NAME = 'EM Toolkit';
 export const MODULES = [
   { id: 'home', label: 'Office', href: './', icon: '⌂' },
+  { id: 'tools', label: 'Tools index', href: 'tools.html', icon: '☰' },
   { id: 'incident', label: 'Incident', href: 'incident.html', icon: '🧭', incident: true },
   { id: 'sa', label: 'Situational Awareness', href: 'sa.html', icon: '◎' },
   { id: 'hazards', label: 'Hazard Awareness', href: 'hazards.html', icon: '⚠' },

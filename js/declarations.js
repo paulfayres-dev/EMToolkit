@@ -186,7 +186,18 @@ function formHTML(d) {
   if (d.kind === 'burnban') parts.push(field(d, 'restriction', 'Restriction', { ph: 'Leave blank to prohibit outdoor burning', wide: true }), field(d, 'exceptions', 'Exceptions', { ph: 'Welding with a spotter and water; [VERIFY against 352.081]', wide: true }), field(d, 'area', 'Area covered', { ph: 'the unincorporated area of Kaufman County', wide: true }), field(d, 'until', 'Ends', { type: 'datetime-local', keep: true, hint: d.signedAt ? '90 days after adoption at most' : 'set from adoption + 90 days when adopted' }));
   if (d.kind === 'fireworks') parts.push(field(d, 'period', 'Fireworks period', { ph: 'June 24 to July 4, 2027', wide: true }), field(d, 'items', 'Fireworks restricted', { ph: 'skyrockets with sticks and missiles with fins', wide: true }), field(d, 'area', 'Area covered', { ph: 'the unincorporated area of the county', wide: true }), field(d, 'until', 'Ends (end of the fireworks period)', { type: 'datetime-local', keep: true }));
   if (d.kind === 'other') parts.push(field(d, 'title', 'Title of the order', { ph: 'Order on price gouging', wide: true }), field(d, 'body', 'Text of the order', { rows: 8, wide: true, ph: 'Write the order. Leave blanks in [brackets] for the county attorney.' }), field(d, 'until', 'Runs to (if it has an end)', { type: 'datetime-local', keep: true }));
+  if (d.kind === 'burnban') parts.push(field(d, 'bbKbdi', 'Average KBDI for the (c)(1) basis', { ph: '[average KBDI] as of [date]', wide: true, hint: 'from the Forest Service; the order cites the 575 guideline' }),
+    field(d, 'bbC2Facts', 'Facts for a (c)(2) public safety hazard finding', { ph: 'wildfires in the last 14 days, Red Flag days, fire danger', wide: true, hint: 'used only when (c)(2) is checked' }),
+    `<label>Who may end a (c)(2) order early <span class="hint">352.081(e)</span><select data-f="bbDesignate"${dis}>${opt('', 'The Commissioners Court only', d.bbDesignate || '')}${opt('judge', 'Also the County Judge', d.bbDesignate || '')}${opt('marshal', 'Also the County Fire Marshal', d.bbDesignate || '')}${opt('both', 'Also the County Judge or Fire Marshal', d.bbDesignate || '')}</select></label>`,
+    field(d, 'graceDays', 'Grace period (days after adoption)', { ph: '0', hint: 'optional; blank takes effect on adoption' }),
+    field(d, 'renewalOf', 'Order it follows (renewal)', { type: 'date', hint: 'with the renewal box: takes effect when that order expires' }));
   parts.push(field(d, 'note', 'Note', { keep: true, wide: true }), '</div>');
+  if (d.kind === 'burnban') parts.push(`<div class="flbl">Basis and options (Local Government Code 352.081)</div><div class="dctogs">
+    <label class="chk dctog"><input type="checkbox" data-c="bbC1"${c.bbC1 !== false ? ' checked' : ''}${dis}><span>(c)(1) Drought conditions <span class="hint">Forest Service KBDI determination</span></span></label>
+    ${chk('bbC2', '(c)(2) Public safety hazard finding', 'the court finds circumstances that outdoor burning would make worse')}
+    ${chk('bbRenewal', 'Renewal: takes effect when the current order expires', '352.081(d)')}
+    ${chk('exGrills', 'Local exception: enclosed grills and smokers', 'the court\'s choice; VERIFY with the county attorney')}
+    ${chk('exWelding', 'Local exception: welding with a fire watch', 'the court\'s choice; VERIFY with the county attorney')}</div>`);
   if (isLocal(d)) parts.push(`<div class="flbl">Restrictions and authorities</div><div class="dctogs">
     ${chk('burning', 'Restrict outdoor burning', 'the core wildfire restriction', fire)}
     ${chk('fireworks', 'Restrict sale and use of fireworks', 'adds the separate 60-hour clock (418.108(i))', fire && d.kind === 'county')}
@@ -484,4 +495,5 @@ try {
   if (m.imported) $('#migNote').innerHTML = `<p class="dcmig">Imported ${m.imported} declaration${m.imported === 1 ? '' : 's'} from the Wildland Fire tool. The old copies are left as they were; Settings can remove them once you have checked these.</p>`;
   else if (m.errors.length) $('#migNote').innerHTML = `<p class="dcmig err">Could not bring in some Wildland Fire declarations: ${esc(m.errors.join('; '))}</p>`;
 } catch (err) { console.warn('Wildland Fire import', err); }
+import('./burnban.js').then(({ mountPanel }) => { mountPanel($('#bbPanel'), toast); if (location.hash === '#burnban') $('#bbPanel').scrollIntoView(); });
 if (q.get('new')) { render(); openNew({ kind: q.get('new'), hazard: q.get('hazard') || undefined }); } else render();

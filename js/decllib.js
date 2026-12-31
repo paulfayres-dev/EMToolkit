@@ -429,25 +429,66 @@ const courtSign = (w) => [P('______________________________________'), P(`County
   ...[1, 2, 3, 4].flatMap(n => [P(`______________________________  Commissioner, Precinct ${n}`), gap(6)]), gap(12),
   P('ATTEST: ______________________________'), P(`County Clerk, ${w.Place}`)];
 
+/** Exceptions every 352.081 order carries (Local Government Code 352.081(f)). */
+export const BAN_EXCEPTIONS = [
+  'outdoor burning activities related to public health and safety that are authorized by the Texas Commission on Environmental Quality for firefighter training',
+  'public utility, natural gas pipeline, or mining operations',
+  'planting or harvesting of agricultural crops',
+  'burns conducted by a prescribed burn manager certified under Section 153.048, Natural Resources Code, and meeting the standards of Section 153.047, Natural Resources Code',
+];
+/** Local exceptions a court may add; each is the court's choice. */
+export const LOCAL_EXCEPTIONS = {
+  exGrills: 'cooking fires in enclosed grills or smokers with lids, away from dry grass',
+  exWelding: 'welding and other hot work with a fire watch and water or an extinguisher on hand',
+};
+/** What is still always illegal to burn under the TCEQ outdoor burning rule (30 TAC Chapter 111). */
+export const ALWAYS_ILLEGAL = ['tires', 'treated or painted lumber', 'plastics and rubber', 'household trash burned on open ground where trash collection is available', 'materials brought from another property', 'electrical insulation, tar and asphalt shingles'];
+/** The latest an order may run: 90 days after adoption. */
+export const banEndOk = (adopted, until) => !until || !adopted || Date.parse(until) <= Date.parse(banEnds(adopted)) + 60000;
+/** Which 352.081 basis the order rests on: { c1, c2 }. (c)(1) unless switched off. */
+export const banBasis = (d) => { const c = d?.clauses || {}; const c1 = c.bbC1 !== false, c2 = !!c.bbC2; return { c1: c1 || !c2, c2 }; };
+
+/**
+ * The burn ban order under Local Government Code 352.081: a template for the
+ * county attorney's review, with [bracketed] blanks. The basis paragraphs
+ * follow the choice of (c)(1) drought conditions and/or (c)(2) a public
+ * safety hazard finding.
+ */
 function burnbanDoc(d) {
-  const w = who(d), t = dateParts(d.signedAt), end = declEnds({ ...d, endedAt: null });
-  const title = 'ORDER PROHIBITING OR RESTRICTING OUTDOOR BURNING';
+  const w = who(d), t = dateParts(d.signedAt), end = declEnds({ ...d, endedAt: null }), c = d.clauses || {}, basis = banBasis(d);
   const restricted = (d.restriction || '').trim();
+  const title = restricted ? 'ORDER RESTRICTING OUTDOOR BURNING' : 'ORDER PROHIBITING OUTDOOR BURNING';
+  const area = d.area || `the unincorporated area of ${w.C} County`;
+  const grace = +d.graceDays > 0 ? Math.round(+d.graceDays) : 0;
+  const local = [...Object.entries(LOCAL_EXCEPTIONS).filter(([k]) => c[k]).map(([, v]) => v), ...((d.exceptions || '').trim() ? [d.exceptions.trim()] : [])];
+  const designee = { judge: 'the County Judge', marshal: 'the County Fire Marshal', both: 'the County Judge or the County Fire Marshal' }[d.bbDesignate] || '';
+  const W = (txt) => P([B('WHEREAS, '), R(txt)]);
+  const whereas = [W('Section 352.081 of the Texas Local Government Code authorizes the Commissioners Court of a county, by order, to prohibit or restrict outdoor burning in the unincorporated area of the county; and')];
+  if (basis.c1) whereas.push(W(`under Section 352.081(c)(1), the Commissioners Court may act when drought conditions are determined to exist, as defined by the Texas A&M Forest Service using the Keetch-Byram Drought Index (KBDI); the average KBDI for ${w.C} County is ${(d.bbKbdi || '').trim() || '[average KBDI] as of [date]'}, and the Texas A&M Forest Service guideline treats an average KBDI of 575 or higher as drought conditions${d.basis ? ` (${d.basis})` : ''}; and`));
+  if (basis.c2) whereas.push(W(`under Section 352.081(c)(2), the Commissioners Court finds that circumstances present in ${area} create a public safety hazard that would be exacerbated by outdoor burning, namely: ${(d.bbC2Facts || '').trim() || '[state the facts: wildfires in the last [number] days, Red Flag days, fire danger, dry vegetation]'}; and`));
+  whereas.push(W('outdoor burning under these conditions presents a threat to life and property; and'));
+  whereas.push(W('the Commissioners Court finds that this order is necessary to protect public health and safety [county attorney: confirm the findings];'));
+  const effective = c.bbRenewal ? `upon expiration of the order adopted ${d.renewalOf ? fmtDate(d.renewalOf) : '[date of the current order]'}, as Local Government Code 352.081(d) allows`
+    : grace ? `at 12:01 a.m. on the ${grace === 1 ? 'day' : `${ordinal(grace)} day`} after adoption, to allow [state the reason, such as finishing the burning of storm debris] [county attorney: confirm]`
+      : `upon adoption${d.effectiveAt ? `, ${fmt(d.effectiveAt)}` : ''}`;
   return {
     title,
     paras: [
-      ...w.caption.map(x => center(x)), gap(10), center(title), gap(14),
-      P([B('WHEREAS, '), R(`the Commissioners Court of ${w.C} County finds that drought conditions exist in ${w.C} County${d.basis ? ` (${d.basis})` : ''} [state the finding the order relies on, such as the Texas A&M Forest Service drought determination or a Keetch-Byram Drought Index of 575 or more for the county]; and`)]),
-      P([B('WHEREAS, '), R('outdoor burning under these conditions poses a threat to lives and property from wildfire; and')]),
-      P([B('WHEREAS, '), R('Section 352.081 of the Texas Local Government Code authorizes the Commissioners Court to prohibit or restrict outdoor burning [county attorney: confirm the conditions and the area the order may cover]; and')]),
-      P([B('WHEREAS, '), R('this order runs no more than 90 days from the date it is adopted, unless the Commissioners Court ends it sooner [county attorney: confirm];')]), gap(8),
-      leadBold(`NOW, THEREFORE, BE IT ORDERED that outdoor burning is ${restricted ? `restricted as follows: ${restricted}` : 'prohibited'} in ${d.area || `[the unincorporated area of] ${w.C} County`}.`),
-      leadBold(`BE IT FURTHER ORDERED that this order does not apply to: ${(d.exceptions || '').trim() || '[list the exceptions, if any]'} [VERIFY each exception against Local Government Code 352.081 before release].`),
-      leadBold('BE IT FURTHER ORDERED that a violation of this order is punishable as provided by law [county attorney: state the penalty under Local Government Code 352.081].'),
-      leadBold(`BE IT FURTHER ORDERED that this order takes effect when adopted and expires on ${end ? fmt(end) : '[the date 90 days after adoption]'}, unless the Commissioners Court ends it sooner.`),
-      P(`A copy of this order shall be filed with the County Clerk and made public [county attorney: confirm].`), gap(16),
-      P(`ADOPTED by the Commissioners Court of ${w.C} County on the ${t.day} day of ${t.month}, ${t.year}${d.number ? `, ${d.number}` : ', Order No. __________'}.`), gap(28),
-      ...courtSign(w), ...preparedLines(d),
+      center(title), P(`Court Order No. ${d.number || '__________'}`, { align: 'center' }), center(`IN THE COMMISSIONERS COURT OF ${w.C.toUpperCase()} COUNTY, TEXAS`), gap(14),
+      ...whereas, gap(8),
+      leadBold(`NOW, THEREFORE, BE IT ORDERED that outdoor burning is ${restricted ? `restricted in ${area} as follows: ${restricted}` : `prohibited in ${area}`}.`),
+      leadBold(`BE IT FURTHER ORDERED that this order takes effect ${effective}, and expires on ${end ? fmt(end) : '[date, no later than the 90th day after adoption]'}, which is no later than the 90th day after adoption (Local Government Code 352.081(d)), unless it expires sooner as provided below.`),
+      leadBold(`BE IT FURTHER ORDERED that this order expires early ${basis.c1 ? 'when the Texas A&M Forest Service determines that drought conditions no longer exist' : ''}${basis.c1 && basis.c2 ? ', or ' : ''}${basis.c2 ? `when the Commissioners Court${designee ? `, or ${designee}, who is designated by this order to make that determination,` : ''} determines that the circumstances that create the public safety hazard no longer exist` : ''} (Local Government Code 352.081(e)).`),
+      leadBold(`BE IT FURTHER ORDERED that, as Local Government Code 352.081(f) provides, this order does not prohibit: ${BAN_EXCEPTIONS.map((x, i) => `(${i + 1}) ${x}`).join('; ')}.`),
+      ...(local.length ? [leadBold(`BE IT FURTHER ORDERED that this order also does not apply to: ${local.join('; ')} [VERIFY each local exception with the county attorney].`)] : []),
+      leadBold('BE IT FURTHER ORDERED that a violation of this order is a Class C misdemeanor (Local Government Code 352.081(h)), punishable by a fine not to exceed $500 (Penal Code 12.23), and that the county may seek injunctive relief to prevent a violation (Local Government Code 352.081(g)).'),
+      P('A copy of this order shall be filed with the County Clerk and given public notice [county attorney: confirm].'), gap(16),
+      P(`ADOPTED by the Commissioners Court of ${w.C} County on the ${t.day} day of ${t.month}, ${t.year}, by a vote of ____ to ____, ${d.number || 'Court Order No. __________'}.`), gap(28),
+      ...courtSign(w), ...preparedLines(d), gap(18),
+      center('PUBLIC NOTICE (companion text)', 11),
+      P(`The ${w.C} County Commissioners Court ${restricted ? 'has restricted' : 'has prohibited'} outdoor burning in ${area}${end ? ` through ${fmtDate(end)}` : ''}, unless the order ends sooner. Violations are a Class C misdemeanor with a fine of up to $500. Report a fire by calling 911. [VERIFY with the county attorney]`),
+      P(`Even without a burn ban, state rules make it illegal to burn: ${ALWAYS_ILLEGAL.join('; ')} [VERIFY against the TCEQ outdoor burning rule, 30 TAC Chapter 111].`),
+      P('TEMPLATE FOR COUNTY ATTORNEY REVIEW. Blanks in [brackets] must be filled or removed before adoption.'),
     ],
   };
 }

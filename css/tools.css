@@ -1,0 +1,47 @@
+/* The tools list: the home's All tools panel and the Tools index page (tools.html). */
+.tlist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 6px 10px; }
+.trow { display: flex; align-items: stretch; background: var(--panel); border: 1px solid var(--line); border-radius: 11px; min-width: 0; }
+.trow * { min-width: 0; }
+.tmain { flex: 1; display: flex; align-items: center; gap: 10px; padding: 8px 10px; color: var(--text) !important; text-decoration: none !important; min-height: 48px; }
+a.tmain:hover b { color: var(--accent); }
+.tmain .ti { width: 28px; flex: none; text-align: center; font-size: 17px; }
+.tmain .tt { flex: 1; }
+.tmain b { display: block; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.tmain small { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.tmain small i { font-style: normal; color: var(--faint); }
+.trow.planned { opacity: .55; border-style: dashed; }
+.tplan { flex: none; font-size: 11px; border: 1px dashed var(--line-hi); border-radius: 6px; padding: 0 6px; color: var(--muted); }
+.tpin { flex: none; width: 44px; min-height: 44px; display: grid; place-items: center; background: transparent; border: 0; border-left: 1px solid var(--line); color: var(--faint); cursor: pointer; border-radius: 0 11px 11px 0; }
+.tpin:hover { color: var(--text); }
+.tpin.on { color: var(--accent); background: rgba(76, 201, 240, .1); }
+.tpin:focus-visible, .tmain:focus-visible, .tseg button:focus-visible, .tq:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tarea { margin: 0 0 16px; }
+.tarea h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); }
+.tnone { display: flex; flex-direction: column; gap: 4px; padding: 16px; border: 1px dashed var(--line); border-radius: 12px; color: var(--muted); }
+.tnone b { color: var(--text); overflow-wrap: anywhere; }
+.tq { width: 100%; min-height: 48px; font-size: 16px; background: var(--card); border: 1px solid var(--line-hi); border-radius: 11px; padding: 0 14px; color: var(--text); }
+.tseg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; flex: none; }
+.tseg button { background: transparent; border: 0; min-height: 44px; padding: 0 12px; color: var(--muted); cursor: pointer; font: inherit; }
+.tseg button[aria-pressed="true"] { background: rgba(76, 201, 240, .16); color: var(--text); font-weight: 600; }
+.tdbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0; }
+.tdbar .hint { margin: 0; }
+
+/* the home's panel */
+.tdlg { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .6); display: flex; justify-content: center; align-items: flex-start; padding: 4vh 12px; }
+.tdbox { width: min(980px, 100%); max-height: 92vh; display: flex; flex-direction: column; background: var(--panel-solid); border: 1px solid var(--line-hi); border-radius: 16px; padding: 14px 16px; box-shadow: var(--shadow); min-width: 0; }
+.tdhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.tdhead h2 { margin: 0; font-size: 18px; }
+.tdlist { overflow-y: auto; flex: 1; min-height: 0; overscroll-behavior: contain; }
+.tdfoot { margin: 10px 0 0; }
+body.dlgopen { overflow: hidden; }
+@media (max-width: 560px) {
+  .tdlg { padding: 0; }
+  .tdbox { max-height: none; height: 100%; border-radius: 0; border-width: 0; padding: 12px; }
+}
+
+/* the Tools index page */
+body.toolsp { height: auto; min-height: 100%; overflow-y: auto; }
+.tpage { max-width: 1100px; margin: 0 auto; padding: 18px 16px 40px; min-width: 0; font-size: 14px; }
+.tpage h1 { margin: 0 0 4px; font-size: clamp(22px, 4vw, 28px); }
+.tpage .lead { margin: 0 0 14px; color: var(--muted); }
+.tpage .tq { min-height: 54px; font-size: 18px; }

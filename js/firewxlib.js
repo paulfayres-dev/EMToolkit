@@ -7,6 +7,7 @@
 // exposure check below counts what is inside or near an area; it does not say
 // where a fire will go.
 import { esc } from './store.js';
+import { kbdiForCounty } from './burnbanlib.js';
 import { distMiles } from './buffer.js';
 import { within, makeIndex } from './structlib.js';
 
@@ -339,6 +340,11 @@ export function kbdiFromAttrs(a) {
 }
 /** A county's line from the TFS KBDI text table: mean, max, min. */
 export function kbdiFromTable(text, name) {
+  // The daily file is CSV: County,Min,Max,Average,Change (Change signed, e.g. +2).
+  if (/^\s*county\s*,\s*min\s*,/im.test(String(text || ''))) {
+    const k = kbdiForCounty(text, name);
+    return k ? { name: k.county, mean: k.avg, max: k.max, min: k.min, change: k.change } : null;
+  }
   const line = String(text || '').split(/\r?\n/).find(l => l.trim().toUpperCase().startsWith(String(name).toUpperCase()));
   if (!line) return null;
   const v = (line.match(/\d+/g) || []).map(Number).filter(x => x >= 0 && x <= 800);
