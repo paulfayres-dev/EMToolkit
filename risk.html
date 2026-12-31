@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Risk Management · EM Toolkit</title>
+<meta name="description" content="The whole risk management cycle for any agency: hazard inventory and profiles, risk analysis as likelihood x consequence, evaluation with ALARP, treatment with the hierarchy of controls and the 5 E's, and findings from investigations, inspections and after-action reports that feed the next review.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 4h8v8H4zM12 4h8v8h-8zM20 4h8v8h-8zM4 12h8v8H4zM12 12h8v8h-8zM20 12h8v8h-8zM4 20h8v8H4zM12 20h8v8h-8zM20 20h8v8h-8z' fill='none' stroke='%23ff9f1c' stroke-width='1.6'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/esf1.css">
+<link rel="stylesheet" href="css/evacuation.css">
+<link rel="stylesheet" href="css/publicworks.css">
+<link rel="stylesheet" href="css/cloud.css">
+<link rel="stylesheet" href="css/readiness.css">
+<link rel="stylesheet" href="css/risk.css">
+</head>
+<body class="clx rk">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="clwrap">
+  <h1>Risk management</h1>
+  <p class="clnote" id="note"></p>
+  <div class="clwho" id="who"></div>
+  <div id="start"></div>
+  <div class="pwtabs cltabs" role="tablist" id="tabs">
+    <button role="tab" data-tab="hazards" class="on">1 Hazards <span id="tnHazards"></span></button>
+    <button role="tab" data-tab="analyze">2 Analyze</button>
+    <button role="tab" data-tab="evaluate">3 Evaluate</button>
+    <button role="tab" data-tab="treat">4 Treat</button>
+    <button role="tab" data-tab="learn">5 Learn <span id="tnLearn"></span></button>
+    <button role="tab" data-tab="settings">Settings</button>
+  </div>
+  <div class="btns rkexp" id="exports"></div>
+  <div id="view"></div>
+  <div id="printArea" class="rkprintarea"></div>
+  <details class="rhow rksrc"><summary>How this works</summary>
+    <ol>
+      <li><b>Cycle</b> (ISO 31000:2018, NFPA 1600, NFPA 1300): identify and profile hazards, analyze the risk, evaluate it against your tolerability regions, treat it, then learn from what happens and review. Investigations and inspections before and after a response feed the next round.</li>
+      <li><b>Hazard profile</b> (FEMA 44 CFR 201.6 and the Local Mitigation Planning Handbook): location, extent, previous occurrences with their source, and the probability of future events. Frequency comes from your own Incident Log, recorded findings, the FEMA National Risk Index (natural hazards only), or a value you type with its source.</li>
+      <li><b>Risk</b> = likelihood x consequence (1 to 25). Likelihood levels have stated frequency bands; the page suggests one from the annual frequency, and you decide. Consequence depends on exposure and vulnerability (what is in the path and what makes it fragile). Each impact type has a written 1 to 5 scale; the overall consequence is the worst impact type you turned on, not the average. Capability and readiness are kept apart from the score, because they are what treatment changes.</li>
+      <li><b>Evaluation and ALARP</b> (UK HSE R2P2, 2001; Edwards v National Coal Board [1949] 1 KB 704): three regions set in Settings. Intolerable risk must be reduced whatever the cost, or the activity stopped. In the middle region a risk is tolerable only if it is as low as reasonably practicable: every candidate control is adopted, or rejected with a written reason why its cost (money, time, trouble) is grossly disproportionate to the risk reduction. Broadly acceptable risk is monitored. A residual risk that is still intolerable can never be accepted or marked ALARP.</li>
+      <li><b>Treatment</b> (ISO 31000): avoid, reduce, share or transfer, or accept with a reason. Controls are ranked on the NIOSH hierarchy of controls (also ISO 45001) and tagged with the Vision 20/20 5 E's of community risk reduction, and placed on a bow-tie as prevention (left of the event) or mitigation (right of it).</li>
+      <li><b>Dollar figures</b> are estimates with their basis: expected annual loss = annual frequency x loss per event; benefit-cost ratio = avoided loss over the useful life (discounted if you give a rate) / cost, in the style of FEMA benefit-cost analysis.</li>
+      <li><b>Findings</b> come from investigations (NFPA 921), inspections (NFPA 1730), after-action reports, incidents and studies. They never carry people's names.</li>
+      <li>The scores rank risks and support decisions. They are not forecasts. Typed names are typed, not verified.</li>
+    </ol>
+    <p class="meta">Sources:</p>
+    <ul id="srcList"></ul>
+  </details>
+</main>
+<div id="toast" class="toast hidden" role="status"></div>
+<script type="module" src="js/risk.js"></script>
+</body>
+</html>
