@@ -112,7 +112,7 @@ function toastNote(msg) {
   document.body.append(n); setTimeout(() => n.remove(), 8000);
 }
 
-const LOGO = '<svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="9" fill="#0d131c" stroke="#4cc9f0" stroke-width="2"/><path d="M11 27 L20 11 L29 27 Z" fill="none" stroke="#ff9f1c" stroke-width="3" stroke-linejoin="round"/><circle cx="20" cy="22" r="2" fill="#ff3b5c"/></svg>';
+const LOGO = `<img src="${new URL('../icons/icon-64.png', import.meta.url).href}" width="40" height="40" alt="" style="border-radius:22%">`;
 
 /** Show a screen: signin, mfa, notlinked, pending, suspended, error. optional: a sign-in the person can close. */
 function show(screen, { optional = false, note = '' } = {}) {

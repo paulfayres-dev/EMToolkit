@@ -1,7 +1,7 @@
 /* Shared toolkit header: brand, module switcher, profile menu */
 .shbrandwrap { display: flex; align-items: center; gap: 2px; flex: none; min-width: 0; }
 .shbrand { display: flex; align-items: center; gap: 9px; color: var(--text) !important; text-decoration: none !important; padding: 4px 6px 4px 0; border-radius: 9px; }
-.shlogo { width: 32px; height: 32px; flex: none; }
+.shlogo { width: 32px; height: 32px; flex: none; border-radius: 22%; }
 .shname { font-weight: 700; font-size: 16px; letter-spacing: .02em; white-space: nowrap; }
 .shmod { position: relative; }
 .shmodbtn { display: flex; align-items: center; gap: 6px; background: transparent; border: 1px solid transparent; border-radius: 9px; padding: 6px 8px; color: var(--text); font-weight: 600; font-size: 14px; white-space: nowrap; }

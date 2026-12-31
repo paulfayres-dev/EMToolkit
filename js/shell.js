@@ -73,7 +73,7 @@ export const MODULES = [
   { id: 'activity', label: 'My Activity', href: 'activity.html', icon: '✎' },
 ];
 
-const LOGO = `<svg viewBox="0 0 40 40" class="shlogo" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="9" fill="#0d131c" stroke="#4cc9f0" stroke-width="2"/><path d="M11 27 L20 11 L29 27 Z" fill="none" stroke="#ff9f1c" stroke-width="3" stroke-linejoin="round"/><circle cx="20" cy="22" r="2" fill="#ff3b5c"/></svg>`;
+const LOGO = `<img src="${new URL('../icons/icon-64.png', import.meta.url).href}" class="shlogo" alt="">`;
 
 export function profile() { return { name: '', title: '', agency: '', callSign: '', phone: '', email: '', ...(store.settings().profile || {}) }; }
 const initials = (n) => (n || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
