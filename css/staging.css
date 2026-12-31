@@ -35,3 +35,18 @@
 .rrcard .picklist { max-height: 46vh; overflow-y: auto; }
 .btnlink.ghost { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 9px; padding: 7px 11px; color: var(--text); background: var(--card); }
 @media (max-width: 900px) { .sgrid { grid-template-columns: 1fr; } }
+/* En route and PAR checks */
+.kp.er { border-color: rgba(123, 140, 255, .55); }
+.c-enroute { border-color: rgba(123, 140, 255, .35); }
+.unit-c.st-enroute { border-left-color: var(--accent-2); border-left-style: dashed; }
+.spar { margin: 0 0 12px; border: 1px solid rgba(76, 201, 240, .3); border-radius: 12px; padding: 10px; background: rgba(76, 201, 240, .04); }
+.spar h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 8px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.parlab { display: inline-flex; gap: 6px; align-items: center; text-transform: none; letter-spacing: 0; font-weight: 400; }
+.parlab select { padding: 2px 6px; }
+.parlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 8px; }
+.parrow { border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; padding: 8px 10px; background: var(--card); min-width: 0; overflow-wrap: anywhere; }
+.parrow.due { border-left-color: var(--orange); background: rgba(255, 159, 28, .08); }
+.parh { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.pardue { color: var(--orange); }
+.parok { color: var(--green); }
+.parrow .ra { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }

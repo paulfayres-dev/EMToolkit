@@ -66,6 +66,7 @@ export const MODULES = [
   { id: 'agencies', label: 'Agencies & Sharing', href: 'agencies.html', icon: '🤝' },
   { id: 'plume', label: 'Hazmat Plume', href: 'plume.html', icon: '☁' },
   { id: 'wildfire', label: 'Wildland Fire', href: 'wildfire.html', icon: '🔥' },
+  { id: 'wfready', label: 'Wildland Readiness', href: 'wfready.html', icon: '🔥' },
   { id: 'wildland', label: 'Wildland Fire (old page)', href: 'wildland.html', icon: '🔥' },
   { id: 'tasks', label: 'Tasks', href: 'tasks.html', icon: '☑' },
   { id: 'messages', label: 'Messages', href: 'messages.html', icon: '✉' },

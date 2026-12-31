@@ -98,6 +98,8 @@ const MODULES = [
     text: 'Schools, hospitals, nursing homes, utilities, shelters with capacity, and STEAR registrants. Feeds the ICS 206 hospital list and the Field reports map.' },
   { id: 'wildfire', esf: [4], icon: '🔥', title: 'Wildland fire', href: 'wildfire.html', phases: ['protect', 'prepare', 'respond'],
     text: 'Fire weather and danger for a county or point, red flag status, the response plan category, KBDI, active wildfires, the area scan, and critical facilities and structures exposed near a fire.' },
+  { id: 'wfready', esf: [4], icon: '🔥', title: 'Wildland readiness', href: 'wfready.html', phases: ['prepare', 'respond'],
+    text: 'The county wildland fire morning: fire weather and the plan category, units in and out of service by department, staffing, who has not checked in, the morning checklist and pre-staging, daily department check-in links, and starting an incident from today.' },
   { id: 'briefings', esf: [4, 5, 15], icon: '✉', title: 'Briefings', href: 'briefings.html', phases: ['prevent', 'prepare', 'respond'],
     text: 'Burn ban updates, the daily Fire Weather Analysis, red flag and response notices, and the bilingual burn ban flyer for departments, dispatch, precincts and partners, as email files, in-system messages or shared bulletins.' },
   { id: 'declarations', esf: [5], icon: '📜', title: 'Declarations', href: 'declarations.html', phases: ['prevent', 'respond', 'recover'],

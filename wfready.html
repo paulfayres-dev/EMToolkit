@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wildland Readiness · EM Toolkit</title>
+<meta name="description" content="The county's wildland fire morning: fire weather and the plan category, units in and out of service by department, staffing, who has not checked in, the morning checklist, pre-staging, and starting an incident from today.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='%230d131c' stroke='%23ff9f1c' stroke-width='2'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='Arial' font-weight='700' font-size='13' fill='%23ff9f1c'%3EWR%3C/text%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/wfready.css">
+</head>
+<body class="wfr">
+<header class="topbar"><a class="brand" href="./"></a></header>
+<main class="wwrap">
+  <div class="wbar">
+    <div class="wtitle"><h1>Wildland Readiness</h1><span class="wday" id="wDay"></span><span class="wex hidden" id="wEx"><b>EX</b> Exercise day</span></div>
+    <label class="wme">You are <small>(typed, not verified)</small><input id="me" placeholder="Your name" autocomplete="name" maxlength="120"></label>
+  </div>
+  <div class="wsrc" id="wSrc" role="status"></div>
+  <nav class="wtabs" role="tablist" aria-label="Wildland Readiness">
+    <button role="tab" data-tab="morning" aria-selected="true">Morning</button>
+    <button role="tab" data-tab="departments" aria-selected="false">Departments</button>
+    <button role="tab" data-tab="incident" aria-selected="false">Incident</button>
+    <button role="tab" data-tab="settings" aria-selected="false">Settings</button>
+    <button role="tab" data-tab="mine" aria-selected="false" class="hidden" id="tabMine">My department</button>
+  </nav>
+
+  <section class="wpane" id="p-morning">
+    <div class="wgrid">
+      <article class="wcard wwx" id="cWx"><h2>Fire weather today</h2><div id="wx"><p class="muted">Loading…</p></div></article>
+      <article class="wcard" id="cBrief"><h2>Briefings and requests</h2><div id="brief"></div></article>
+      <article class="wcard wwide" id="cRes"><h2>Resources today <span class="muted small" id="resWhen"></span></h2><div id="res"></div></article>
+      <article class="wcard" id="cStaff"><h2>Staffing today</h2><div id="staff"></div></article>
+      <article class="wcard" id="cNot"><h2>Not checked in yet</h2><div id="notin"></div></article>
+      <article class="wcard wwide" id="cCheck"><h2>Morning checklist <span class="muted small" id="chkProg"></span></h2><div id="chk"></div></article>
+      <article class="wcard wwide" id="cPre"><h2>Pre-staging today</h2><div id="pre"></div></article>
+    </div>
+    <div class="wfoot"><button class="ghost" id="bCsvDay">Day status CSV</button><button class="ghost" id="bCsvHist">Check-in history CSV</button><button class="ghost" id="bPrint">Print</button></div>
+  </section>
+
+  <section class="wpane hidden" id="p-departments">
+    <div class="wcard"><div class="whead"><h2>Departments</h2><div class="wbtns"><button class="ghost" id="bAddDept">+ Department</button><button class="ghost" id="bReqAll" title="One unsent email file per department, each with only its own link">Morning request for all</button></div></div>
+      <p class="muted small" id="deptNote"></p>
+      <div id="keyBox"></div>
+      <div id="depts"></div>
+    </div>
+  </section>
+
+  <section class="wpane hidden" id="p-incident">
+    <div class="wcard"><h2>Start an incident from today</h2><div id="startInc"></div></div>
+    <div class="wcard"><h2>Incidents started here</h2><div id="incList"></div></div>
+  </section>
+
+  <section class="wpane hidden" id="p-settings">
+    <div class="wgrid">
+      <article class="wcard"><h2>Day and staffing</h2><div id="setDay"></div></article>
+      <article class="wcard"><h2>Staging locations</h2><div id="setLoc"></div></article>
+      <article class="wcard wwide"><h2>Checklist by plan category</h2><div id="setChk"></div></article>
+    </div>
+  </section>
+
+  <section class="wpane hidden" id="p-mine"><div class="wcard"><div id="mine"></div></div></section>
+</main>
+
+<div class="modal hidden" id="wModal" role="dialog" aria-modal="true" aria-labelledby="wmTitle"><form class="modal-card" id="wForm"><h2 id="wmTitle"></h2><div id="wmBody"></div>
+  <div class="ckerr" id="wmErr" role="alert"></div>
+  <div class="row btns"><button type="button" id="wmCancel">Cancel</button><button type="submit" class="primary" id="wmOk">Save</button></div></form></div>
+<div class="toast hidden" id="toast" role="status"></div>
+<script src="vendor/supabase.js" defer></script>
+<script type="module" src="js/wfready.js"></script>
+</body>
+</html>

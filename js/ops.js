@@ -171,7 +171,7 @@ function feedItems() {
   const items = [];
   for (const x of mine('log')) items.push({ t: atOf(x), kind: 'log', x });
   for (const p of mine('roster')) {
-    if (onlyKey) continue;
+    if (onlyKey || !p.checkIn) continue;   // en route (ordered, not arrived): the log has the order line
     items.push({ t: Date.parse(p.checkIn), kind: 'sys', p, icon: '⇥', text: `${p.name} checked in${p.kind === 'resource' ? `${p.type ? ` (${p.type})` : ''}${p.leader ? `, leader ${p.leader}` : ''}` : p.position ? ` as ${p.position}` : ''}${p.checkInLocation ? ` at ${p.checkInLocation}` : ''}${p.kind === 'resource' && p.place ? `, sent to ${p.placeName || PLACES[p.place]?.label.toLowerCase() || p.place}` : ''}${p.typing ? `. Typing check: ${typingLine(p)}` : ''}` });
     if (p.checkOut) items.push({ t: Date.parse(p.checkOut), kind: 'sys', p, icon: '⇤', text: `${p.name} checked out` });
   }
@@ -396,7 +396,7 @@ function entryAction(id, a) {
 function renderPeople() {
   const key = S.editPerson || 'new';
   if (S.typFor !== key) { const e0 = S.editPerson ? store.get('roster', S.editPerson) : null; S.typ = typingState(e0?.typing, e0?.personnel || ''); S.typFor = key; }
-  const ppl = mine('roster').sort((a, b) => (!!a.checkOut - !!b.checkOut) || Date.parse(a.checkIn) - Date.parse(b.checkIn));
+  const ppl = mine('roster').sort((a, b) => (!!a.checkOut - !!b.checkOut) || (Date.parse(a.checkIn) || 9e15) - (Date.parse(b.checkIn) || 9e15));
   const isRes = S.personKind === 'resource', ed = S.editPerson ? store.get('roster', S.editPerson) : null;
   const v = (k) => esc(ed?.[k] ?? '');
   const posOpts = Object.entries(POSITIONS).map(([g, ps]) => `<optgroup label="${g}">${ps.map(p => `<option${ed?.position === p ? ' selected' : ''}>${p}</option>`).join('')}</optgroup>`).join('');

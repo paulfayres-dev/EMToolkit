@@ -14,6 +14,7 @@ export const PLACES = {
   other: { label: 'Other', hint: '' },
 };
 export const RSTATUS = {
+  enroute: { label: 'En route', cls: 'er' },
   available: { label: 'Available', cls: 'av' },
   assigned: { label: 'Assigned', cls: 'as' },
   oos: { label: 'Out of service', cls: 'oos' },
@@ -28,6 +29,7 @@ export function statusOf(r, asgs = []) {
   if (r.checkOut) return 'out';
   if (assignmentFor(r, asgs)) return 'assigned';
   if (r.oos) return 'oos';
+  if (r.place === 'enroute') return 'enroute';
   if (r.place === 'lodging') return 'lodging';
   if (r.place === 'base') return 'base';
   return 'available';
@@ -35,13 +37,15 @@ export function statusOf(r, asgs = []) {
 /** Staging areas named on the incident, plus any used on the roster. */
 export function areasOf(inc, roster = []) {
   const named = (inc?.stagingAreas || []).map(a => a.name).filter(Boolean);
-  const used = roster.filter(r => r.place === 'staging' && r.placeName).map(r => r.placeName);
+  const used = roster.filter(r => (r.place === 'staging' || r.place === 'enroute') && r.placeName).map(r => r.placeName);
   return [...new Set([...named, ...used])];
 }
 function log(incidentId, text, by, position, extra = {}) {
   const inc = store.get('incidents', incidentId);
   store.put('log', { incidentId, kind: 'action', text, at: new Date().toISOString(), from: by || '', fromPosition: position || '', auto: true, exercise: !!inc?.exercise, ...extra });
 }
+// An outside resource that is ordered or coming has place 'enroute' (not one of
+// the PLACES a check-in can send to): it is on the roster but not checked in.
 const placeText = (place, name) => `${name || PLACES[place]?.label || place}${name && place && place !== 'staging' ? ` (${PLACES[place]?.label.toLowerCase()})` : ''}`;
 
 /** Send resources somewhere: staging area, lodging, base. */
@@ -87,3 +91,50 @@ export function askEOC(asgId, { qty, kind, details = '', deliverTo = '', by, pos
 }
 /** How many a request to staging still needs. */
 export const shortOf = (a) => Math.max(0, Math.max(1, +a.ask?.qty || 1) - (a.resources || []).length);
+
+// ── outside resources and PAR checks ────────────────────────────────────
+/**
+ * An outside resource coming to the incident (state forestry, another county,
+ * another state): on the roster as en route, reporting to a staging area.
+ * It is not checked in until it arrives (arrive() below).
+ */
+export function addOutside(incidentId, { agency = '', name = '', type = '', personnel = '', leader = '', eta = '', reportTo = '', requestId = '', origin = 'mutual', callSign = '' } = {}, { by, position } = {}) {
+  const inc = store.get('incidents', incidentId); if (!inc) throw new Error('No such incident.');
+  if (!String(name).trim()) throw new Error('Give the unit name or number.');
+  if (!String(agency).trim()) throw new Error('Say which agency it is from.');
+  const now = new Date().toISOString();
+  const r = store.put('roster', { incidentId, kind: 'resource', name: String(name).trim(), type: String(type).trim(), agency: String(agency).trim(), origin, personnel: String(personnel).trim(), leader: String(leader).trim(), callSign: String(callSign).trim(),
+    eta: eta || '', place: 'enroute', placeName: String(reportTo).trim(), placeAt: now, checkIn: '', orderedAt: now, requestId: requestId || null, outside: true, exercise: !!inc.exercise });
+  log(incidentId, `${r.name} (${r.agency}${r.type ? `, ${r.type}` : ''}) en route${r.placeName ? `, reporting to ${r.placeName}` : ''}${eta ? `, ETA ${new Date(eta).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false })}` : ''}${requestId ? ` (${rrNo(store.get('requests', requestId) || { n: '?' })})` : ''}.`, by, position, { resourceIds: [r.id], requestId: requestId || undefined });
+  return r;
+}
+/** An en route resource arrives: checked in now, in its staging area, available. */
+export function arrive(id, { placeName, by, position } = {}) {
+  const r = store.get('roster', id); if (!r) throw new Error('No such resource.');
+  const now = new Date().toISOString(), area = placeName ?? r.placeName ?? '';
+  const s = store.put('roster', { id, place: 'staging', placeName: area, placeAt: now, checkIn: now, checkInLocation: area || 'Staging' });
+  log(r.incidentId, `${r.name} arrived and checked in${area ? ` at ${area}` : ''}; available.`, by, position, { resourceIds: [id] });
+  return s;
+}
+/** Minutes between PAR checks for an incident (incident setting, else 30). */
+export const parMinutes = (inc, fallback = 30) => Math.max(5, Math.min(120, +inc?.parMinutes || +fallback || 30));
+/**
+ * PAR (personnel accountability) state of an assignment:
+ * { since (ms of the last PAR or the assignment start), mins (since then), left (minutes to the next), due, overdue }.
+ */
+export function parState(a, minutes = 30, now = Date.now()) {
+  const since = Date.parse(a?.parAt || a?.statusAt || a?.at || a?.createdAt || '') || now;
+  const mins = Math.max(0, Math.floor((now - since) / 60000)), left = minutes - mins;
+  return { since, mins, left, due: left <= 0, overdue: left < 0 ? -left : 0 };
+}
+/** Assignments that need PAR checks: open, with resources, not just asked of staging. */
+export const parAssignments = (asgs = []) => asgs.filter(a => !a.deletedAt && !['complete', 'cancelled', 'requested'].includes(a.status) && (a.resources || []).length);
+/** Record a PAR check. ok false: someone not accounted for (say who in the note). Logged on the incident. */
+export function parCheck(asgId, { ok = true, note = '', by, position } = {}) {
+  const a = store.get('assignments', asgId); if (!a) throw new Error('No such assignment.');
+  const now = new Date().toISOString();
+  const s = store.put('assignments', { id: asgId, parAt: now, parHistory: [...(a.parHistory || []), { at: now, by: by || '', ok: !!ok, note }] });
+  const names = (a.resources || []).map(id => store.get('roster', id)?.name).filter(Boolean).join(', ');
+  log(a.incidentId, `PAR A${a.n}${a.division ? ` (${a.division})` : ''}${names ? `, ${names}` : ''}: ${ok ? 'all accounted for' : 'NOT all accounted for'}${note ? `. ${note}` : '.'}`, by, position, { assignmentId: asgId, key: !ok });
+  return s;
+}

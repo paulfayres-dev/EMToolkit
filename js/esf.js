@@ -34,6 +34,7 @@ export const TOOLS = {
   field: { label: 'Field Reports', href: 'field.html', icon: '📻', esf: [3, 9, 5], inc: true },
   plume: { label: 'Hazmat Plume', href: 'plume.html', icon: '☁', esf: [10], inc: true },
   wildfire: { label: 'Wildland Fire', href: 'wildfire.html', icon: '🔥', esf: [4] },
+  wfready: { label: 'Wildland Readiness', href: 'wfready.html', icon: '🔥', esf: [4] },
   wildland: { label: 'Wildland Fire (old page)', href: 'wildland.html', icon: '🔥', esf: [4] },
   declarations: { label: 'Declarations', href: 'declarations.html', icon: '📜', esf: [5] },
   evac: { label: 'Evacuation & Shelter', href: 'evacuation.html', icon: '🚗', esf: [1, 6, 13], inc: true },

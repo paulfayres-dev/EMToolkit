@@ -5,12 +5,12 @@ import { esc } from './store.js';
 import { mountShell } from './shell.js';
 import { currentUser, setCurrentUser, directory, positionOf } from './messaging.js';
 import { ORIGINS } from './eoc.js';
-import { RESOURCE_TYPES, datalist, used } from './lists.js';
-import { PLACES, RSTATUS, statusOf, assignmentFor, areasOf, move, setOOS, deploy, askEOC, shortOf } from './staginglib.js';
+import { RESOURCE_TYPES, datalist, used, knownAgencies } from './lists.js';
+import { PLACES, RSTATUS, statusOf, assignmentFor, areasOf, move, setOOS, deploy, askEOC, shortOf, addOutside, arrive, parMinutes, parState, parAssignments, parCheck } from './staginglib.js';
 import { RESULT, typingLine } from './typing.js';
 import { categoryOf, RES_CATS, resourcesByPeriod, trendText } from './analytics.js';
 import { PRIORITY, RR_STATUS, rrNo } from './requests.js';
-import { when } from './when.js';
+import { when, localInput } from './when.js';
 import { periodsOf } from './periods.js';
 
 mountShell({ module: 'staging', incident: true });
@@ -58,15 +58,17 @@ function renderSum() {
   const av = by('available');
   const cats = RES_CATS.map(c => [c, av.filter(r => categoryOf(r.type, r.name) === c.id).length]).filter(([, n]) => n);
   const below = us.filter(r => !r.checkOut && r.typing?.result === 'below').length;
-  $('#sum').innerHTML = `<span class="kp av"><b>${av.length}</b> available</span><span class="kp as"><b>${by('assigned').length}</b> assigned</span><span class="kp oos"><b>${by('oos').length}</b> out of service</span><span class="kp lod"><b>${by('lodging').length + by('base').length}</b> at lodging or base</span>
+  const er = by('enroute').length;
+  $('#sum').innerHTML = `${er ? `<span class="kp er"><b>${er}</b> en route</span>` : ''}<span class="kp av"><b>${av.length}</b> available</span><span class="kp as"><b>${by('assigned').length}</b> assigned</span><span class="kp oos"><b>${by('oos').length}</b> out of service</span><span class="kp lod"><b>${by('lodging').length + by('base').length}</b> at lodging or base</span>
     ${cats.length ? `<span class="cats">Available: ${cats.map(([c, n]) => `${esc(c.label)} ${n}`).join(' · ')}</span>` : ''}${below ? `<span class="kp warn">⚠ ${below} below type</span>` : ''}`;
 }
 function unitCard(r, A) {
   const st = statusOf(r, A), a = assignmentFor(r, A);
-  const since = st === 'assigned' ? a?.statusAt || a?.at : st === 'oos' ? r.oosAt : r.placeAt || r.checkIn;
+  const since = st === 'assigned' ? a?.statusAt || a?.at : st === 'oos' ? r.oosAt : st === 'enroute' ? r.orderedAt || r.placeAt : r.placeAt || r.checkIn;
   const T = r.typing ? RESULT[r.typing.result] : null;
   const btn = (k, label, cls = '') => `<button type="button" class="small ${cls}" data-a="${k}">${label}</button>`;
   const acts = {
+    enroute: [btn('arrive', 'Arrived: check in', 'go'), btn('release', 'Cancel')],
     available: [btn('send', 'Send to…', 'go'), btn('move', 'Move'), btn('oos', 'Out of service'), btn('release', 'Release')],
     oos: [btn('ins', 'Back in service', 'go'), btn('move', 'Move'), btn('release', 'Release')],
     lodging: [btn('stage', 'To staging', 'go'), btn('move', 'Move'), btn('release', 'Release')],
@@ -76,7 +78,8 @@ function unitCard(r, A) {
   return `<div class="rq unit-c st-${st}" data-id="${r.id}">
     <div class="rh"><b>${esc(r.name)}</b>${r.type ? `<span class="pill">${esc(r.type)}</span>` : ''}${T ? `<span class="tyb ${T.cls}" title="${esc(typingLine(r))}${r.typing.note ? ` · ${esc(r.typing.note)}` : ''}">${T.icon} ${esc(r.typing.result === 'meets' ? 'Meets type' : T.label)}</span>` : ''}<span class="st">${since ? ago(since) : ''}</span></div>
     <div class="rl muted small">${esc([r.agency, r.origin && r.origin !== 'local' ? ORIGINS[r.origin]?.replace(/ \(.*\)$/, '') : '', r.leader && `leader ${r.leader}`, r.personnel && `${r.personnel} people`, r.callSign].filter(Boolean).join(' · '))}</div>
-    <div class="rl">${st === 'assigned' && a ? `On <b>A${a.n}</b>${a.status !== 'assigned' ? ` (${esc(({ enroute: 'en route', onscene: 'on scene', requested: 'held for it' })[a.status] || a.status)})` : ''}: ${esc(a.work.slice(0, 80))}${a.location ? ` · ${esc(a.location)}` : ''}`
+    <div class="rl">${st === 'enroute' ? `En route to ${esc(r.placeName || 'staging')}${r.eta ? `, ETA ${esc(when(r.eta))}` : ''}${r.requestId && store.get('requests', r.requestId) ? ` · ${rrNo(store.get('requests', r.requestId))}` : ''}`
+      : st === 'assigned' && a ? `On <b>A${a.n}</b>${a.division ? ` <span class="pill">${esc(a.division)}</span>` : ''}${a.status !== 'assigned' ? ` (${esc(({ enroute: 'en route', onscene: 'on scene', requested: 'held for it' })[a.status] || a.status)})` : ''}: ${esc(a.work.slice(0, 80))}${a.location ? ` · ${esc(a.location)}` : ''}`
       : st === 'oos' ? `Out of service${r.oosReason ? `: ${esc(r.oosReason)}` : ''}` : st === 'out' ? `Released ${when(r.checkOut)}`
       : `${esc(r.placeName || PLACES[r.place || 'staging']?.label || 'Staging')}${r.place && r.place !== 'staging' && r.placeName ? ` <span class="muted">(${esc(PLACES[r.place]?.label.toLowerCase())})</span>` : ''}`}</div>
     ${r.typing?.result === 'below' && r.typing.short?.length ? `<div class="rl small warnl">Short: ${esc(r.typing.short.slice(0, 2).join('; '))}${r.typing.short.length > 2 ? '…' : ''}${r.typing.bestFit ? `. Meets ${esc(r.typing.bestFit)}.` : ''}</div>` : ''}
@@ -84,7 +87,8 @@ function unitCard(r, A) {
   </div>`;
 }
 const COLS = [
-  { id: 'available', title: 'Available', st: ['available'] },
+  { id: 'enroute', title: 'En route', st: ['enroute'] },
+  { id: 'available', title: 'Staged, available', st: ['available'] },
   { id: 'assigned', title: 'Assigned', st: ['assigned'] },
   { id: 'oos', title: 'Out of service', st: ['oos'] },
   { id: 'lodging', title: 'Lodging or base', st: ['lodging', 'base'] },
@@ -130,10 +134,26 @@ function renderTrend() {
     <tr class="tot"><td>Total</td>${rows.map(r => `<td>${r.total}</td>`).join('')}</tr></tbody></table></div>
     <p class="muted small">${esc(trendText(rows) || 'Counts are units on the incident at any time in each Operational Period.')}${A.length ? ` Asked of staging: ${A.length}; filled ${fromStaging.length}${med != null ? `, median ${med} min to send` : ''}; ${A.filter(a => (a.requestIds || []).length).length} needed the EOC.` : ''} <a href="policy.html?incident=${encodeURIComponent(S.inc)}">Policy room charts</a></p>`;
 }
+// PAR checks: every open assignment with resources, time since its last check, and when the next is due.
+const parEvery = () => parMinutes(inc(), store.settings().wfready?.parMinutes);
+function renderPar() {
+  const A = parAssignments(asgs()).sort((a, b) => parState(a, parEvery()).left - parState(b, parEvery()).left), m = parEvery();
+  $('#parSec').classList.toggle('hidden', !A.length);
+  $('#parEvery').innerHTML = [10, 15, 20, 30, 45, 60].map(n => `<option value="${n}"${n === m ? ' selected' : ''}>${n} min</option>`).join('');
+  $('#par').innerHTML = A.map(a => {
+    const p = parState(a, m), names = (a.resources || []).map(id => store.get('roster', id)?.name).filter(Boolean);
+    const last = (a.parHistory || []).slice(-1)[0];
+    const st = p.overdue ? `<b class="pardue">PAR overdue ${p.overdue} min</b>` : p.due ? '<b class="pardue">PAR due now</b>' : `<span class="parok">Next PAR in ${p.left} min</span>`;
+    return `<div class="parrow${p.due ? ' due' : ''}" data-asg="${a.id}"><div class="parh"><b>A${a.n}</b>${a.division ? `<span class="pill">${esc(a.division)}</span>` : ''}<span class="muted small">${esc(a.work.slice(0, 60))}</span></div>
+      <div class="small">${esc(names.join(', '))}</div>
+      <div class="small">${st} <span class="muted">· ${last ? `last PAR ${p.mins} min ago${last.ok ? '' : ' (someone not accounted for)'}` : `assigned ${p.mins} min ago, no PAR yet`}</span></div>
+      <div class="ra"><button type="button" class="small go" data-par="ok">PAR: all accounted for</button><button type="button" class="small" data-par="miss">Someone missing</button></div></div>`;
+  }).join('');
+}
 function render() {
   renderTop();
-  if (!S.inc) { $('#board').innerHTML = '<div class="emptyhint">Start an incident on the Incident Log first.</div>'; $('#reqs').innerHTML = ''; $('#sum').innerHTML = ''; $('#trend').innerHTML = ''; return; }
-  renderSum(); renderReqs(); renderBoard(); renderTrend();
+  if (!S.inc) { $('#board').innerHTML = '<div class="emptyhint">Start an incident on the Incident Log first.</div>'; $('#reqs').innerHTML = ''; $('#sum').innerHTML = ''; $('#trend').innerHTML = ''; $('#parSec').classList.add('hidden'); return; }
+  renderSum(); renderPar(); renderReqs(); renderBoard(); renderTrend();
 }
 
 // ── modals ──────────────────────────────────────────────────────────────
@@ -177,10 +197,31 @@ function openModal(mode, ctx) {
     const r = store.get('roster', ctx);
     title = `${esc(r.name)} out of service`;
     body = `<label>Why<input id="m_why" placeholder="Mechanical, crew rest, resupply"></label>`; ok = 'Out of service';
+  } else if (mode === 'outside') {
+    const rrs = store.list('requests', x => x.incidentId === S.inc && !['released', 'cancelled'].includes(x.status)).sort((a, b) => (a.n || 0) - (b.n || 0));
+    title = 'Outside resource coming in';
+    body = `<p class="muted">State forestry, another county, another state: anything coming that is not checked in yet. It shows under En route until it arrives; then check it in and it is available in staging.</p>
+      <div class="g2"><label>Agency<input id="o_ag" list="o_ags" placeholder="State forestry agency, [Neighbor] County"></label><label>Unit<input id="o_name" placeholder="Unit number or name"></label></div>${datalist('o_ags', knownAgencies())}
+      <div class="g2"><label>Kind and type<input id="o_type" list="o_types" placeholder="Dozer, Type 2"></label><label>Coming from<select id="o_origin">${Object.entries(ORIGINS).filter(([k]) => k !== 'local').map(([k, l]) => `<option value="${k}"${k === 'state' ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label></div>${datalist('o_types', used('roster', 'type', RESOURCE_TYPES))}
+      <div class="g3"><label>People<input id="o_ppl" type="number" min="0" max="999"></label><label>Leader<input id="o_lead" placeholder="Name or call sign"></label><label>ETA<input id="o_eta" type="datetime-local" step="60"></label></div>
+      <div class="g2"><label>Reporting to<input id="o_to" list="m_areas" value="${esc(S.area !== 'all' && S.area ? S.area : areas[0] || '')}" placeholder="Staging Area 1"></label>
+        <label>Ordered on<select id="o_rr"><option value="">No resource request</option>${rrs.map(x => `<option value="${x.id}">${esc(rrNo(x))}: ${esc(`${x.qty || 1} x ${x.kind || ''}`.slice(0, 50))}</option>`).join('')}</select></label></div>${datalist('m_areas', areas)}`;
+    ok = 'Add en route';
+  } else if (mode === 'arrive') {
+    const r = store.get('roster', ctx);
+    title = `${esc(r.name)} arrived`;
+    body = `<p class="muted">Checks ${esc(r.name)} in now and makes it available in staging.</p><label>Staging area<input id="m_name" list="m_areas" value="${esc(r.placeName || areas[0] || '')}"></label>${datalist('m_areas', areas)}`;
+    ok = 'Check in';
+  } else if (mode === 'parmiss') {
+    const a = store.get('assignments', ctx);
+    title = `PAR A${a.n}: someone not accounted for`;
+    body = `<p class="muted">This goes on the incident log as a key event. Say who is missing and what is being done.</p><label>Who and what<input id="m_why" placeholder="Unit and crew member, last known location"></label>`;
+    ok = 'Log it';
   } else if (mode === 'release') {
     const r = store.get('roster', ctx);
     title = `Release ${esc(r.name)}`;
-    body = `<p>Check ${esc(r.name)} out of the incident (demobilize).${r.requestId ? ' It came on a resource request: release the whole request from Resource Requests when all its units go.' : ''}</p>`; ok = 'Release';
+    body = r.place === 'enroute' && !r.checkIn ? `<p>${esc(r.name)} has not arrived. This takes it off the board as cancelled; the log keeps the order.</p>`
+      : `<p>Check ${esc(r.name)} out of the incident (demobilize).${r.requestId ? ' It came on a resource request: release the whole request from Resource Requests when all its units go.' : ''}</p>`; ok = 'Release';
   } else if (mode === 'areas') {
     const list = inc()?.stagingAreas || [];
     title = 'Staging areas';
@@ -216,10 +257,15 @@ function submit() {
     } else if (S.modal === 'move' || S.modal === 'stage') {
       move([id], { place: g('#m_place'), placeName: g('#m_name'), ...who() });
     } else if (S.modal === 'oos') setOOS(id, { oos: true, reason: g('#m_why'), ...who() });
+    else if (S.modal === 'outside') {
+      const eta = g('#o_eta'), r = addOutside(S.inc, { agency: g('#o_ag'), name: g('#o_name'), type: g('#o_type'), origin: g('#o_origin'), personnel: g('#o_ppl'), leader: g('#o_lead'), eta: eta ? new Date(eta).toISOString() : '', reportTo: g('#o_to'), requestId: g('#o_rr') }, who());
+      toast(`${esc(r.name)} added en route.`);
+    } else if (S.modal === 'arrive') { const r = arrive(id, { placeName: g('#m_name'), ...who() }); toast(`${esc(r.name)} checked in and available.`); }
+    else if (S.modal === 'parmiss') { parCheck(id, { ok: false, note: g('#m_why'), ...who() }); toast('PAR logged as a key event.', true); }
     else if (S.modal === 'release') {
       const r = store.get('roster', id);
       store.put('roster', { id, checkOut: new Date().toISOString() });
-      store.put('log', { incidentId: S.inc, kind: 'action', text: `${r.name} released from staging and checked out.`, at: new Date().toISOString(), from: me(), fromPosition: who().position, auto: true, exercise: !!inc()?.exercise, resourceIds: [id] });
+      store.put('log', { incidentId: S.inc, kind: 'action', text: r.place === 'enroute' && !r.checkIn ? `${r.name} (en route) cancelled.` : `${r.name} released from staging and checked out.`, at: new Date().toISOString(), from: me(), fromPosition: who().position, auto: true, exercise: !!inc()?.exercise, resourceIds: [id] });
     }
     closeModal();
   } catch (err) { toast(esc(err.message), true); }
@@ -228,7 +274,7 @@ function toCSV() {
   const A = asgs(), q = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const cols = [['Unit', r => r.name], ['Type', r => r.type], ['Status', r => RSTATUS[statusOf(r, A)]?.label], ['Where', r => r.placeName || PLACES[r.place]?.label], ['Assignment', r => { const a = assignmentFor(r, A); return a ? `A${a.n}: ${a.work}` : ''; }],
     ['Typing check', r => typingLine(r)], ['Typing note', r => r.typing?.note], ['Agency', r => r.agency], ['Coming from', r => ORIGINS[r.origin] || r.origin], ['Leader', r => r.leader], ['Personnel', r => r.personnel], ['Call sign', r => r.callSign],
-    ['Checked in (UTC)', r => r.checkIn], ['Checked out (UTC)', r => r.checkOut], ['Request', r => r.requestId ? `RR-${store.get('requests', r.requestId)?.n || ''}` : ''], ['Exercise', r => r.exercise ? 'yes' : '']];
+    ['ETA (UTC)', r => r.eta], ['Checked in (UTC)', r => r.checkIn], ['Checked out (UTC)', r => r.checkOut], ['Request', r => r.requestId ? `RR-${store.get('requests', r.requestId)?.n || ''}` : ''], ['Exercise', r => r.exercise ? 'yes' : '']];
   return [cols.map(c => c[0]).join(','), ...units().map(r => cols.map(c => q(c[1](r))).join(','))].join('\n');
 }
 
@@ -237,6 +283,13 @@ $('#inc').addEventListener('change', (e) => { S.inc = e.target.value; S.area = '
 $('#area').addEventListener('change', (e) => { S.area = e.target.value; render(); });
 $('#me').addEventListener('change', (e) => setCurrentUser(e.target.value));
 $('#bAreas').addEventListener('click', () => { if (S.inc) openModal('areas'); });
+$('#bOutside').addEventListener('click', () => { if (S.inc) openModal('outside'); else toast('Start or pick an incident first.', true); });
+$('#parEvery').addEventListener('change', (e) => { if (!S.inc) return; store.put('incidents', { id: S.inc, parMinutes: +e.target.value }); render(); });
+$('#par').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-par]'); if (!b || !needMe()) return;
+  const id = b.closest('[data-asg]').dataset.asg;
+  if (b.dataset.par === 'ok') { const a = parCheck(id, { ok: true, ...who() }); toast(`PAR A${a.n} logged: all accounted for.`); render(); } else openModal('parmiss', id);
+});
 $('#bCsv').addEventListener('click', () => {
   if (!units().length) { toast('No resources checked in yet.', true); return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([toCSV()], { type: 'text/csv' }));
@@ -268,7 +321,7 @@ $('#sModal').addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.modal && !document.querySelector('.dtp-pop')) closeModal(); });
 for (const c of ['roster', 'assignments', 'requests', 'incidents', 'periods']) store.on(c, () => { if (!S.modal) render(); });
 window.addEventListener('storage', (e) => { if (!S.modal && /^emt:(roster|assignments|requests|incidents)/.test(e.key || '')) render(); });
-setInterval(() => { if (!S.modal) render(); }, 60000);
+setInterval(() => { if (!S.modal) render(); }, 30000);   // time in status and PAR timers
 
 S.inc = new URLSearchParams(location.search).get('incident') || store.settings().lastIncident || null;
 $('#me').value = me();
