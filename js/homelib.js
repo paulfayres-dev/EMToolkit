@@ -35,7 +35,7 @@ export const ROLES = {
     ] },
   fm: { label: 'Fire marshal or chief',
     start: [
-      { k: 'morning', title: 'Wildland morning', href: 'wfready.html', line: 'Plan category, units and check-ins' },
+      { k: 'morning', title: 'Fire readiness today', href: 'wfready.html', line: 'Units in service, staffing, who has checked in' },
       { k: 'newinc', title: 'New incident', newinc: true, line: 'Name, type and where' },
       { k: 'brief', title: 'Send a briefing', href: 'briefings.html', line: 'Fire weather, red flag, burn ban' },
       { k: 'staging', title: 'Staging', href: 'staging.html', line: 'Check units in and fill requests' },
@@ -160,7 +160,7 @@ export const RULES = [
   { id: 'fire', when: (f) => f.fire.redFlag || (f.fire.set && f.fire.dangerIdx >= 2) || !!hzAt(f, 'fire', 2),
     why: (f) => (f.fire.redFlag ? 'Red Flag Warning' : f.fire.set && f.fire.dangerIdx >= 2 ? `Fire danger ${f.fire.danger}` : why(hzAt(f, 'fire', 2))),
     tasks: (f, w) => [
-      { k: 'wf-morning', roles: LEAD, title: 'Run the wildland morning', href: 'wfready.html', why: f.fire.set ? `${w}, ${f.fire.category}` : w },
+      { k: 'wf-morning', roles: LEAD, title: 'Check which units and crews are ready today', href: 'wfready.html', why: f.fire.set ? `${w}, ${f.fire.category}` : w },
       { k: 'wf-checkins', roles: ['fm'], title: 'See which departments checked in', href: 'wfready.html', why: f.notIn == null ? w : f.notIn ? `${plural(f.notIn, 'department')} not in yet` : 'All departments in so far' },
       { k: 'wf-burnban', roles: LEAD, title: 'Consider a burn ban order', href: 'declarations.html#burnban', why: w, skip: f.banActive },
       { k: 'wf-brief', roles: LEAD, title: f.fire.redFlag ? 'Send the Red Flag briefing' : 'Send the fire weather briefing', href: 'briefings.html', why: w },
