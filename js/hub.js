@@ -189,7 +189,7 @@ function briefingHTML(F) {
   const role = TU.role();
   return `<div class="hbhead"><div class="hbwho"><h1>${esc(H.greeting(new Date().getHours()))}${name ? `, ${esc(name)}` : ''}</h1>${who ? `<p class="hbsub">${who}</p>` : ''}</div>
     <label class="hbrole">View as<select id="hmRole" aria-label="View the home as">${H.ROLE_ORDER.map(k => `<option value="${k}"${k === role ? ' selected' : ''}>${esc(H.ROLES[k].label)}</option>`).join('')}</select></label></div>
-    <p class="hbline" id="hmHeadline"><span class="hbk">Today's briefing</span>${esc(h.text)}</p>
+    <p class="hbline" id="hmHeadline"><span class="hbk">Today's Briefing</span>${esc(h.text)}</p>
     <div class="hbtiles">${tilesHTML(F)}</div>
     ${hazListHTML(F)}`;
 }
@@ -200,8 +200,8 @@ function tilesHTML(F) {
   const real = F.incs.filter(i => !i.exercise), exn = F.incs.length - real.length;
   const inc = { href: 'ops.html', c: real.length ? '#ff9f1c' : '#2ee6a6', k: 'Incidents', v: real.length ? `${real.length} open` : 'None open', d: exn ? `and ${exn} EX open` : real.length ? (real[0].name || 'Untitled incident') : 'Incident Log' };
   const fd = F.s.fireDanger, fire = F.fire.set
-    ? { href: 'wildfire.html', c: F.fire.color, k: 'Fire danger', v: F.fire.danger, d: `${F.fire.category}${F.fire.redFlag ? ', Red Flag' : ''}${fd?.setAt && fd.date === F.today ? `, set ${H.ago(Date.now() - Date.parse(fd.setAt))}` : ', set today'}` }
-    : { href: 'wildfire.html', c: '#3a4a5e', k: 'Fire danger', v: 'Not set today', d: F.fire.redFlag ? 'Red Flag in effect. Open to set' : 'Open to check' };
+    ? { href: 'wildfire.html', c: F.fire.color, k: 'Fire Danger', v: F.fire.danger, d: `${F.fire.category}${F.fire.redFlag ? ', Red Flag' : ''}${fd?.setAt && fd.date === F.today ? `, set ${H.ago(Date.now() - Date.parse(fd.setAt))}` : ', set today'}` }
+    : { href: 'wildfire.html', c: '#3a4a5e', k: 'Fire Danger', v: 'Not set today', d: F.fire.redFlag ? 'Red Flag in effect. Open to set' : 'Open to check' };
   const top = F.hz.up[0];
   const haz = !F.hz.have ? { href: 'hazards.html', c: '#3a4a5e', k: 'Hazards', v: 'Not checked yet', d: 'Open to check' }
     : { href: 'hazards.html', c: F.hz.stale ? '#3a4a5e' : top ? H.HZ_COLORS[top.level] : H.HZ_COLORS[1], k: 'Hazards', v: top ? (top.term && top.term !== 'None' ? top.term : top.label) : 'Nothing above normal', d: `Checked ${H.ago(Date.now() - Date.parse(F.hz.at))}${F.hz.stale ? ', out of date' : ''}` };
@@ -212,7 +212,7 @@ function hazListHTML(F) {
   const z = F.hz;
   if (!z.have || z.stale) return `<div class="hbhz none"><span>${z.have ? `Hazards were last checked ${esc(H.ago(Date.now() - Date.parse(z.at)))}${z.area ? ` for ${esc(z.area)}` : ''}. That may be out of date.` : 'The next 24 hours have not been checked on this device yet.'}</span><a class="btn" href="hazards.html">Update hazards</a></div>`;
   if (!z.up.length) return `<div class="hbhz none"><span>Nothing above normal for ${esc(z.area || 'your area')}.</span></div>`;
-  return `<ul class="hbhz">${z.up.slice(0, 4).map(x => `<li style="--c:${H.HZ_COLORS[x.level] || H.HZ_COLORS[0]}"><b>${esc(x.label)}</b>${x.term && x.term !== 'None' ? ` <span>${esc(x.term)}</span>` : ''}${x.summary && x.summary !== x.term ? `<small>${esc(x.summary)}</small>` : ''}</li>`).join('')}</ul>${z.up.length > 4 ? `<p class="hbmore"><a href="hazards.html">${z.up.length - 4} more on Hazard awareness</a></p>` : ''}`;
+  return `<ul class="hbhz">${z.up.slice(0, 4).map(x => `<li style="--c:${H.HZ_COLORS[x.level] || H.HZ_COLORS[0]}"><b>${esc(H.titleCase(x.label))}</b>${x.term && x.term !== 'None' ? ` <span>${esc(x.term)}</span>` : ''}${x.summary && x.summary !== x.term ? `<small>${esc(x.summary)}</small>` : ''}</li>`).join('')}</ul>${z.up.length > 4 ? `<p class="hbmore"><a href="hazards.html">${z.up.length - 4} more on Hazard awareness</a></p>` : ''}`;
 }
 
 /** Open incidents at the top: up to 3, with how long and what is active. */
@@ -224,7 +224,7 @@ function incidentsHTML(F) {
       <span class="m">${esc(i.type || 'Other')} · open ${esc(duration(Date.now() - startOf(i)))}${i.phase === 'recovery' ? ' · Recovery' : ''}</span>
       <span class="m">${sum ? esc(sum) : 'Nothing activated'}</span></a>`;
   };
-  return `<section class="hmincs" aria-label="Open incidents"><h2>Open incidents</h2><div class="hmincl">${F.incs.slice(0, 3).map(row).join('')}</div>
+  return `<section class="hmincs" aria-label="Open incidents"><h2>Open Incidents</h2><div class="hmincl">${F.incs.slice(0, 3).map(row).join('')}</div>
     ${F.incs.length > 3 ? `<p class="hbmore">${F.incs.length - 3} more in the <a href="ops.html">Incident Log</a></p>` : ''}</section>`;
 }
 
@@ -235,7 +235,7 @@ function recsHTML(F) {
   const list = [...bb.filter(t => t.urgent), ...H.recommend({ role: F.role, hz: F.hz, fire: F.fire, incidents: F.incs.slice(0, 3).map(incidentFacts), notIn: F.notIn, banActive: F.banActive }, done).filter(t => !(bb.length && t.k === 'wf-burnban')), ...bb.filter(t => !t.urgent)];
   const body = list.length ? `<ul class="hmrec">${list.slice(0, 6).map(t => `<li class="${t.urgent ? 'urg' : ''}${t.incident ? ' inc' : ''}"><a href="${esc(t.href)}"><b>${esc(t.title)}</b><span>${esc(t.why)}</span></a><button type="button" class="hmdone" data-done="${esc(t.k)}" aria-label="Mark done for today: ${esc(t.title)}" title="Done for today">✓</button></li>`).join('')}</ul>${list.length > 6 ? `<p class="hbmore">${list.length - 6} more after these</p>` : ''}`
     : `<p class="hmnone">${F.hz.have && !F.hz.stale ? 'Nothing recommended right now.' : 'Nothing to recommend from saved data. <a href="hazards.html">Update hazards</a> so the list can follow them.'}</p>`;
-  return `<section class="hmsec"><h2>Recommended tasks</h2>${body}</section>`;
+  return `<section class="hmsec"><h2>Recommended Tasks</h2>${body}</section>`;
 }
 
 function startHTML(F) {
@@ -248,7 +248,7 @@ function startHTML(F) {
     return b.line;
   };
   void s;
-  return `<section class="hmsec"><h2>Start here</h2><div class="hmstart">${r.start.map((b, i) => b.newinc
+  return `<section class="hmsec"><h2>Start Here</h2><div class="hmstart">${r.start.map((b, i) => b.newinc
     ? `<button type="button" class="hmbtn${i === 0 ? ' main' : ''}" data-newinc><b>${esc(b.title)}</b><span>${esc(live(b))}</span></button>`
     : `<a class="hmbtn${i === 0 ? ' main' : ''}" href="${esc(b.href)}"><b>${esc(b.title)}</b><span>${esc(live(b))}</span></a>`).join('')}</div></section>`;
 }
@@ -273,16 +273,16 @@ function waitingHTML(F) {
   const it = waitingItems(F), name = currentUser();
   const body = it.length ? `<ul class="hmwait">${it.slice(0, 5).map(x => `<li style="--c:${x.c}"><i class="dot"></i><div><b>${esc(x.b)}</b><span>${esc(x.d)}</span></div><a class="btn" href="${esc(x.href)}">${esc(x.a)}</a></li>`).join('')}</ul>${it.length > 5 ? `<p class="hbmore">${it.length - 5} more</p>` : ''}`
     : `<p class="hmnone">Nothing waiting on you.${name ? '' : ' Tasks and messages for you show here once your name is set in <a href="settings.html">Settings</a> (typed, not verified).'}</p>`;
-  return `<section class="hmsec"><h2>Waiting on you</h2>${body}</section>`;
+  return `<section class="hmsec"><h2>Waiting on You</h2>${body}</section>`;
 }
 
 function pinsHTML() {
   const ps = TU.pins().map(tool).filter(Boolean);
   const body = ps.length ? `<div class="hmpins">${ps.map(t => `<a class="hmpin${!t.href || t.planned ? ' off' : ''}" href="${esc(t.href || 'tools.html')}"><span class="g" aria-hidden="true">${t.icon}</span><span><b>${esc(t.title)}</b><small>${esc(t.short)}</small></span></a>`).join('')}</div>`
-    : '<p class="hmnone">No tools pinned. Open All tools and tap a pin.</p>';
-  return `<section class="hmsec"><h2>Your tools</h2>
+    : '<p class="hmnone">No tools pinned. Open All Tools and tap a pin.</p>';
+  return `<section class="hmsec"><h2>Your Tools</h2>
     <div class="hmfind"><input type="search" id="hmQ" placeholder="Find a tool, for example burn ban" aria-label="Find a tool" autocomplete="off"></div>
-    ${body}<button type="button" class="hmall" id="hmAll">All tools (${MODULES.length})</button></section>`;
+    ${body}<button type="button" class="hmall" id="hmAll">All Tools (${MODULES.length})</button></section>`;
 }
 
 function welcomeHTML(F) {

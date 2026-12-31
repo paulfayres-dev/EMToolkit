@@ -43,7 +43,7 @@ ok(!H.fireState({ settings: {}, today, hz: H.hazardState(null) }).set, 'no dange
 
 // ── briefing line ───────────────────────────────────────────────────────
 let h = H.headline({ hz, fire, incidents: [] });
-ok(/^Red Flag Warning, Wind Advisory, fire danger Very High\.$/.test(h.text) && !h.needsCheck, 'headline from saved data');
+ok(/^Red Flag Warning, Wind Advisory, Fire Danger Very High\.$/.test(h.text) && !h.needsCheck, 'headline from saved data');
 h = H.headline({ hz: H.hazardState({ at: new Date(NOW).toISOString(), items: [] }, NOW), fire: { set: false }, incidents: [] });
 ok(h.text === 'No hazards above normal in the next 24 hours.' && !h.needsCheck, 'checked and quiet: no hazards above normal');
 h = H.headline({ hz: H.hazardState(null), fire: { set: false }, incidents: [] });

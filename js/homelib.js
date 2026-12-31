@@ -22,46 +22,46 @@ export const DONE_KEY = 'emt:recDone';
 export const ROLES = {
   member: { label: 'Department member',
     start: [
-      { k: 'report', title: 'Report something', href: 'field.html', line: 'A fire, damage or a call, with where' },
-      { k: 'equip', title: 'Equipment checks', href: 'equipment.html', line: 'Inspections due for your agency' },
-      { k: 'ready', title: 'My readiness', href: 'readiness.html', line: 'Qualifications, shifts and callouts' },
+      { k: 'report', title: 'Report Something', href: 'field.html', line: 'A fire, damage or a call, with where' },
+      { k: 'equip', title: 'Equipment Checks', href: 'equipment.html', line: 'Inspections due for your agency' },
+      { k: 'ready', title: 'My Readiness', href: 'readiness.html', line: 'Qualifications, shifts and callouts' },
       { k: 'msgs', title: 'Messages', href: 'messages.html', line: 'To and from your positions' },
     ],
     pins: ['wfready', 'field', 'equipment', 'readiness', 'messages', 'tasks'],
     welcome: [
       { title: 'Put your name on your work', line: 'Typed on this device, not verified', href: 'settings.html' },
       { title: 'Check your qualifications', line: 'Dates and what your group must hold', href: 'readiness.html' },
-      { title: 'Pin the tools you use', line: 'Open All tools and tap the pin', pinPanel: true },
+      { title: 'Pin the tools you use', line: 'Open All Tools and tap the pin', pinPanel: true },
     ] },
   fm: { label: 'Fire marshal or chief',
     start: [
-      { k: 'morning', title: 'Fire readiness today', href: 'wfready.html', line: 'Units in service, staffing, who has checked in' },
-      { k: 'newinc', title: 'New incident', newinc: true, line: 'Name, type and where' },
-      { k: 'brief', title: 'Send a briefing', href: 'briefings.html', line: 'Fire weather, red flag, burn ban' },
+      { k: 'morning', title: 'Fire Readiness Today', href: 'wfready.html', line: 'Units in service, staffing, who has checked in' },
+      { k: 'newinc', title: 'New Incident', newinc: true, line: 'Name, type and where' },
+      { k: 'brief', title: 'Send a Briefing', href: 'briefings.html', line: 'Fire weather, red flag, burn ban' },
       { k: 'staging', title: 'Staging', href: 'staging.html', line: 'Check units in and fill requests' },
     ],
     pins: ['wfready', 'wildfire', 'briefings', 'declarations', 'staging', 'fire', 'risk', 'aar'],
     welcome: [
       { title: 'Add your departments', line: 'Each with its units, on Wildland readiness', href: 'wfready.html' },
       { title: 'Set your county and plan', line: 'Used for fire danger and the plan category', href: 'wildfire.html' },
-      { title: 'Pin the tools you use', line: 'Open All tools and tap the pin', pinPanel: true },
+      { title: 'Pin the tools you use', line: 'Open All Tools and tap the pin', pinPanel: true },
     ] },
   em: { label: 'Emergency manager',
     start: [
-      { k: 'daily', title: 'Daily operations', href: 'daily.html', line: 'Log, sign-in, calendar and checks' },
-      { k: 'newinc', title: 'New incident', newinc: true, line: 'Any hazard; the first steps follow' },
-      { k: 'hazards', title: 'Hazard awareness', href: 'hazards.html', line: 'Watches, warnings and outlooks' },
-      { k: 'sitrep', title: 'Situation report', href: 'sitrep.html', line: 'For each Operational Period' },
+      { k: 'daily', title: 'Daily Operations', href: 'daily.html', line: 'Log, sign-in, calendar and checks' },
+      { k: 'newinc', title: 'New Incident', newinc: true, line: 'Any hazard; the first steps follow' },
+      { k: 'hazards', title: 'Hazard Awareness', href: 'hazards.html', line: 'Watches, warnings and outlooks' },
+      { k: 'sitrep', title: 'Situation Report', href: 'sitrep.html', line: 'For each Operational Period' },
     ],
     pins: ['daily', 'hazards', 'sitrep', 'incidents', 'requests', 'plans', 'risk', 'jic'],
     welcome: [
       { title: 'Pick your watch area', line: 'Hazard awareness asks once, then remembers', href: 'hazards.html' },
       { title: 'Start your risk register', line: 'Hazards, likelihood and review dates', href: 'risk.html' },
-      { title: 'Pin the tools you use', line: 'Open All tools and tap the pin', pinPanel: true },
+      { title: 'Pin the tools you use', line: 'Open All Tools and tap the pin', pinPanel: true },
     ] },
   admin: { label: 'Agency admin',
     start: [
-      { k: 'account', title: 'Your account and people', href: 'account.html', line: 'Sign-in, your agency and your role' },
+      { k: 'account', title: 'Your Account and People', href: 'account.html', line: 'Sign-in, your agency and your role' },
       { k: 'settings', title: 'Settings', href: 'settings.html', line: 'Profile, agency settings, backup' },
       { k: 'equip', title: 'Equipment', href: 'equipment.html', line: 'Inspections, repairs and supplies' },
       { k: 'ready', title: 'Readiness', href: 'readiness.html', line: 'Qualifications and on-call shifts' },
@@ -134,7 +134,7 @@ export function headline({ hz, fire, incidents = [] }) {
   if (fire?.redFlag) parts.push(rf?.term && RF_RE.test(rf.term) ? rf.term : 'Red Flag Warning');
   const fresh = hz.have && !hz.stale;
   if (fresh) for (const x of hz.up.filter(y => y.level >= 2 && !(rf && y === rf)).slice(0, 2)) parts.push(x.term && x.term !== 'None' ? x.term : x.label);
-  if (fire?.set) parts.push(`fire danger ${fire.danger}`);
+  if (fire?.set) parts.push(`Fire Danger ${fire.danger}`);
   const real = incidents.filter(i => !i.exercise).length, ex = incidents.length - real;
   if (real) parts.push(`${plural(real, 'incident')} open`);
   if (ex) parts.push(`${plural(ex, 'exercise incident')} open`);
@@ -158,7 +158,7 @@ const why = (x) => (x.term && x.term !== 'None' ? x.term : x.label);
 
 export const RULES = [
   { id: 'fire', when: (f) => f.fire.redFlag || (f.fire.set && f.fire.dangerIdx >= 2) || !!hzAt(f, 'fire', 2),
-    why: (f) => (f.fire.redFlag ? 'Red Flag Warning' : f.fire.set && f.fire.dangerIdx >= 2 ? `Fire danger ${f.fire.danger}` : why(hzAt(f, 'fire', 2))),
+    why: (f) => (f.fire.redFlag ? 'Red Flag Warning' : f.fire.set && f.fire.dangerIdx >= 2 ? `Fire Danger ${f.fire.danger}` : why(hzAt(f, 'fire', 2))),
     tasks: (f, w) => [
       { k: 'wf-morning', roles: LEAD, title: 'Check which units and crews are ready today', href: 'wfready.html', why: f.fire.set ? `${w}, ${f.fire.category}` : w },
       { k: 'wf-checkins', roles: ['fm'], title: 'See which departments checked in', href: 'wfready.html', why: f.notIn == null ? w : f.notIn ? `${plural(f.notIn, 'department')} not in yet` : 'All departments in so far' },
@@ -270,3 +270,10 @@ export function pinsFor(saved, role) {
   return Array.isArray(saved) ? saved.filter(x => typeof x === 'string') : [...ROLES[roleOf(role)].pins];
 }
 export const togglePin = (pins, id) => (pins.includes(id) ? pins.filter(x => x !== id) : [...pins, id]);
+
+/** Title case for short labels (hazard names, tile labels): small words stay lower case unless first. */
+const SMALL = new Set(['a', 'an', 'and', 'as', 'at', 'but', 'by', 'for', 'in', 'nor', 'of', 'on', 'or', 'the', 'to', 'up', 'via']);
+export function titleCase(s) {
+  return String(s ?? '').split(' ').map((w, i) => (i && SMALL.has(w.toLowerCase()) ? w.toLowerCase()
+    : /^[a-z]/.test(w) ? w[0].toUpperCase() + w.slice(1) : w)).join(' ');
+}
