@@ -109,6 +109,19 @@ export function assessAll(D, area, tz) {
   for (const h of HAZ) { try { out[h.id] = h.assess(D, A); } catch (err) { out[h.id] = { level: 0, alerts: [], lines: [`Could not read: ${err.message}`], summary: 'Unavailable' }; } }
   return out;
 }
+/**
+ * The saved briefing record for the home page and other pages: items for
+ * today (now to midnight, at least the next 6 hours) and ahead (the next
+ * 72 hours, the span the SPC Day 1 to 3 outlooks cover). A Day 3 risk is
+ * never listed as today's.
+ */
+export function briefRecord(D, area, tz, now = Date.now()) {
+  const mid = new Date(now); mid.setHours(24, 0, 0, 0);
+  const pick = (A) => HAZ.map(h => ({ id: h.id, label: h.label, level: A[h.id].level, term: A[h.id].term || '', color: A[h.id].color || '', summary: A[h.id].summary || '' }));
+  const today = pick(assessAll(windowed(D, now, Math.max(+mid, now + 6 * 3600000)), area, tz));
+  const ahead = pick(assessAll(windowed(D, now, now + 72 * 3600000), area, tz));
+  return { at: new Date(now).toISOString(), area: area.label, items: today, ahead };
+}
 const overlaps = (s, e, start, end) => (s ? Date.parse(s) : -Infinity) < end && (e ? Date.parse(e) : Infinity) > start;
 /** The data cut to one Operational Period: alerts in effect at some point in it, and the SPC days it overlaps. */
 export function windowed(D, start, end) {

@@ -214,8 +214,9 @@ function hazListHTML(F) {
   const z = F.hz, up = H.hazardsUp(z, F.fire, F.s), busy = CHK.hz === 'busy' || CHK.fire === 'busy';
   const when = z.have ? `Updated ${esc(H.ago(Date.now() - Date.parse(z.at)))}${z.area ? ` for ${esc(z.area)}` : ''}${F.s.hzLast?.usedDefault ? ' (a default county: <a href="hazards.html">set your area</a>)' : ''}` : busy ? 'Checking the next 24 hours' : 'Not updated yet';
   const bar = `<div class="hbupd"><span>${when}${busy ? ' <i class="hbspin" aria-hidden="true"></i>' : ''}${CHK.err && !busy ? `. ${esc(CHK.err)}` : ''}</span><button type="button" class="small" id="hmRefresh"${busy ? ' disabled' : ''}>${busy ? 'Checking…' : 'Refresh'}</button></div>`;
-  if (!up.length) return `${bar}${z.have ? `<div class="hbhz none"><span>Nothing above normal for ${esc(z.area || 'your area')}.</span></div>` : ''}`;
-  return `${bar}<ul class="hbhz">${up.slice(0, 4).map(x => `<li style="--c:${x.color || H.HZ_COLORS[x.level] || H.HZ_COLORS[0]}"><b>${esc(H.titleCase(x.label))}</b>${x.term && x.term !== 'None' ? ` <span>${esc(x.term)}</span>` : ''}${x.summary && x.summary !== x.term ? `<small>${esc(x.summary)}</small>` : ''}</li>`).join('')}</ul>${up.length > 4 ? `<p class="hbmore"><a href="hazards.html">${up.length - 4} more on Hazard awareness</a></p>` : ''}`;
+  const later = z.have && !z.stale && z.later.length ? `<h3 class="hbhzh">Next 72 Hours</h3><ul class="hbhz">${z.later.slice(0, 4).map(x => `<li style="--c:${x.color || H.HZ_COLORS[x.level] || H.HZ_COLORS[0]}"><b>${esc(H.titleCase(x.label))}</b> <span>${esc(x.term)}</span></li>`).join('')}</ul>` : z.have && !z.stale ? '<h3 class="hbhzh">Next 72 Hours</h3><div class="hbhz none"><span>Nothing rises above today.</span></div>' : '';
+  if (!up.length) return `${bar}${z.have ? `<h3 class="hbhzh">Today</h3><div class="hbhz none"><span>Nothing above normal for ${esc(z.area || 'your area')}.</span></div>` : ''}${later}`;
+  return `${bar}<h3 class="hbhzh">Today</h3><ul class="hbhz">${up.slice(0, 4).map(x => `<li style="--c:${x.color || H.HZ_COLORS[x.level] || H.HZ_COLORS[0]}"><b>${esc(H.titleCase(x.label))}</b>${x.term && x.term !== 'None' ? ` <span>${esc(x.term)}</span>` : ''}${x.summary && x.summary !== x.term ? `<small>${esc(x.summary)}</small>` : ''}</li>`).join('')}</ul>${up.length > 4 ? `<p class="hbmore"><a href="hazards.html">${up.length - 4} more on Hazard Awareness</a></p>` : ''}${later}`;
 }
 
 /** Open incidents at the top: up to 3, with how long and what is active. */
@@ -314,7 +315,7 @@ const CHK = { hz: '', fire: '', err: '', at: 0 };
 async function runChecks({ force = false } = {}) {
   if (CHK.hz === 'busy' || CHK.fire === 'busy') return;
   const s = store.settings(), hz = H.hazardState(s.hzLast), n = s.wildland?.nfdrs;
-  const needHz = force || !hz.have || hz.stale || hz.ageMin > 30;
+  const needHz = force || !hz.have || hz.stale || hz.ageMin > 30 || !s.hzLast?.ahead;  // older records lack the 72-hour split
   const needFire = force || !(n?.date === deviceToday() && n.setBy === 'auto');
   if (!needHz && !needFire) return;
   const m = membership(), sc = m?.county || m?.agency?.county || m?.agencies?.county || '';

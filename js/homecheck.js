@@ -5,7 +5,7 @@
 import * as store from './store.js';
 import * as HZ from './hazfeeds.js';
 import * as NF from './nfdrsfeeds.js';
-import { HAZ, fetchInto, assessAll } from './hazwatch.js';
+import { fetchInto, briefRecord } from './hazwatch.js';
 import { currentSpec, resolve } from './watcharea.js';
 import { county as countyOf } from './txcounties.js';
 import { agency as myAgency } from './agency.js';
@@ -26,8 +26,7 @@ export async function checkHazards({ county } = {}) {
   let tz;
   try { const f = area.sites?.[0] || area; tz = (await HZ.pointInfo(f.lat, f.lon))?.tz; } catch { /* the time zone only shapes wording */ }
   await fetchInto(D, SRC, area, { force: true });
-  const A = assessAll(D, area, tz);
-  store.saveSettings({ hzLast: { at: new Date().toISOString(), area: area.label, usedDefault, items: HAZ.map(h => ({ id: h.id, label: h.label, level: A[h.id].level, term: A[h.id].term || '', color: A[h.id].color || '', summary: A[h.id].summary || '' })) } });
+  store.saveSettings({ hzLast: { ...briefRecord(D, area, tz), usedDefault } });
   return { ok: true, usedDefault };
 }
 

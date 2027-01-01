@@ -142,3 +142,12 @@ body.subbarred .topbar { height: 56px; flex-wrap: nowrap; }
 .shavout:hover, .shmenu.shavm .shavitems a:hover { background: var(--card-hi); }
 /* Signed in: the account says who you are, so the typed "You are" name box is not shown. */
 html.emt-signed .emt-mehide, html.emt-signed label:has(> input#me) { display: none !important; }
+
+/* Map legends fold behind a Legend button on phones (js/shell.js foldLegends). */
+.mlegbtn { display: none; }
+@media (max-width: 700px) {
+  .mlegbtn { display: inline-flex; align-items: center; gap: 5px; position: absolute; left: 10px; bottom: 28px; z-index: 6; min-height: 40px; padding: 0 14px; border-radius: 20px; background: rgba(5, 9, 14, .88); border: 1px solid var(--line); color: var(--text); font-size: 14px; font-weight: 600; box-shadow: 0 2px 8px rgba(0, 0, 0, .35); }
+  .evlegend.hidden + .mlegbtn, .evlegend:empty + .mlegbtn, .wflegend:empty + .mlegbtn, .hud.legend.hidden + .mlegbtn, .hud.legend:empty + .mlegbtn { display: none; }
+  .evlegend:not(.mlegopen), .wflegend:not(.mlegopen), .hud.legend:not(.mlegopen) { display: none !important; }
+  .evlegend.mlegopen, .wflegend.mlegopen, .hud.legend.mlegopen { left: 10px !important; right: 10px !important; bottom: 76px !important; top: auto !important; max-width: none !important; min-width: 0 !important; max-height: 50vh; overflow-y: auto; z-index: 6; font-size: 13px; }
+}

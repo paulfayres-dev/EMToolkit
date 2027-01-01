@@ -94,12 +94,22 @@ export const HZ_COLORS = ['#3a4a5e', '#2ee6a6', '#ffd166', '#ff9f1c', '#ff3b5c']
  * What the last hazard check says: { have, at, ageMin, stale, area, up: [items above normal, highest first] }.
  * Items keep the saved id, label, level, term and summary.
  */
+/** "Day 3 Marginal Risk" as "Saturday: Marginal Risk", counted from the check's date. */
+export function dayName(term, at) {
+  const m = /^Day ([1-3]) (.+)$/.exec(term || ''); if (!m) return term || '';
+  const d = new Date(at); d.setDate(d.getDate() + (+m[1] - 1));
+  const n = +m[1] === 1 ? 'Today' : +m[1] === 2 ? 'Tomorrow' : d.toLocaleDateString('en-US', { weekday: 'long' });
+  return `${n}: ${m[2]}`;
+}
 export function hazardState(hzLast, now = Date.now()) {
   const at = hzLast?.at ? Date.parse(hzLast.at) : NaN;
-  if (!hzLast || !Number.isFinite(at)) return { have: false, stale: true, up: [], ageMin: null, area: '' };
+  if (!hzLast || !Number.isFinite(at)) return { have: false, stale: true, up: [], later: [], ageMin: null, area: '' };
   const ageMin = Math.max(0, Math.round((now - at) / 60000));
   const up = (hzLast.items || []).filter(x => x && +x.level > 0).sort((a, b) => b.level - a.level);
-  return { have: true, at: hzLast.at, ageMin, stale: ageMin > HZ_STALE_MIN, area: hzLast.area || '', up };
+  // Later: what rises above today's level in the next 72 hours (saved as hzLast.ahead).
+  const todayLv = new Map((hzLast.items || []).map(x => [x?.id, +x?.level || 0]));
+  const later = (hzLast.ahead || []).filter(x => x && +x.level > 0 && +x.level > (todayLv.get(x.id) || 0)).sort((a, b) => b.level - a.level).map(x => ({ ...x, term: dayName(x.term, at) }));
+  return { have: true, at: hzLast.at, ageMin, stale: ageMin > HZ_STALE_MIN, area: hzLast.area || '', up, later };
 }
 const RF_RE = /red flag warning/i;
 const FWW_RE = /fire weather watch/i;

@@ -121,6 +121,27 @@ function bindMenu(menu, module) {
  * Put the toolkit brand, module switcher and profile menu into the page header.
  * `header` is the page's header element; the element matching `brandSel` is replaced.
  */
+// ── map legends on phones ──
+// Like the phone map apps: the map stays clear and the key opens on request.
+// On a narrow screen each map legend folds behind a small Legend button;
+// on a wider screen the button is hidden and the legend shows as before.
+const LEG_SEL = '.evlegend, .wflegend, .hud.legend';
+function foldLegends(root = document) {
+  for (const lg of root.querySelectorAll(LEG_SEL)) {
+    if (lg.nextElementSibling?.classList.contains('mlegbtn')) continue;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'mlegbtn'; b.setAttribute('aria-expanded', 'false');
+    b.innerHTML = '<span aria-hidden="true">\u24D8</span> Legend';
+    b.addEventListener('click', (e) => { e.stopPropagation(); const on = lg.classList.toggle('mlegopen'); b.setAttribute('aria-expanded', String(on)); b.innerHTML = on ? '<span aria-hidden="true">\u2715</span> Close' : '<span aria-hidden="true">\u24D8</span> Legend'; });
+    lg.addEventListener('click', () => { if (lg.classList.contains('mlegopen') && matchMedia('(max-width: 700px)').matches) b.click(); });
+    lg.after(b);
+  }
+}
+if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
+  const go = () => { foldLegends(); new MutationObserver(() => foldLegends()).observe(document.body, { childList: true, subtree: true }); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+}
+
 export function mountShell({ module, header = document.querySelector('header'), brandSel = '.brand', after, requireLogin = false, allowUnlinked = false } = {}) {
   // The sign-in gate goes first, so a page that needs sign-in stays hidden until it passes (js/authgate.js).
   startGate({ force: requireLogin, allowUnlinked });

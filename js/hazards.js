@@ -7,7 +7,7 @@ import { mountShell } from './shell.js';
 import { currentUser, positionOf } from './messaging.js';
 import { buildStyle } from './mapview.js';
 import * as H from './hazfeeds.js';
-import { HAZ, hz, ACTIONS, fetchInto, assessAll } from './hazwatch.js';
+import { HAZ, hz, ACTIONS, fetchInto, assessAll, briefRecord } from './hazwatch.js';
 import { currentSpec, resolve, myChoice, setMyChoice, areaLine } from './watcharea.js';
 import { mountAreaPicker } from './areapick.js';
 import { addBoundaries, BOUNDARY_GROUPS, layerPanel } from './maplayers.js';
@@ -62,7 +62,7 @@ function assess() {
   if (!S.area) return;
   S.A = assessAll(S.D, S.area, S.info?.tz);
   // The hub's card shows these levels between visits.
-  if (S.updated) store.saveSettings({ hzLast: { at: S.updated, area: S.area.label, items: HAZ.map(h => ({ id: h.id, label: h.label, level: S.A[h.id].level, term: S.A[h.id].term || '', color: S.A[h.id].color || '', summary: S.A[h.id].summary || '' })) } });
+  if (S.updated) store.saveSettings({ hzLast: briefRecord(S.D, S.area, S.info?.tz, Date.parse(S.updated)) });
 }
 /** Sound and show a new or upgraded watch or warning for the area since the last look. */
 function notifyNew() {

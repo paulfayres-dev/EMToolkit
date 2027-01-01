@@ -97,5 +97,14 @@ ok(!/\u2014/.test(src), 'no em dashes');
   ok(!/Fire Danger/.test(H.headline({ hz, fire: low, incidents: [] }).text), 'headline leaves out Moderate fire danger');
 }
 
+// today and the next 72 hours are kept apart
+{
+  const at = '2027-01-01T15:00:00Z';
+  const z = H.hazardState({ at, items: [{ id: 'severe', label: 'Severe thunderstorms', level: 0, term: '' }], ahead: [{ id: 'severe', label: 'Severe thunderstorms', level: 1, term: 'Day 3 Marginal Risk (1 of 5)' }] }, Date.parse(at) + 60000);
+  ok(!z.up.length, 'a Day 3 risk is not listed as today');
+  ok(z.later.length === 1 && /^Sunday: Marginal Risk/.test(z.later[0].term), 'it is listed under the next 72 hours by weekday: ' + z.later[0]?.term);
+  ok(H.dayName('Day 2 Slight Risk (2 of 5)', at) === 'Tomorrow: Slight Risk (2 of 5)', 'Day 2 reads Tomorrow');
+}
+
 console.log(fail ? `\n${fail} FAILED` : '\nAll home tests passed');
 process.exit(fail ? 1 : 0);
