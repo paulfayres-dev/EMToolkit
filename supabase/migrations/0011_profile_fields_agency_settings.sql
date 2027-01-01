@@ -181,3 +181,6 @@ revoke all on function public.shared_device_register(uuid, text), public.shared_
 grant execute on function public.shared_device_check(text), public.shared_device_report(text, text, text, text, text, text, text) to anon, authenticated;
 grant execute on function public.shared_device_register(uuid, text), public.shared_devices_list(uuid), public.shared_device_uses_list(uuid, boolean),
   public.shared_device_use_handle(bigint, text), public.shared_device_revoke(uuid) to authenticated;
+-- Supabase grants new functions to anon by default: the admin functions are for signed-in accounts only.
+revoke execute on function public.shared_device_register(uuid, text), public.shared_devices_list(uuid), public.shared_device_uses_list(uuid, boolean),
+  public.shared_device_use_handle(bigint, text), public.shared_device_revoke(uuid), private.is_agency_admin(uuid) from anon;
