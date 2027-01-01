@@ -9,6 +9,8 @@ import { currentUser, setCurrentUser, directory, positionOf } from './messaging.
 import { buildStyle } from './mapview.js';
 import { when } from './when.js';
 import { addBoundaries, BOUNDARY_GROUPS, layerPanel } from './maplayers.js';
+import { addBurnBans, burnBanGroup, banPopup, BAN_COLOR } from './bbanlayer.js';
+import { activeBan, county as banCounty } from './burnban.js';
 import * as H from './hazfeeds.js';
 import { currentSpec, resolve, inArea } from './watcharea.js';
 import {
@@ -252,6 +254,8 @@ const map = new maplibregl.Map({ container: 'map', style: buildStyle('dark'), ce
 map.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'top-right');
 map.addControl(new maplibregl.ScaleControl({ unit: 'imperial' }), 'bottom-right');
 let mapReady = false, fitted = false;
+// Texas A&M Forest Service county burn bans, with this agency's own order over its county.
+const BB = burnBanGroup({ section: '', getLocal: () => ({ myCounty: banCounty(), local: activeBan() }), onData: () => drawMap() });
 map.on('load', () => {
   for (const s of ['fwo', 'station', 'water', 'draft']) map.addSource(s, { type: 'geojson', data: EMPTY });
   map.addLayer({ id: 'fwo', type: 'fill', source: 'fwo', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.22 } });
@@ -261,10 +265,12 @@ map.on('load', () => {
   map.addLayer({ id: 'station-n', type: 'symbol', source: 'station', layout: { 'text-field': ['get', 'label'], 'text-size': 10, 'text-font': ['Noto Sans Bold'], 'text-allow-overlap': true }, paint: { 'text-color': '#04070b' } });
   map.addLayer({ id: 'draft', type: 'circle', source: 'draft', paint: { 'circle-radius': 9, 'circle-color': '#fff', 'circle-stroke-color': '#ff3b5c', 'circle-stroke-width': 3 } });
   addBoundaries(map, { before: 'fwo' });
+  addBurnBans(map, { before: 'fwo' });
   layerPanel(map, { key: 'fire', groups: [
     { id: 'station', label: 'Fire stations (green: a unit available)', swatch: '#2ee6a6', layers: ['station', 'station-n'], on: true },
     { id: 'water', label: 'Water supply', swatch: '#4cc9f0', layers: ['water'], on: true },
     { id: 'fwo', label: 'SPC fire weather outlook (Day 1)', swatch: '#ff9f1c', layers: ['fwo', 'fwo-l'], on: true },
+    BB,
     ...BOUNDARY_GROUPS] });
   mapReady = true; drawMap();
 });
@@ -281,6 +287,7 @@ function drawMap() {
   const all = [...D, ...W];
   if (!fitted && all.length) { fitted = true; const b = new maplibregl.LngLatBounds(); all.forEach(p => b.extend([+p.lon, +p.lat])); map.fitBounds(b, { padding: 80, maxZoom: 13, duration: 0 }); }
   $('#legend').innerHTML = `<span><i style="background:#2ee6a6"></i>Station, unit available</span><span><i style="background:#ff3b5c"></i>Station, none available</span>${Object.values(WATER_KINDS).map(k => `<span><i style="background:${k.color}"></i>${esc(k.label.split(' (')[0])}</span>`).join('')}`;
+  if (BB.state.counts?.banned && map.getLayer('bban') && map.getLayoutProperty('bban', 'visibility') !== 'none') $('#legend').insertAdjacentHTML('beforeend', `<span><i style="background:${BAN_COLOR}"></i>Burn Ban in Effect (${BB.state.counts.banned} counties)</span>`);
 }
 async function loadFwo() {
   try { const o = await H.spcFire(1); FWO = { type: 'FeatureCollection', features: (o?.areas?.features || []).map(f => ({ ...f, properties: { ...f.properties, color: H.FIRE_CAT?.[f.properties.cat]?.fill || '#ff9f1c' } })) }; drawMap(); } catch { /* the outlook layer is extra */ }
@@ -289,6 +296,7 @@ function setPlacing(on) { S.place = on; $('#placing').classList.toggle('hidden',
 map.on('click', (e) => {
   if (S.place) { S.draft = { lat: e.lngLat.lat, lon: e.lngLat.lng }; setPlacing(false); const t = $('#placeTxt'); if (t) t.textContent = `${S.draft.lat.toFixed(5)}, ${S.draft.lon.toFixed(5)}`; drawMap(); return; }
   const f = map.queryRenderedFeatures(e.point, { layers: ['station', 'water'].filter(l => map.getLayer(l)) })[0];
+  if (!f) { const bb = map.getLayer('bban') && map.getLayoutProperty('bban', 'visibility') !== 'none' && map.queryRenderedFeatures(e.point, { layers: ['bban'] })[0]; if (bb) new maplibregl.Popup({ maxWidth: '300px' }).setLngLat(e.lngLat).setHTML(banPopup(bb.properties, { fetchedAt: BB.state.fetchedAt })).addTo(map); return; }
   if (f) { setTab(f.layer.id === 'station' ? 'dept' : 'water'); S.open = f.properties.id; render(); document.querySelector(`[data-open="${f.properties.id}"]`)?.scrollIntoView({ block: 'center' }); }
 });
 for (const l of ['station', 'water']) { map.on('mouseenter', l, () => { if (!S.place) map.getCanvas().style.cursor = 'pointer'; }); map.on('mouseleave', l, () => { if (!S.place) map.getCanvas().style.cursor = ''; }); }

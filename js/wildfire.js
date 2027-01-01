@@ -23,6 +23,8 @@ import * as L from './firewxlib.js';
 import * as F from './firewxfeeds.js';
 import * as NF from './nfdrsfeeds.js';
 import * as BB from './burnban.js';
+import { addBurnBans, burnBanGroup, banPopup, BAN_COLOR } from './bbanlayer.js';
+import { layerPanel } from './maplayers.js';
 import * as BBL from './burnbanlib.js';
 import { migrateWfmsApparatus, migrateWfmsSettings, cloudFor, hasOldData } from './wfmsmigrate.js';
 
@@ -524,6 +526,8 @@ const map = new maplibregl.Map({ container: 'map', style: buildStyle('dark'), ce
 map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
 map.addControl(new maplibregl.ScaleControl({ unit: 'imperial' }), 'bottom-right');
 let mapReady = false;
+// Texas A&M Forest Service county burn bans, with this agency's own order over its county.
+const BBG = burnBanGroup({ section: '', getLocal: () => ({ myCounty: BB.county(), local: BB.activeBan() }), onData: () => legend() });
 const src = (id, data) => { if (mapReady) map.getSource(id)?.setData(data); };
 map.on('load', () => {
   for (const s of ['scan', 'alerts', 'bands', 'area', 'draft', 'structs', 'facs', 'fires', 'center']) map.addSource(s, { type: 'geojson', data: EMPTY });
@@ -541,6 +545,8 @@ map.on('load', () => {
   map.addLayer({ id: 'facs', type: 'circle', source: 'facs', paint: { 'circle-radius': ['case', ['get', 'critical'], 7, 5], 'circle-color': ['get', 'color'], 'circle-stroke-color': ['case', ['get', 'critical'], '#ffffff', '#0d131c'], 'circle-stroke-width': ['case', ['get', 'critical'], 2, 1] } });
   map.addLayer({ id: 'fires', type: 'circle', source: 'fires', paint: { 'circle-radius': ['interpolate', ['linear'], ['get', 'acres'], 0, 5, 100, 7, 1000, 10, 10000, 14, 100000, 20], 'circle-color': '#ff5a1f', 'circle-opacity': 0.9, 'circle-stroke-color': '#ffd166', 'circle-stroke-width': 1.5 } });
   map.addLayer({ id: 'center', type: 'circle', source: 'center', paint: { 'circle-radius': 6, 'circle-color': '#4cc9f0', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
+  addBurnBans(map, { before: 'scan' });
+  layerPanel(map, { key: 'wildfire', groups: [BBG] });
   mapReady = true;
   const p0 = place(); map.jumpTo({ center: [p0.lon, p0.lat], zoom: p0.point ? 10 : 8.5 });
   drawAll();
@@ -577,6 +583,7 @@ function legend() {
   if (S.scan) parts.push(`<b>Area scan score</b>${[[0, 'Under 30'], [30, '30 to 49'], [50, '50 to 69'], [70, '70 and up']].map(([v, l]) => `<span><i style="background:${L.bandColor(v)}"></i>${l}</span>`).join('')}`);
   if (S.fires?.length) parts.push('<span><i class="dot" style="background:#ff5a1f"></i>Active wildfire (NIFC)</span>');
   parts.push('<span><i class="dot ring"></i>Critical facility</span>');
+  if (BBG.state.counts?.banned && mapReady && map.getLayer('bban') && map.getLayoutProperty('bban', 'visibility') !== 'none') parts.push(`<span><i style="background:${BAN_COLOR}"></i>Burn Ban in Effect (${BBG.state.counts.banned} counties)</span>`);
   $('#legend').innerHTML = parts.join('');
 }
 map.on('click', (e) => {
@@ -589,7 +596,9 @@ map.on('click', (e) => {
   const fac = mapReady && map.queryRenderedFeatures(e.point, { layers: ['facs'] })[0];
   if (fac) { const f = loadFacilities().find(x => x.id === fac.properties.id); if (f) new maplibregl.Popup({ maxWidth: '260px' }).setLngLat([+f.lon, +f.lat]).setHTML(`<b>${esc(f.name)}</b><br>${esc(catOf(f.cat).label)}${f.critical ? ', critical' : ''}`).addTo(map); return; }
   const al = mapReady && map.queryRenderedFeatures(e.point, { layers: ['alerts'] })[0];
-  if (al) new maplibregl.Popup({ maxWidth: '280px' }).setLngLat(e.lngLat).setHTML(`<b>${esc(al.properties.event)}</b><br>${esc(al.properties.headline)}`).addTo(map);
+  if (al) { new maplibregl.Popup({ maxWidth: '280px' }).setLngLat(e.lngLat).setHTML(`<b>${esc(al.properties.event)}</b><br>${esc(al.properties.headline)}`).addTo(map); return; }
+  const bb = mapReady && map.getLayer('bban') && map.getLayoutProperty('bban', 'visibility') !== 'none' && map.queryRenderedFeatures(e.point, { layers: ['bban'] })[0];
+  if (bb) new maplibregl.Popup({ maxWidth: '300px' }).setLngLat(e.lngLat).setHTML(banPopup(bb.properties, { fetchedAt: BBG.state.fetchedAt })).addTo(map);
 });
 map.on('dblclick', (e) => { if (S.draw === 'poly') { e.preventDefault(); finishPoly(); } });
 for (const l of ['fires', 'facs']) { map.on('mouseenter', l, () => { map.getCanvas().style.cursor = 'pointer'; }); map.on('mouseleave', l, () => { map.getCanvas().style.cursor = ''; }); }
