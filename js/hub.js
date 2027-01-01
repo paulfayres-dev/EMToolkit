@@ -189,11 +189,11 @@ function briefingHTML(F) {
   const name = currentUser(), m = membership(), h = H.headline({ hz: F.hz, fire: F.fire, incidents: F.incs });
   // A signed-in name is the account's own; only a name typed on this device carries the caution.
   const A = accountInfo(), acct = A.mode === 'in' && A.name && A.name === name;
-  const who = [m ? `${esc(m.name)} · ${esc(ROLE_LABEL[m.role] || m.role)}` : '', name && !acct ? `<span title="The name typed on this device. It is not verified.">${esc(name)} (typed, not verified)</span>` : ''].filter(Boolean).join(' · ');
-  const role = TU.role();
-  // The "Viewing as" choice lives in the account menu (the avatar), on every page.
+  const who = [A.developer && A.mode === 'in' ? `${esc(A.agency?.name || 'EM Toolkit')} · Developer` : m ? `${esc(m.name)} · ${esc(A.agency?.roleLabel || ROLE_LABEL[m.role] || m.role)}` : '', name && !acct ? `<span title="The name typed on this device. It is not verified.">${esc(name)} (typed, not verified)</span>` : ''].filter(Boolean).join(' · ');
+  // Only developers have Viewing As (the account menu, your avatar): it previews the screens as another kind of account.
+  const va = A.mode === 'in' && A.developer ? (A.viewAs ? A.viewAs.roleLabel : 'Developer') : '';
   return `<div class="hbhead"><div class="hbwho"><h1>${esc(H.greeting(new Date().getHours()))}${name ? `, ${esc(name)}` : ''}</h1>${who ? `<p class="hbsub">${who}</p>` : ''}</div>
-    <span class="hbrole" id="hmRoleNote" title="Change it in the account menu (your avatar, top right)">Viewing as ${esc(H.ROLES[role].label)}</span></div>
+    ${va ? `<span class="hbrole" id="hmRoleNote" title="Change it in the account menu (your avatar, top right)">Viewing as ${esc(va)}</span>` : ''}</div>
     <p class="hbline" id="hmHeadline"><span class="hbk">Today's Briefing</span>${esc(h.text)}</p>
     <div class="hbtiles">${tilesHTML(F)}</div>
     ${hazListHTML(F)}`;

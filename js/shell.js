@@ -14,7 +14,8 @@ import { LEVELS, current as eocNow, exerciseStatus, levelShort, levelText } from
 import { active as activeOf, summary as actSummary } from './activation.js';
 import { menuGroups, searchItems } from './nav.js';
 import { startGate, accountInfo, onChange as onAccountChange } from './authgate.js';
-import { ROLES as HOME_ROLES, ROLE_ORDER as HOME_ROLE_ORDER } from './homelib.js';
+import * as R from './rolelib.js';
+import * as C from './cloud.js';
 import * as TU from './toolsui.js';
 
 export const APP_NAME = 'EM Toolkit';
@@ -227,10 +228,10 @@ export function mountShell({ module, header = document.querySelector('header'), 
   store.on('messages', badge); store.on('roster', badge); store.on('tasknotes', badge); store.on('org', badge);
   window.addEventListener('storage', (e) => { if (e.key === 'emt:settings' || e.key === 'emt:homeRole') { avPaint(); badge(); } });
   avMenu.addEventListener('change', (e) => {
-    if (e.target.id !== 'shRole') return;
-    TU.setRole(e.target.value);
-    window.dispatchEvent(new CustomEvent('emt:homerole', { detail: e.target.value }));
-    shToast(`Viewing as ${HOME_ROLES[TU.role()]?.label || 'chosen role'}. The home puts that role's work first.`);
+    if (e.target.id !== 'shViewAs') return;
+    const A = accountInfo(), v = e.target.value;
+    C.setViewAs(v === 'developer' || !A.agency ? null : { role: v, agency_id: A.agency.id, agency_name: A.agency.name, kind: A.agency.kind || '' });
+    location.reload();
   });
   tools.querySelector('.shlog').addEventListener('click', () => openActivity({ module }));
 
@@ -292,18 +293,17 @@ function renderAvatar(btn, menu) {
   const name = (signed && A.name) || p.name || '', ini = initials(name);
   btn.innerHTML = ini ? `<span>${esc(ini)}</span>` : PERSON_SVG;
   btn.setAttribute('aria-label', name ? `Account menu, ${name}` : 'Account menu');
-  const role = TU.role();
   const sub = signed ? A.email : (p.title || '');
   const agLine = !signed ? (A.mode === 'local' ? 'Local mode: nothing goes to the server' : 'Not signed in. Your profile is on this device only.')
     : !A.reached ? 'Could not reach the server to check your agency'
-    : A.agency ? `${A.agency.name} · ${A.agency.roleLabel}` : (A.developer ? 'Developer, no agency membership' : 'Not linked to an agency yet');
+    : A.developer ? `${A.agency ? `${A.agency.name} · ` : ''}Developer` : A.agency ? `${A.agency.name} · ${A.agency.roleLabel}` : 'Not linked to an agency yet';
   const item = (href, icon, label) => `<a role="menuitem" href="${href}">${icon}<span>${esc(label)}</span></a>`;
   menu.innerHTML = `
     <div class="shavhd"><span class="shavbig" aria-hidden="true">${ini ? esc(ini) : PERSON_SVG}</span>
       <div class="shavid"><b>${esc(name || 'No name yet')}</b>${sub ? `<span>${esc(sub)}</span>` : ''}<span class="shavag">${esc(agLine)}</span></div></div>
-    <div class="shavsec"><label class="shavlab" for="shRole">${ICON.eye}Viewing As</label>
-      <select id="shRole">${HOME_ROLE_ORDER.map(k => `<option value="${k}"${k === role ? ' selected' : ''}>${esc(HOME_ROLES[k].label)}</option>`).join('')}</select>
-      <span class="shavhint">What the home puts first. It does not change what you may do.</span></div>
+    ${signed && A.developer ? `<div class="shavsec"><label class="shavlab" for="shViewAs">${ICON.eye}Viewing As</label>
+      <select id="shViewAs">${R.VIEW_AS.map(v => `<option value="${v.k}"${v.k === (A.viewAs?.role || 'developer') ? ' selected' : ''}${v.k !== 'developer' && !A.agency ? ' disabled' : ''}>${esc(v.label)}</option>`).join('')}</select>
+      <span class="shavhint">${A.agency ? `Shows the screens as that account would see them in ${esc(A.agency.name)}. The server still gives you developer access.` : 'Join an agency to preview it as an Agency Admin or Agency User.'}</span></div>` : ''}
     ${signed && A.agencies.length > 1 ? `<div class="shavsec"><label class="shavlab" for="shAgency">${ICON.org}Working For</label>
       <select id="shAgency" data-emt-acct="agency">${A.agencies.map(g => `<option value="${esc(g.id)}"${g.id === A.agency?.id ? ' selected' : ''}>${esc(g.name)} (${esc(g.roleLabel)})</option>`).join('')}</select></div>` : ''}
     ${signed && A.developer ? `<div class="shavsec shavdev"><span class="shacct-dev">Developer${A.developerReady ? ' · MFA verified' : ' · verify MFA for developer access'}</span>

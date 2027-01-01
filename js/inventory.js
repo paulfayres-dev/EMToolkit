@@ -3,6 +3,7 @@
 // signed sharing agreement see each other's (people as counts only). What
 // this page shows comes back from the server already filtered by its rules.
 import * as store from './store.js';
+import * as R from './rolelib.js';
 import { esc } from './store.js';
 import { mountShell } from './shell.js';
 import * as C from './cloud.js';
@@ -18,7 +19,7 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const S = { user: null, list: [], cur: null, agencies: [], res: [], people: [], quals: [], tab: 'board', form: null, edit: null, target: null, open: null, asOf: null, offline: false, busy: false };
 function toast(msg, err, ms = 5000) { const t = $('#toast'); t.textContent = msg; t.classList.toggle('err', !!err); t.classList.remove('hidden'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), ms); }
 const pill = (c, l) => `<span class="ast" style="border-color:${c};color:${c}">${esc(l)}</span>`;
-const canEdit = () => !S.offline && ['admin', 'editor'].includes(S.cur?.role);
+const canEdit = () => !S.offline && R.canEdit(S.cur, 'resources');
 const mineId = () => S.cur?.agency_id;
 const agName = (id) => S.agencies.find(a => a.id === id)?.name || 'Agency';
 const N = (x) => Number(x || 0).toLocaleString('en-US');

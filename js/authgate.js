@@ -25,6 +25,8 @@ import * as MFA from './mfa.js';
 import * as US from './usersync.js';
 import * as SD from './shareddevice.js';
 import * as RS from './recordsync.js';
+import * as R from './rolelib.js';
+import * as TU from './toolsui.js';
 import * as store from './store.js';
 
 /** The switch. false: pages open without sign-in. true: every toolkit page asks for it. */
@@ -370,7 +372,11 @@ function syncProfile() {
   US.start({ uid: st.session.user.id, email, row: p, agencyId: cur?.id || null, agencyName: cur?.name || '', admin: cur?.role === 'admin' || !!A.developer })
     .catch(() => {}).finally(() => window.dispatchEvent(new CustomEvent('emt:usersynced')));
   // Incident records: shared with the agency through the server (js/recordsync.js). Partners see only what is published to them.
-  if (cur && cur.role !== 'partner') C.loadLib().then(() => RS.start({ mode: 'account', aid: cur.id, agencyName: cur.name || '', role: cur.role, developer: !!A.developer })).catch(() => {});
+  if (cur && cur.role !== 'partner') C.loadLib().then(() => RS.start({ mode: 'account', aid: cur.id, agencyName: cur.name || '', role: cur.role, membership: A.membership, developer: !!A.developer && !A.viewAs })).catch(() => {});
+  // What the home puts first follows the account: a developer's Viewing As, else the custom role or the agency kind.
+  const va = A.viewAs, m = A.membership;
+  const focus = A.developer ? (va ? R.homeFocus({ role: va.role, agency: { kind: m?.kind } }) : 'em') : R.homeFocus(m ? { ...m, agency: { kind: m.kind } } : null);
+  if (focus !== TU.role()) { TU.setRole(focus); window.dispatchEvent(new CustomEvent('emt:homerole', { detail: focus })); }
   // Pages read the name from their "You are" box: fill it, tell the page, and hide it.
   document.querySelectorAll('input#me').forEach((i) => {
     (i.closest('label') || i).classList.add('emt-mehide');
@@ -385,13 +391,13 @@ export function accountInfo() {
   let curId = null; try { curId = localStorage.getItem('emt:cloudAgency'); } catch { /* none */ }
   const cur = act.find(m => m.agency_id === curId) || act.find(m => m.role !== 'partner') || act[0] || null;
   const va = a?.developer ? C.viewAs() : null;
-  const ag = (m) => m && { id: m.agency_id, name: m.name, role: m.role, roleLabel: ROLE_LABEL[m.role] || m.role };
+  const ag = (m) => m && { id: m.agency_id, name: m.name, kind: m.kind, role: m.role, customRole: m.custom_role || null, roleLabel: R.roleLabel(m) };
   return {
     mode: 'in', reached: !!a, email: a?.email || st.session.user?.email || '',
     name: st.profile?.display_name || '', title: st.profile?.title || '',
-    developer: !!a?.developer, developerReady: !!a?.developer_ready,
+    developer: !!a?.developer, developerReady: !!a?.developer_ready, membership: cur,
     agencies: act.map(ag), agency: ag(cur),
-    viewAs: va ? { roleLabel: ROLE_LABEL[va.role] || va.role, agency: va.agency_name || '' } : null,
+    viewAs: va ? { role: va.role, roleLabel: ROLE_LABEL[va.role] || va.role, agency: va.agency_name || '' } : null,
   };
 }
 document.addEventListener('click', async (e) => {

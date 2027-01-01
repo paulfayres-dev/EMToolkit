@@ -7,6 +7,7 @@
 // a key once, and this module never saves it anywhere. The page holds it in
 // memory to show it and build the morning request, and forgets it on reload.
 import * as store from './store.js';
+import * as R from './rolelib.js';
 import * as C from './cloud.js';
 import { fromServerDept, fromServerRow, DEFAULT_QUALS, DEFAULT_PAR, TZ } from './wfreadylib.js';
 
@@ -42,7 +43,7 @@ export function cloudStore(m) {
   const toSettings = (r) => r ? { tz: r.tz, quals: r.quals, checklist: r.checklist, locations: r.locations, parMinutes: r.par_minutes } : { ...DEFAULT_SETTINGS };
   return {
     cloud: true, agencyId, membership: m, role: m.role, label: m.agency?.name || 'Shared server',
-    canEdit: ['admin', 'editor'].includes(m.role),
+    canEdit: R.canEdit(m, 'wildland'),
     async settings() { const { data, error } = await db().from('wf_settings').select('*').eq('agency_id', agencyId).maybeSingle(); fail(error); return toSettings(data); },
     async saveSettings(p) {
       const row = { agency_id: agencyId, ...(p.tz != null ? { tz: p.tz } : {}), ...(p.quals ? { quals: p.quals } : {}), ...(p.checklist ? { checklist: p.checklist } : {}), ...(p.locations ? { locations: p.locations } : {}), ...(p.parMinutes ? { par_minutes: p.parMinutes } : {}) };

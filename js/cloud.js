@@ -111,7 +111,9 @@ export async function myAgencies() {
   const u = await user(); if (!u) return [];
   const va = viewAs();
   if (va) { const a = await access().catch(() => null); const m = viewAsMembership(a, va); if (m) return [m]; }
-  const { data, error } = await db().from('memberships').select('agency_id, role, status, agencies(id, name, kind, county, status)').eq('user_id', u.id);
+  // custom_role: what an Agency User may do, area by area (server change 0013). A server without it answers without.
+  let { data, error } = await db().from('memberships').select('agency_id, role, status, custom_role_id, agencies(id, name, kind, county, status), custom_role:agency_roles(id, name, perms, home)').eq('user_id', u.id);
+  if (error) ({ data, error } = await db().from('memberships').select('agency_id, role, status, agencies(id, name, kind, county, status)').eq('user_id', u.id));
   fail(error);
   return (data || []).map(m => ({ ...m, agency: m.agencies })).sort((a, b) => (a.status !== 'active') - (b.status !== 'active') || a.agency.name.localeCompare(b.agency.name));
 }
@@ -132,7 +134,7 @@ export function cache(key, value) {
 }
 
 export const AGENCY_KINDS = { fire: 'Fire department', esd: 'Emergency services district', le: 'Law enforcement', ems: 'EMS', em: 'Emergency management', publicworks: 'Public works or road and bridge', forestry: 'Texas A&M Forest Service', health: 'Health', utility: 'Utility', school: 'School district', ngo: 'Volunteer or nonprofit', private: 'Private', state: 'State agency', federal: 'Federal agency', other: 'Other' };
-export const ROLES = { admin: 'Admin (approves people, signs agreements)', editor: 'Editor (keeps the inventory)', viewer: 'Viewer (reads only)', partner: 'Partner (sees only what the EOC publishes to partners; sends requests)' };
+export const ROLES = { admin: 'Agency Admin (everything for the agency; approves people, sets roles, signs agreements)', editor: 'Agency User (what the agency admin allows)', viewer: 'Agency User, view only', partner: 'Partner (sees only what the EOC publishes to partners; sends requests)' };
 
 /** The agency you are working as (when you belong to more than one), remembered in this browser.
  *  Staff pages skip partner memberships (a partner sees only Partner View); a person who is

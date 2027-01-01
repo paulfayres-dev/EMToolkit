@@ -11,6 +11,7 @@
 // Offline, changes wait here and go when the server answers. The newer record
 // wins (updatedAt); an older change sent late gets the newer copy back.
 import * as store from './store.js';
+import * as R from './rolelib.js';
 import * as C from './cloud.js';
 import * as L from './recsynclib.js';
 
@@ -39,7 +40,7 @@ export function start(c) {
   if (!c?.aid) return;
   if (ctx && ctx.mode === c.mode && ctx.aid === c.aid && ctx.token === c.token) { ctx = { ...ctx, ...c }; syncSoon(200); return; }
   stop();
-  ctx = { ...c, canPush: c.mode === 'device' || ['admin', 'editor'].includes(c.role) || !!c.developer };
+  ctx = { ...c, canPush: c.mode === 'device' || !!c.developer || (c.membership ? R.canEdit(c.membership, 'incidents') : ['admin', 'editor'].includes(c.role)) };
   st = L.stateFor(load(), c.aid);
   status = { mode: c.mode, agencyName: c.agencyName || '', canPush: ctx.canPush, at: null, error: '' };
   for (const col of L.SYNC_COLS) unsubs.push(store.on(col, () => { if (!quiet) syncSoon(); }));

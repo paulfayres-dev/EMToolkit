@@ -94,7 +94,7 @@ ok(vm.role === 'viewer' && vm.viewAs && vm.agency.name === 'Alpha FD', 'view as:
 const em = L.inviteEmail({ agency: 'Crandall Fire Department', role: 'editor', link: 'https://emt.example.org/accept.html?t=abc', expiresAt: '2026-12-17T18:00:00Z',
   inviter: 'Alex Admin', inviterEmail: 'alex@crandallfd.org', name: 'Jordan <b>Smith</b>', utc: true });
 ok(em.subject === "You're invited to Crandall Fire Department on EM Toolkit", 'email: subject');
-ok(/Alex Admin \(alex@crandallfd.org\) invited you to join Crandall Fire Department on EM Toolkit as Editor/.test(em.text), 'email: who, agency, role');
+ok(/Alex Admin \(alex@crandallfd.org\) invited you to join Crandall Fire Department on EM Toolkit as Agency User/.test(em.text), 'email: who, agency, role');
 ok(em.text.includes('https://emt.example.org/accept.html?t=abc') && /December 17, 2026/.test(em.text) && /If you did not expect this, ignore it\./.test(em.text), 'email: link, expiry date, ignore line');
 ok(em.html.includes('Jordan &lt;b&gt;Smith&lt;/b&gt;') && !em.html.includes('<b>Smith'), 'email: names are escaped in the HTML');
 ok(!/\u2014/.test(em.text + em.html + em.subject), 'email: no em dashes');

@@ -4,6 +4,7 @@
 // never stored or shown. Reference data: no exercise flag.
 /* global maplibregl */
 import { esc } from './store.js';
+import * as R from './rolelib.js';
 import { mountShell } from './shell.js';
 import * as C from './cloud.js';
 import { buildStyle } from './mapview.js';
@@ -13,7 +14,7 @@ mountShell({ module: 'structures' });
 const $ = (s, r = document) => r.querySelector(s);
 const S = { rows: [], meta: null, idx: null, pos: new Map(), user: null, list: [], cur: null, cloudErr: '', pend: null, busy: false, prog: null, sel: null };
 const USE = Object.fromEntries(USES.map(u => [u.id, u]));
-const canEdit = () => ['admin', 'editor'].includes(S.cur?.role);
+const canEdit = () => R.canEdit(S.cur, 'damage');
 const member = () => !!S.cur && S.cur.role !== 'partner';
 const money = (v) => `$${Math.round(+v || 0).toLocaleString('en-US')}`;
 const big = (v) => v >= 1e9 ? `$${(v / 1e9).toFixed(2)} billion` : v >= 1e6 ? `$${(v / 1e6).toFixed(1)} million` : money(v);

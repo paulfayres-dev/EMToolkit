@@ -3,6 +3,7 @@
 // minutes and follow-up actions. All of it lives on the shared server and is
 // seen only by your own agency.
 import { esc } from './store.js';
+import * as R from './rolelib.js';
 import { mountShell } from './shell.js';
 import * as C from './cloud.js';
 import {
@@ -15,7 +16,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const S = { user: null, list: [], cur: null, plans: [], meetings: [], actions: [], people: [], tab: 'plans', form: null, edit: null, open: null, coopId: null, busy: false };
 function toast(msg, err, ms = 5000) { const t = $('#toast'); t.textContent = msg; t.classList.toggle('err', !!err); t.classList.remove('hidden'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), ms); }
-const canEdit = () => ['admin', 'editor'].includes(S.cur?.role);
+const canEdit = () => R.canEdit(S.cur, 'incidents');
 const mineId = () => S.cur?.agency_id;
 const pill = (c, l) => `<span class="ast" style="border-color:${c};color:${c}">${esc(l)}</span>`;
 const EX = '<span class="cltag ex">EX</span>';

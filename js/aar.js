@@ -3,6 +3,7 @@
 // strengths and areas for improvement) and the improvement plan of corrective
 // actions from every source. Stored on the shared server for one agency.
 import * as store from './store.js';
+import * as R from './rolelib.js';
 import { esc } from './store.js';
 import { mountShell } from './shell.js';
 import * as C from './cloud.js';
@@ -16,7 +17,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const S = { user: null, list: [], cur: null, aars: [], actions: [], plans: [], people: [], tab: 'reports', view: null, draft: null, dirty: false, form: null, edit: null, ctx: null, open: null, busy: false, showAll: false };
 function toast(msg, err, ms = 5000) { const t = $('#toast'); t.textContent = msg; t.classList.toggle('err', !!err); t.classList.remove('hidden'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), ms); }
-const canEdit = () => ['admin', 'editor'].includes(S.cur?.role);
+const canEdit = () => R.canEdit(S.cur, 'incidents');
 const mineId = () => S.cur?.agency_id;
 const EX = '<span class="cltag ex">EX</span>';
 const pill = (c, l) => `<span class="ast" style="border-color:${c};color:${c}">${esc(l)}</span>`;

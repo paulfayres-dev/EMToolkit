@@ -509,6 +509,7 @@ js/lifelayer.js       lifeline status map layer: facilities colored by their Com
 js/usersync.js        signed in: saves your profile and preferences to your account, and the agency settings admins set for every member (inherited as defaults)
 js/shareddevice.js    shared devices: a computer, laptop or tablet an admin opens to anyone without sign-in (name, agency, title, email, phone required; uses reported to admins)
 js/recordsync.js     incident records shared through the server (server change 0012): works offline, sends changes, takes in others live; rules in js/recsynclib.js
+js/rolelib.js        who may do what: Developer, Agency Admin, Agency User with custom roles per area (server change 0013)
 js/homecheck.js       the home page runs the hazard check and fire danger lookup itself
 js/burnban.js         burn ban watch on this device: settings, KBDI and rain history, Declarations panel, burn ban case start (no duplicates), home and Wildland Readiness lines and banners
 js/bbcase.js          Enact a Burn Ban: the stepper and steps on a burn ban order (agenda request, posted agenda check, order, court action, signed order, in effect) with live countdowns

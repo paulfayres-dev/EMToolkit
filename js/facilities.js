@@ -9,6 +9,7 @@
 // assessment against threat zones, the wind-shift band and ERG overlay areas.
 // Pure parts are testable in Node; cloud.js is imported lazily.
 import { makeLocalFrame, bearing, haversine } from './geo.js';
+import * as R from './rolelib.js';
 
 // osm: Overpass selectors [key, value-regex]; on: fetched from OSM by default.
 export const FAC_CATS = {
@@ -443,7 +444,7 @@ export async function syncFacilities() {
       if (!u) { const st = { mode: 'device', reason: 'signedout', at: prev.at || null, steer }; setSyncState(st); return st; }
       const cur = C.pickAgency(await C.myAgencies());
       if (!cur) { const st = { mode: 'device', reason: 'noagency', at: prev.at || null, steer, email: u.email }; setSyncState(st); return st; }
-      const aid = cur.agency_id, canEdit = ['admin', 'editor'].includes(cur.role);
+      const aid = cur.agency_id, canEdit = R.canEdit(cur, 'facilities');
       // A device list belongs to one agency. If the person has switched agencies, pause rather
       // than push one agency's facilities into another's register.
       const owner = ls()?.getItem(OWNER_KEY) || '';

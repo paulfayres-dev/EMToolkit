@@ -8,13 +8,15 @@ import { mountShell } from './shell.js';
 import * as C from './cloud.js';
 import * as I from './invites.js';
 import * as SD from './shareddevice.js';
+import * as R from './rolelib.js';
 
 mountShell({ module: 'agencies' });
 const $ = (s, r = document) => r.querySelector(s);
-const S = { user: null, list: [], cur: null, platform: false, agencies: [], text: null, sha: '', busy: false, invOut: '' };
+const S = { user: null, list: [], cur: null, platform: false, agencies: [], text: null, sha: '', busy: false, invOut: '', roles: null, rolesErr: '', roleEdit: null };
 function toast(msg, err, ms = 5000) { const t = $('#toast'); t.textContent = msg; t.classList.toggle('err', !!err); t.classList.remove('hidden'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), ms); }
 const pill = (c, label) => `<span class="ast" style="border-color:${c};color:${c}">${esc(label)}</span>`;
-const isAdmin = () => S.cur?.role === 'admin';
+// A developer may run any agency (the server agrees); a developer Viewing As sees what that role would.
+const isAdmin = () => S.cur?.role === 'admin' || (S.platform && !!S.cur && !S.cur.viewAs);
 const agName = (id) => S.agencies.find(a => a.id === id)?.name || 'Unknown agency';
 async function run(fn, okMsg) { if (S.busy) return; S.busy = true; try { const r = await fn(); if (okMsg) toast(okMsg); await load(); return r; } catch (e) { toast(e.message, true, 8000); } finally { S.busy = false; } }
 
@@ -23,13 +25,16 @@ $('#note').innerHTML = `<b>Shared server.</b> <span>${esc(C.CLOUD_NOTE)}</span>`
 // ── load ────────────────────────────────────────────────────────────────
 async function load() {
   try { S.user = await C.user(); } catch (e) { S.user = null; $('#signin').innerHTML = `<p class="cloff">Cannot reach the shared server: ${esc(e.message)}</p>`; return; }
-  if (!S.user) { renderSignIn(); for (const id of ['#mine', '#members', '#agreements', '#audit', '#platform']) $(id).classList.add('hidden'); return; }
+  if (!S.user) { renderSignIn(); for (const id of ['#mine', '#members', '#roles', '#agreements', '#audit', '#platform']) $(id).classList.add('hidden'); return; }
   let list, ags, plat, prof, texts;
   try { [list, ags, plat, prof, texts] = await Promise.all([C.myAgencies(), C.select('agencies', q => q.order('name')), C.access().then(a => !!a?.developer).catch(() => false), C.select('profiles', q => q.eq('user_id', S.user.id)), C.select('agreement_texts', q => q.order('created_at', { ascending: false }).limit(1))]);
   } catch (e) { $('#signin').innerHTML = `<p class="cloff">Could not load from the shared server: ${esc(e.message)}. <button class="small" id="bRetry">Try again</button></p>`; return; }
   S.list = list; S.agencies = ags; S.platform = !!plat; S.cur = C.pickAgency(list); S.profile = prof[0] || {};
   S.text = texts[0] || null; S.sha = S.text ? await C.sha256(S.text.body) : '';
-  renderSignIn(); renderMine(); await Promise.all([renderMembers(), renderShared(), renderAgreements(), renderAudit()]); renderPlatform();
+  // Custom roles (server change 0013): admins define them; a server without them says so.
+  S.roles = null; S.rolesErr = '';
+  if (S.cur && isAdmin()) { try { S.roles = await C.select('agency_roles', q => q.eq('agency_id', S.cur.agency_id).order('name')); } catch (e) { S.rolesErr = e.message; } }
+  renderSignIn(); renderMine(); renderRoles(); await Promise.all([renderMembers(), renderShared(), renderAgreements(), renderAudit()]); renderPlatform();
 }
 
 // ── sign in and profile ─────────────────────────────────────────────────
@@ -50,7 +55,7 @@ function renderMine() {
   const act = S.list.filter(m => m.status === 'active'), pend = S.list.filter(m => m.status === 'pending');
   const can = S.agencies.filter(a => a.status === 'active' && !S.list.some(m => m.agency_id === a.id && m.status !== 'removed'));
   box.innerHTML = `<h2>Your agencies</h2>
-    ${act.length ? `<div class="clwho">${act.length > 1 ? `<label>Working as<select id="curAg">${act.map(m => `<option value="${m.agency_id}"${m.agency_id === S.cur?.agency_id ? ' selected' : ''}>${esc(m.agency.name)}</option>`).join('')}</select></label>` : `<b>${esc(S.cur.agency.name)}</b>`}<span class="meta">${esc(C.ROLES[S.cur.role])}</span>${S.cur.role === 'partner' ? '<a class="small btnlink" href="partner.html">Open Partner View</a></div><p class="hint">As a partner you see what this agency publishes to partners and can send it requests. Its people, inventory and other records are not shown to partners.</p>' : '<a class="small btnlink" href="inventory.html">Open the resource inventory</a></div>'}` : '<p class="hint">You are not in an agency yet. If your agency admin invited you, sign in with the invited email. Otherwise ask to join below.</p>'}
+    ${act.length ? `<div class="clwho">${act.length > 1 ? `<label>Working as<select id="curAg">${act.map(m => `<option value="${m.agency_id}"${m.agency_id === S.cur?.agency_id ? ' selected' : ''}>${esc(m.agency.name)}</option>`).join('')}</select></label>` : `<b>${esc(S.cur.agency.name)}</b>`}<span class="meta">${esc(R.roleLabel(S.cur, { developer: S.platform && !S.cur.viewAs }))}</span>${S.cur.role === 'partner' ? '<a class="small btnlink" href="partner.html">Open Partner View</a></div><p class="hint">As a partner you see what this agency publishes to partners and can send it requests. Its people, inventory and other records are not shown to partners.</p>' : '<a class="small btnlink" href="inventory.html">Open the resource inventory</a></div>'}` : '<p class="hint">You are not in an agency yet. If your agency admin invited you, sign in with the invited email. Otherwise ask to join below.</p>'}
     ${pend.length ? `<p class="meta">Waiting for approval: ${pend.map(m => esc(m.agency.name)).join(', ')}</p>` : ''}
     ${can.length ? `<details class="clgrp"><summary class="meta">Ask to join an agency</summary><div class="clwho" style="margin-top:6px"><select id="joinAg">${can.map(a => `<option value="${a.id}">${esc(a.name)}${a.county ? ` (${esc(a.county)})` : ''}</option>`).join('')}</select><button class="small" id="bJoin">Ask to join</button></div><p class="hint">An admin of that agency approves you and sets your role.</p></details>` : ''}`;
 }
@@ -62,7 +67,8 @@ async function renderMembers() {
   box.classList.remove('hidden');
   const id = S.cur.agency_id;
   const [mem, inv] = await Promise.all([C.rpc('agency_members', { agency: id }), C.select('invites', q => q.eq('agency_id', id).is('accepted_at', null).is('revoked_at', null).order('created_at'))]);
-  const roleSel = (m) => `<select data-role="${m.user_id}" aria-label="Role">${Object.keys(C.ROLES).map(k => `<option value="${k}"${k === m.role ? ' selected' : ''}>${k[0].toUpperCase() + k.slice(1)}</option>`).join('')}</select>`;
+  const roleSel = (m) => `<select data-role="${m.user_id}" aria-label="Role">${R.BASE_ROLES.map(r => `<option value="${r.k}"${r.k === m.role ? ' selected' : ''}>${esc(r.label)}</option>`).join('')}</select>${
+    ['editor', 'viewer'].includes(m.role) && S.roles?.length ? `<select data-crole="${m.user_id}" aria-label="Custom role" style="margin-top:4px;max-width:100%"><option value="">No custom role</option>${S.roles.map(r => `<option value="${r.id}"${r.id === m.custom_role_id ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}</select>` : ''}`;
   const order = { pending: 0, active: 1, removed: 2 };
   box.innerHTML = `<h2>People in ${esc(S.cur.agency.name)}</h2>
     <div class="clscroll"><table class="cltab"><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th></th></tr>
@@ -74,6 +80,37 @@ async function renderMembers() {
     <h3 style="font-size:13px;margin:14px 0 6px">Open invites</h3>
     ${I.rowsHTML(inv)}`;
   $('#invOut').innerHTML = S.invOut || '';
+}
+
+// ── custom roles (admins) ──
+const lvlPill = { none: ['#6b7a8c', 'None'], view: ['#4cc9f0', 'View'], edit: ['#2ee6a6', 'Change'] };
+function renderRoles() {
+  const box = $('#roles');
+  if (!S.cur || !isAdmin()) { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  if (S.rolesErr) { box.innerHTML = `<h2>Roles</h2><p class="hint">Custom roles are not on the shared server yet (${esc(S.rolesErr)}).</p>`; return; }
+  const list = S.roles || [], ed = S.roleEdit;
+  const sum = (r) => R.AREAS.map(a => { const v = R.roleDraft(r).perms[a.k]; return v === 'none' ? '' : `${a.label}: ${R.LEVELS[v]}`; }).filter(Boolean).join(' · ') || 'No areas';
+  box.innerHTML = `<h2>Roles</h2>
+    <p class="hint">Three kinds of account: the <b>Developer</b> (EM Toolkit itself; every agency), <b>Agency Admins</b> (everything for ${esc(S.cur.agency.name)}, including people and roles), and <b>Agency Users</b>, who get what you allow here. Make a role for each kind of work (Logistics, PIO, Volunteer), set None, View or Change for each area, then give it to people in the list above. The server enforces it.</p>
+    ${list.length ? `<div class="clscroll"><table class="cltab"><tr><th>Role</th><th>Areas</th><th class="hide-s">Home puts first</th><th></th></tr>
+    ${list.map(r => `<tr><td><b>${esc(r.name)}</b></td><td><span class="meta">${esc(sum(r))}</span></td><td class="hide-s">${esc(R.HOME_FOCUS[r.home] || '')}</td>
+      <td class="nowrap"><button class="small ghost" data-redit="${r.id}">Edit</button> <button class="small ghost danger" data-rdel="${r.id}" data-rname="${esc(r.name)}">Delete</button></td></tr>`).join('')}</table></div>` : '<p class="hint">No custom roles yet. Without one, an Agency User may change every area, and an Agency User, view only, may view every area.</p>'}
+    ${ed ? roleFormHTML(ed) : '<div class="btns"><button class="small primary-soft" id="rNew">+ New Role</button></div>'}`;
+}
+function roleFormHTML(r) {
+  return `<div class="rform"><h3 style="font-size:13px;margin:14px 0 6px">${r.id ? `Edit ${esc(r.name)}` : 'New Role'}</h3>
+    <div class="clwho"><label>Name<input id="rName" maxlength="40" value="${esc(r.name)}" placeholder="Logistics, PIO, Volunteer"></label>
+      <label>Home puts first<select id="rHome">${Object.entries(R.HOME_FOCUS).map(([k, v]) => `<option value="${k}"${k === r.home ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label></div>
+    <div class="clscroll"><table class="cltab"><tr><th>Area</th><th>Level</th></tr>
+    ${R.AREAS.map(a => `<tr><td><b>${esc(a.label)}</b><div class="meta">${esc(a.hint)}</div></td><td><select data-rarea="${a.k}" aria-label="${esc(a.label)}">${Object.entries(R.LEVELS).map(([k, v]) => `<option value="${k}"${k === r.perms[a.k] ? ' selected' : ''}>${v}</option>`).join('')}</select></td></tr>`).join('')}</table></div>
+    <p id="rMsg" class="hint" role="alert"></p>
+    <div class="btns"><button class="small primary" id="rSave">Save Role</button> <button class="small ghost" id="rCancel">Cancel</button></div></div>`;
+}
+function readRole() {
+  const r = { ...S.roleEdit, name: $('#rName').value.trim(), home: $('#rHome').value, perms: {} };
+  document.querySelectorAll('[data-rarea]').forEach(x => { r.perms[x.dataset.rarea] = x.value; });
+  return r;
 }
 
 // ── shared devices (admins) ──
@@ -165,6 +202,16 @@ document.addEventListener('click', async (e) => {
     S.sdPending = d.sdinvite; toast(d.sdemail ? `Check the role, then press Make invite for ${d.sdname}.` : `Type ${d.sdname}'s email and press Make invite.`);
     return;
   }
+  if (t.id === 'rNew') { S.roleEdit = R.roleDraft({}); renderRoles(); $('#rName')?.focus(); return; }
+  if (d.redit) { S.roleEdit = R.roleDraft((S.roles || []).find(r => r.id === d.redit)); renderRoles(); $('#rName')?.focus(); return; }
+  if (t.id === 'rCancel') { S.roleEdit = null; renderRoles(); return; }
+  if (t.id === 'rSave') {
+    const r = readRole(), bad = R.roleProblem(r, S.roles || []);
+    if (bad) { $('#rMsg').textContent = bad; $('#rName').focus(); return; }
+    const row = { name: r.name, home: r.home, perms: r.perms };
+    return run(async () => { if (r.id) await C.update('agency_roles', { id: r.id }, row); else await C.insert('agency_roles', { ...row, agency_id: S.cur.agency_id }); S.roleEdit = null; }, `Saved ${r.name}.`);
+  }
+  if (d.rdel) { if (!confirm(`Delete the role ${d.rname}? People who had it can view every area but change nothing until you give them another role.`)) return; return run(() => C.remove('agency_roles', { id: d.rdel }), 'Role deleted.'); }
   if (d.sddismiss) return run(() => SD.handleUse(+d.sddismiss, 'dismissed'), 'Dismissed.');
   if (d.sdrevoke) { if (!confirm(`Stop sharing ${d.sdname}? It will need sign-in again.`)) return; return run(() => SD.revoke(d.sdrevoke), 'Stopped.'); }
   if (d.invmake) { const f = I.readForm('inv'); return run(async () => { S.invOut = I.resultHTML(await I.createInvite({ agency: S.cur.agency_id, ...f })); if (S.sdPending) { await SD.handleUse(+S.sdPending, 'invited').catch(() => {}); S.sdPending = null; } }); }
@@ -188,6 +235,7 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('change', (e) => {
   if (e.target.id === 'curAg') { C.setAgency(e.target.value); load(); return; }
   const r = e.target.dataset.role; if (r) run(() => C.update('memberships', { agency_id: S.cur.agency_id, user_id: r }, { role: e.target.value }), 'Role changed.');
+  const cr = e.target.dataset.crole; if (cr) run(() => C.update('memberships', { agency_id: S.cur.agency_id, user_id: cr }, { custom_role_id: e.target.value || null }), e.target.value ? 'Custom role given.' : 'Custom role removed.');
 });
 
 try { C.onAuth((ev) => { if (ev === 'SIGNED_IN' || ev === 'SIGNED_OUT') load(); }); } catch (e) { $('#signin').innerHTML = `<p class="cloff">${esc(e.message)}</p>`; }

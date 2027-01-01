@@ -4,6 +4,7 @@
 // this browser's Field collection so it shows on the Field map.
 /* global maplibregl, qrcode */
 import * as store from './store.js';
+import * as R from './rolelib.js';
 import { esc } from './store.js';
 import { mountShell } from './shell.js';
 import * as C from './cloud.js';
@@ -26,7 +27,7 @@ const POLL_MS = 30000;
 function toast(msg, err, ms = 5000) { const t = $('#toast'); t.textContent = msg; t.classList.toggle('err', !!err); t.classList.remove('hidden'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), ms); }
 const role = () => S.cur?.role || '';
 const isAdmin = () => role() === 'admin';
-const canEdit = () => ['admin', 'editor'].includes(role());
+const canEdit = () => R.canEdit(S.cur, 'incidents');
 const aid = () => S.cur?.agency_id;
 const EX = '<span class="intag ex" title="Exercise: not a real report">EX</span>';
 const pill = (c, l) => `<span class="inpill" style="--c:${c}">${esc(l)}</span>`;
@@ -81,7 +82,7 @@ function renderWho() {
   if (!S.cur) { $('#who').innerHTML = `<div class="clsec"><p>You are signed in as ${esc(S.user.email)} but not active in an agency yet. Ask to join on the <a href="agencies.html">Agencies</a> page.</p></div>`; return; }
   if (S.cur.role === 'partner') { $('#who').innerHTML = '<div class="clsec"><p>Partner accounts do not see public damage reports. Use the <a href="partner.html">Partner View</a>.</p></div>'; return; }
   const act = S.list.filter(m => m.status === 'active' && m.role !== 'partner');
-  $('#who').innerHTML = `<div class="clwho" style="margin:0 0 10px">${act.length > 1 ? `<label>Working as<select id="curAg">${act.map(m => `<option value="${m.agency_id}"${m.agency_id === aid() ? ' selected' : ''}>${esc(m.agency.name)}</option>`).join('')}</select></label>` : `<b>${esc(S.cur.agency.name)}</b>`}<span class="meta">${esc(role())} · ${esc(S.user.email)}</span><button class="small ghost" id="bReload">Refresh</button></div>`;
+  $('#who').innerHTML = `<div class="clwho" style="margin:0 0 10px">${act.length > 1 ? `<label>Working as<select id="curAg">${act.map(m => `<option value="${m.agency_id}"${m.agency_id === aid() ? ' selected' : ''}>${esc(m.agency.name)}</option>`).join('')}</select></label>` : `<b>${esc(S.cur.agency.name)}</b>`}<span class="meta">${esc(R.roleLabel(S.cur))} · ${esc(S.user.email)}</span><button class="small ghost" id="bReload">Refresh</button></div>`;
 }
 function render(quiet) {
   renderWho();

@@ -15,6 +15,7 @@
 //
 // Declarations are not handled here (the Declarations page does that).
 import * as store from './store.js';
+import * as R from './rolelib.js';
 import { validatePlan, KAUFMAN_PLAN } from './firewxlib.js';
 
 const OLD = {
@@ -213,7 +214,7 @@ export async function cloudFor() {
   const C = await import('./cloud.js');
   if (!(await C.user())) return null;
   const cur = C.pickAgency(await C.myAgencies());
-  if (!cur || !['admin', 'editor'].includes(cur.role)) return null;
+  if (!cur || !R.canEdit(cur, 'wildland')) return null;
   return { agencyId: cur.agency_id, select: C.select, insert: C.insert };
 }
 /** Is there anything of the old app's to bring in? */

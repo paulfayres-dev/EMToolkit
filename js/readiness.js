@@ -4,6 +4,7 @@
 // it lives on the shared server and is seen only by your own agency.
 /* global maplibregl */
 import { esc } from './store.js';
+import * as R from './rolelib.js';
 import { mountShell } from './shell.js';
 import * as C from './cloud.js';
 import { when } from './when.js';
@@ -22,7 +23,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const S = { user: null, list: [], cur: null, people: [], defs: [], rules: [], shifts: [], trainings: [], callouts: [], locs: [], me: null, tab: 'today', form: null, edit: null, open: null, offline: false, busy: false };
 function toast(msg, err, ms = 5000) { const t = $('#toast'); t.textContent = msg; t.classList.toggle('err', !!err); t.classList.remove('hidden'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), ms); }
-const canEdit = () => !S.offline && ['admin', 'editor'].includes(S.cur?.role);
+const canEdit = () => !S.offline && R.canEdit(S.cur, 'people');
 const mineId = () => S.cur?.agency_id;
 const pill = (c, l) => `<span class="ast" style="border-color:${c};color:${c}">${esc(l)}</span>`;
 const EX = '<span class="cltag ex">EX</span>';

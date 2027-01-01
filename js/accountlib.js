@@ -3,7 +3,7 @@
 // so the rules can be tested on their own (test/accounts.test.mjs).
 
 export const ROLE_RANK = { partner: 1, viewer: 2, editor: 3, admin: 4 };
-export const ROLE_LABEL = { admin: 'Admin', editor: 'Editor', viewer: 'Viewer', partner: 'Partner' };
+export const ROLE_LABEL = { admin: 'Agency Admin', editor: 'Agency User', viewer: 'Agency User, view only', partner: 'Partner' };
 export const MIN_PASSWORD = 12;
 
 const B64URL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
@@ -155,7 +155,7 @@ export function gateDecision({ require, local, session, aal, access, offline, al
  */
 export function viewAsMembership(access, viewAs) {
   if (!access?.developer || !viewAs?.agency_id || !ROLE_RANK[viewAs.role]) return null;
-  return { agency_id: viewAs.agency_id, role: viewAs.role, status: 'active', viewAs: true,
+  return { agency_id: viewAs.agency_id, role: viewAs.role, status: 'active', viewAs: true, custom_role: viewAs.custom_role || null,
     agency: { id: viewAs.agency_id, name: viewAs.agency_name || 'Agency', kind: viewAs.kind || '', county: '', status: 'active' } };
 }
 

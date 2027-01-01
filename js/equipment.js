@@ -3,6 +3,7 @@
 // minimum stock, scan lookup (typed, handheld scanner, camera, NFC), and
 // printable barcode labels. Stored on the shared server; own agency only.
 import * as store from './store.js';
+import * as R from './rolelib.js';
 import { esc } from './store.js';
 import { mountShell } from './shell.js';
 import * as C from './cloud.js';
@@ -20,7 +21,7 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const OUT_DAYS = 14;
 const S = { user: null, list: [], cur: null, me: null, all: [], gone: [], custody: [], people: [], res: [], plans: [], insp: [], repairs: [], supplies: [], moves: [], tab: 'due', form: null, edit: null, ctx: null, open: null, busy: false, steps: [] };
 function toast(msg, err, ms = 5000) { const t = $('#toast'); t.textContent = msg; t.classList.toggle('err', !!err); t.classList.remove('hidden'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), ms); }
-const canEdit = () => ['admin', 'editor'].includes(S.cur?.role);
+const canEdit = () => R.canEdit(S.cur, 'equipment');
 const mineId = () => S.cur?.agency_id;
 const pill = (c, l) => `<span class="ast" style="border-color:${c};color:${c}">${esc(l)}</span>`;
 const stamp = () => new Date().toISOString();
