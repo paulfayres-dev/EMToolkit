@@ -32,6 +32,7 @@ import { state as authState, onChange as onAuth, accountInfo } from './authgate.
 import { usable, ROLE_LABEL } from './accountlib.js';
 import * as BB from './burnban.js';
 import { checkHazards, checkFireDanger } from './homecheck.js';
+import { listUses as sdUses } from './shareddevice.js';
 
 mountShell({ module: 'home', header: document.querySelector('.hubhead'), brandSel: '.hbrand' });
 const $ = (s) => document.querySelector(s);
@@ -236,7 +237,8 @@ function incidentsHTML(F) {
 function recsHTML(F) {
   const done = H.doneToday(readJSON(H.DONE_KEY), F.today);
   const bb = BB.homeTasks({ role: F.role, today: F.today, done });
-  const list = [...bb.filter(t => t.urgent), ...H.recommend({ role: F.role, hz: F.hz, fire: F.fire, incidents: F.incs.slice(0, 3).map(incidentFacts), notIn: F.notIn, banActive: F.banActive }, done).filter(t => !(bb.length && t.k === 'wf-burnban')), ...bb.filter(t => !t.urgent)];
+  const sdTask = SDU.n ? [{ k: 'sd-invite', title: 'Account Invites Recommended', why: `${SDU.n === 1 ? `${SDU.first} used` : `${SDU.n} people used`} a shared device without an account`, href: 'agencies.html#shared' }] : [];
+  const list = [...sdTask, ...bb.filter(t => t.urgent), ...H.recommend({ role: F.role, hz: F.hz, fire: F.fire, incidents: F.incs.slice(0, 3).map(incidentFacts), notIn: F.notIn, banActive: F.banActive }, done).filter(t => !(bb.length && t.k === 'wf-burnban')), ...bb.filter(t => !t.urgent)];
   const body = list.length ? `<ul class="hmrec">${list.slice(0, 6).map(t => `<li class="${t.urgent ? 'urg' : ''}${t.incident ? ' inc' : ''}${t.timer ? ` u-${t.timer.urgency}` : ''}"><a href="${esc(t.href)}"><b>${esc(t.title)}</b><span>${esc(t.why)}</span></a><button type="button" class="hmdone" data-done="${esc(t.k)}" aria-label="Mark done for today: ${esc(t.title)}" title="Done for today">✓</button></li>`).join('')}</ul>${list.length > 6 ? `<p class="hbmore">${list.length - 6} more after these</p>` : ''}`
     : `<p class="hmnone">${F.hz.have && !F.hz.stale ? 'Nothing recommended right now.' : (CHK.hz === 'busy' ? 'Checking the next 24 hours…' : 'Nothing to recommend yet: the hazard feeds have not answered. Tap Refresh above.')}</p>`;
   return `<section class="hmsec"><h2>Recommended Tasks</h2>${body}</section>`;
@@ -309,6 +311,16 @@ function banBannerHTML() {
   return `<a class="hmban" href="${b.id ? `declarations.html?id=${encodeURIComponent(b.id)}` : 'declarations.html#burnban'}"><b>Burn Ban in Effect</b> <span>${esc(b.text.replace(/^Burn ban in effect /, ''))}, ${b.daysLeft} day${b.daysLeft === 1 ? '' : 's'} left</span></a>`;
 }
 function readJSON(k) { try { return JSON.parse(LS.get(k) || 'null'); } catch { return null; } }
+
+// ── admins: people who used a shared device without an account ──
+const SDU = { n: 0, first: '', at: 0 };
+async function checkSharedUses() {
+  const A = accountInfo(); if (A.mode !== 'in' || !(A.developer || A.agency?.role === 'admin') || !A.agency?.id) { SDU.n = 0; return; }
+  if (Date.now() - SDU.at < 5 * 60000) return;
+  SDU.at = Date.now();
+  try { const u = await sdUses(A.agency.id); SDU.n = u?.length || 0; SDU.first = u?.[0]?.typed_name || ''; } catch { SDU.n = 0; }
+  if (idle() && !viewEoc()) renderHome();
+}
 
 // ── the home checks the next 24 hours itself ──
 const CHK = { hz: '', fire: '', err: '', at: 0 };
@@ -430,6 +442,6 @@ for (const c of ['incidents', 'reports', 'assignments', 'areas', 'log', 'eocstat
 onAuth(() => { if (!viewEoc() && idle()) renderHome(); });
 render();
 if (!viewEoc()) runChecks();
-onAuth(() => { if (!viewEoc()) runChecks(); });
-setInterval(() => { if (idle()) render(); if (!viewEoc()) runChecks(); }, 60000);
+onAuth(() => { if (!viewEoc()) { runChecks(); checkSharedUses(); } });
+setInterval(() => { if (idle()) render(); if (!viewEoc()) { runChecks(); checkSharedUses(); } }, 60000);
 { const q = new URLSearchParams(location.search); if (q.get('new') === '1') { openNew(q.get('exercise') === '1'); history.replaceState(null, '', location.pathname); } }

@@ -12,6 +12,7 @@ import { specLabel, myChoice, setMyChoice, agencyArea } from './watcharea.js';
 import { saSettings, LEVELS, LEVEL_ORDER, levelText } from './eocstatus.js';
 import { accountInfo } from './authgate.js';
 import * as US from './usersync.js';
+import * as SD from './shareddevice.js';
 import { profileProblems } from './accountlib.js';
 import { TX_COUNTIES, US_STATES, NWS_OFFICES, datalist, knownAgencies } from './lists.js';
 
@@ -45,7 +46,8 @@ const SECTIONS = {
       <p class="hint">The area Hazard Awareness and Situational Awareness watch on this device: the agency default, this device's location, or a city, county or state of your own.</p>
       <p>Now: <b id="myAreaNow">${esc(myChoice() === 'agency' ? `Agency default (${specLabel(agencyArea())})` : myChoice() === 'device' ? `My location (${+s.myRadius || 10} mi)` : specLabel(myChoice()))}</b></p><div id="myArea"></div></div>
     <div class="stcard"><h2>Incident Log</h2>
-      <label class="chk" style="margin-top:6px"><input type="checkbox" id="pr_meFromProfile"${s.meFromProfile !== false ? ' checked' : ''}> Start the log as me (my profile name in "You are"). Turn off on a shared EOC computer so each person picks their name.</label></div>`;
+      ${signedIn() ? `<p>Signed in, everything you enter is recorded as you (${esc(accountInfo().name || 'your account')}). For a computer, laptop or tablet that several people use without accounts, an admin can make it a <a href="#device" data-go="device">shared device</a>.</p>`
+      : `<label class="chk" style="margin-top:6px"><input type="checkbox" id="pr_meFromProfile"${s.meFromProfile !== false ? ' checked' : ''}> Start the log as me (my profile name in "You are").</label>`}</div>`;
   },
   agency() {
     const a = agency();
@@ -73,6 +75,24 @@ const SECTIONS = {
     <div class="stcard"><h2>Watch area</h2>
       <p class="hint">The jurisdiction that Hazard Awareness and Situational Awareness watch for everyone, unless a person picks their own (Preferences). Anything touching any part of it is flagged: warnings that touch the city limits or county, and county-wide alerts for the counties it sits in.</p>
       <p>Now: <b id="agAreaNow">${esc(specLabel(agencyArea()))}</b></p><div id="agArea"></div></div>`;
+  },
+  device() {
+    const d = SD.device(), r = agencyRole(), A = accountInfo(), n = esc(A.agency?.name || 'your agency');
+    const what = `<p class="lead">A shared device is a computer, laptop or tablet that anyone can use without signing in, so someone without an account can get to work right away: in the EOC, at a command post, at a station. Each person types their name, which is marked typed, not verified, with the device's name. Your agency's admins see who used it and can invite them to make an account. Anyone with an account can still sign in on it as usual.</p>`;
+    let body;
+    if (d) {
+      body = `<div class="stcard"><h2>${esc(d.name)}</h2><p>This is a shared device${d.agencyName ? ` for <b>${esc(d.agencyName)}</b>` : ''}. ${A.mode === 'in' ? 'Signed in, it records you as usual. Sign out to hand it over.' : 'Anyone can use it by typing their name.'}</p>
+        ${r === 'admin' ? '<div class="btns"><button id="sdStop" class="small">Stop Sharing This Device</button></div><p class="hint">It goes back to needing sign-in, here and for anyone holding it. What was entered on it stays.</p>' : '<p class="hint">Only an admin of the agency can stop sharing it: sign in as an admin.</p>'}</div>`;
+    } else if (r === 'admin') {
+      body = `<div class="stcard"><h2>Share This Device</h2>
+        <label>Name this device<input id="sdName" maxlength="60" placeholder="EOC Computer 1, Command Post Laptop, Station 2 Tablet"></label>
+        <label class="chk" style="margin-top:8px"><input type="checkbox" id="sdOk"> Let anyone use this device for ${n} without signing in.</label>
+        <div class="btns"><button id="sdGo" class="small primary">Make It a Shared Device</button></div>
+        <p class="hint">Then sign out. The next person sees "Who is using ${'<i>this device</i>'}?" and types their name. Only an admin can turn this off.</p><p id="sdMsg" class="hint"></p></div>`;
+    } else {
+      body = `<div class="stcard"><p>${A.mode === 'in' ? `Only an admin of ${n} can make this a shared device.` : 'Sign in as an admin of your agency to make this a shared device.'}</p></div>`;
+    }
+    return `<h1>This Device <span class="scope agency">Agency admins</span></h1>${what}${body}`;
   },
   typing() {
     const t = agency().typing || {}, hidden = new Set(t.hidden || []), custom = t.custom || [];
@@ -178,6 +198,21 @@ body.addEventListener('input', (e) => {
   else if (id === 'pr_meFromProfile') { store.saveSettings({ meFromProfile: v }); flash(); pushMine(); }
 });
 body.addEventListener('click', (e) => {
+  if (e.target.dataset.go) { e.preventDefault(); location.hash = e.target.dataset.go; show(e.target.dataset.go); return; }
+  if (e.target.id === 'sdGo') {
+    const name = $('#sdName').value.trim(), m = $('#sdMsg');
+    if (!name) { m.textContent = 'Give the device a name, like EOC Computer 1.'; m.classList.add('err'); return; }
+    if (!$('#sdOk').checked) { m.textContent = 'Check the box to confirm anyone may use it without signing in.'; m.classList.add('err'); return; }
+    e.target.disabled = true; m.classList.remove('err'); m.textContent = 'Setting up\u2026';
+    SD.register(accountInfo().agency?.id, name).then((d) => { toast(`${esc(d.name)} is now a shared device. Sign out to hand it over.`); show('device'); })
+      .catch((er) => { m.textContent = `Not set up: ${er.message}`; m.classList.add('err'); e.target.disabled = false; });
+    return;
+  }
+  if (e.target.id === 'sdStop') {
+    if (!confirm('Stop sharing this device? It will need sign-in again.')) return;
+    SD.stop().then(() => { toast('This device is no longer shared.'); show('device'); }).catch((er) => toast(`Not stopped: ${esc(er.message)}`, true));
+    return;
+  }
   if (e.target.id === 'tyAdd') {
     const from = BUILT_IN.find(l => l.id === $('#tyFrom').value);
     saveTyping({ custom: [...readCustom(), { id: `agency-${Date.now().toString(36)}`, label: from ? `${from.label} (our standard)` : 'New list', match: from?.family === 'engine' ? 'engine|brush|pumper' : from?.family === 'tender' ? 'tender|tanker' : '', items: from ? from.items : [] }] });

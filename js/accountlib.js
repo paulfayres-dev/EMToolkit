@@ -128,8 +128,11 @@ export const profileComplete = (p) => !profileProblems(p).length;
  * 'offline' opens the page with a note (a signed-in device in the field keeps working);
  * 'error' (the server answered, but not with access) shows the error with Try again.
  */
-export function gateDecision({ require, local, session, aal, access, offline, allowUnlinked, profile } = {}) {
-  if (!require) return local ? 'local' : 'open';
+export function gateDecision({ require, local, session, aal, access, offline, allowUnlinked, profile, shared = false } = {}) {
+  if (local && !require) return 'local';
+  // A shared EOC device an admin opened to anyone: no sign-in, a typed name instead (js/shareddevice.js).
+  if (!session && shared) return 'shared';
+  if (!require) return 'open';
   if (!session) return 'signin';
   if (aal && aal.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') return 'mfa';
   if (!access) return offline ? 'offline' : 'error';

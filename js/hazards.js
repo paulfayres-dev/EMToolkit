@@ -62,7 +62,7 @@ function assess() {
   if (!S.area) return;
   S.A = assessAll(S.D, S.area, S.info?.tz);
   // The hub's card shows these levels between visits.
-  if (S.updated) store.saveSettings({ hzLast: briefRecord(S.D, S.area, S.info?.tz, Date.parse(S.updated)) });
+  if (S.updated && S.src.alertsState?.ok) store.saveSettings({ hzLast: briefRecord(S.D, S.area, S.info?.tz, Date.parse(S.updated)) });
 }
 /** Sound and show a new or upgraded watch or warning for the area since the last look. */
 function notifyNew() {

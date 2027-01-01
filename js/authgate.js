@@ -23,6 +23,8 @@ import { esc } from './store.js';
 import { gateDecision, usable, ROLE_LABEL, emailOk, profileProblems, profileComplete } from './accountlib.js';
 import * as MFA from './mfa.js';
 import * as US from './usersync.js';
+import * as SD from './shareddevice.js';
+import * as store from './store.js';
 
 /** The switch. false: pages open without sign-in. true: every toolkit page asks for it. */
 export const EMT_REQUIRE_LOGIN = true;
@@ -50,7 +52,7 @@ export function startGate({ force = false, allowUnlinked = false } = {}) {
   const local = new URLSearchParams(location.search).get('local') === '1';
   if (st.required) document.documentElement.classList.add('emt-gated');
   else if (local) { st.decision = 'local'; return (st.ready = Promise.resolve(st)); }
-  else if (!C.hasStoredSession()) { st.decision = 'open'; return (st.ready = Promise.resolve(st)); }
+  else if (!C.hasStoredSession() && !SD.isShared()) { st.decision = 'open'; return (st.ready = Promise.resolve(st)); }
   return (st.ready = check());
 }
 
@@ -59,6 +61,8 @@ const isNetwork = (e) => (typeof navigator !== 'undefined' && navigator.onLine =
 async function check() {
   try { await C.loadLib(); } catch (e) {
     st.error = e;
+    // A shared device keeps working when the server cannot be reached.
+    if (SD.isShared() && !C.hasStoredSession()) { st.decision = 'shared'; reveal(); sharedStart(); return st; }
     if (st.required) show('error');
     return st;
   }
@@ -76,8 +80,9 @@ async function check() {
       try { st.profile = (await C.within(C.select('profiles', q => q.eq('user_id', st.session.user.id)), 15000))[0] || {}; } catch { st.profile = undefined; }
     }
   }
-  st.decision = gateDecision({ require: st.required, session: st.session, aal: st.aal, access: st.access, offline, allowUnlinked: st.allowUnlinked, profile: st.profile });
-  if (['open', 'offline', 'local'].includes(st.decision)) { reveal(); syncProfile(); } else show(st.decision);
+  st.decision = gateDecision({ require: st.required, session: st.session, aal: st.aal, access: st.access, offline, allowUnlinked: st.allowUnlinked, profile: st.profile, shared: SD.isShared() });
+  if (st.decision === 'shared') { reveal(); sharedStart(); }
+  else if (['open', 'offline', 'local'].includes(st.decision)) { store.setStamp(null); reveal(); syncProfile(); } else show(st.decision);
   if (!st.access?.developer && C.viewAs()) C.setViewAs(null);   // never honored for anyone else
   banner();
   paint();
@@ -127,7 +132,7 @@ function toastNote(msg) {
 const LOGO = `<img src="${new URL('../icons/icon-64.png', import.meta.url).href}" width="40" height="40" alt="" style="border-radius:22%">`;
 
 /** Show a screen: signin, mfa, notlinked, pending, suspended, error. optional: a sign-in the person can close. */
-function show(screen, { optional = false, note = '' } = {}) {
+function show(screen, { optional = false, note = '', shared = false } = {}) {
   let g = document.getElementById('emtGate');
   if (!g) {
     g = document.createElement('div');
@@ -149,7 +154,7 @@ function show(screen, { optional = false, note = '' } = {}) {
         <p class="emtmsg" id="emtMsg" role="alert" aria-live="assertive"></p>
       </form>
       <div class="emtlinks"><button class="linkish" data-g="otp">Email me a sign-in link</button><button class="linkish" data-g="forgot">Forgot password</button></div>
-      <p class="emtsmall">No account? Accounts come only from an invite. Ask your agency's admin to send you one.</p>
+      <p class="emtsmall">${shared && SD.device() ? 'Have an account? Sign in here, so your work is recorded under your account.' : 'No account? Accounts come only from an invite. Ask your agency\'s admin to send you one.'}</p>
       ${optional ? '<div class="emtbtns"><button data-g="close">Not now</button></div>' : ''}`,
     mfa: () => `<h1 id="emtGateT">One more step</h1>${who}${MFA.codeFormHTML('emtMfa', { title: 'Authenticator code', note: 'Your account uses two-step sign-in. Type the 6-digit code your authenticator app shows for EM Toolkit.' })}${out}`,
     notlinked: () => `<h1 id="emtGateT">Your account is not linked to an agency yet</h1>${who}
@@ -171,7 +176,9 @@ function show(screen, { optional = false, note = '' } = {}) {
     error: () => `<h1 id="emtGateT">Could not check your access</h1>${who}
       <p class="emtnote">${esc(st.error?.message || 'The server did not answer.')}</p>${out}`,
   }[screen]();
-  g.innerHTML = `<div class="emtcard">${LOGO}${body}</div>`;
+  const sd = shared && screen === 'signin' ? SD.device() : null;
+  g.classList.toggle('emtsplit', !!sd);
+  g.innerHTML = sd ? `<div class="emtcard emtcard2"><div class="emtmain">${LOGO}${body}</div>${sdPanelHTML(sd)}</div>` : `<div class="emtcard">${LOGO}${body}</div>`;
   setTimeout(() => (g.querySelector('#emtEmail') || g.querySelector('#emtPName') || g.querySelector('#emtMfaCode') || g.querySelector('button'))?.focus(), 0);
 }
 const msg = (t, err) => {
@@ -260,6 +267,97 @@ export async function openSignIn() {
  * Signed in with a profile on the server: the name and title are the account's,
  * so this device uses them and nobody types a name to say who they are.
  */
+// ── shared device (js/shareddevice.js) ──
+// Collections whose changes count as working on the incident.
+const SD_COLS = ['incidents', 'log', 'reports', 'assignments', 'requests', 'sitreps', 'tasks', 'messages', 'lifelines', 'areas', 'activations', 'eocstatus', 'structures'];
+function sdIncident() {
+  const id = store.settings().lastIncident, inc = id ? store.get('incidents', id) : null;
+  return inc && inc.status !== 'closed' ? `${inc.exercise ? 'EX ' : ''}${inc.name || 'Untitled incident'}` : '';
+}
+function sdApply(name) {
+  document.querySelectorAll('input#me').forEach((i) => {
+    (i.closest('label') || i).classList.add('emt-mehide');
+    if (i.value !== name) { i.value = name; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); }
+  });
+}
+function sdBanner() {
+  document.getElementById('emtShared')?.remove();
+  const d = SD.device(); if (!d || st.session) return;
+  const name = SD.person(); if (!name) return;   // the split sign-in screen says it all until someone starts
+  const b = document.createElement('div');
+  b.id = 'emtShared'; b.className = 'emtbanner emtshared'; b.setAttribute('role', 'status');
+  b.innerHTML = `<span><b>${esc(d.name)}</b> · shared device${d.agencyName ? ` for ${esc(d.agencyName)}` : ''}${name ? ` · <b>${esc(name)}</b> (typed, not verified)` : ''}</span>
+    <button type="button" data-sd="switch">${name ? 'Switch Person' : 'Start'}</button><button type="button" data-sd="signin">Sign In</button>`;
+  document.body.append(b);
+}
+/** On a shared device the sign-in screen gains a "No account? Use now" side. */
+function sdAsk(note = '') {
+  if (!SD.device() || st.session) return;
+  st.decision = 'shared';
+  show('signin', { note, shared: true });
+}
+/** The right-hand side of the split sign-in screen. */
+function sdPanelHTML(d) {
+  const p = SD.personInfo();
+  return `<div class="emtside"><h2>No account? Use now</h2>
+    <p>This is <b>${esc(d.name)}</b>, a shared device${d.agencyName ? ` for ${esc(d.agencyName)}` : ''}. Fill in all five to start working right away: they go on everything you enter, so others know who did what and how to reach you. It is marked typed, not verified, with the name of this device.</p>
+    <form class="emtform" data-sd="who" novalidate>
+      <label>Your name<input id="emtWhoName" autocomplete="off" autocapitalize="words" maxlength="80" placeholder="First Last" value="${esc(p.name || '')}" required></label>
+      <label>Agency<input id="emtWhoAg" autocomplete="off" maxlength="80" placeholder="e.g. Forney Fire Department" value="${esc(p.agency || '')}" required></label>
+      <label>Title or position<input id="emtWhoTitle" autocomplete="off" maxlength="80" placeholder="e.g. Firefighter, PIO" value="${esc(p.title || '')}" required></label>
+      <label>Email<input id="emtWhoEmail" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120" placeholder="name@agency.gov" value="${esc(p.email || '')}" required></label>
+      <label>Phone<input id="emtWhoPhone" type="tel" inputmode="tel" autocomplete="off" maxlength="30" placeholder="972-555-0100" value="${esc(p.phone || '')}" required></label>
+      <p id="emtWhoMsg" class="emtmsg" role="alert"></p>
+      <button class="primary" type="submit">Use Now</button>
+    </form>
+    <p class="emtsmall">Your agency's admins see who used this device and may invite you to make an account.</p></div>`;
+}
+function sdStart(info) {
+  const n = SD.setPerson(info); if (!n) return false;
+  document.getElementById('emtGate')?.remove(); document.documentElement.classList.remove('emt-gated');
+  sdApply(n); sdBanner(); paint();
+  SD.report(SD.personInfo(), sdIncident());
+  return true;
+}
+let sdOn = false;
+function sharedStart() {
+  const d = SD.device(); if (!d) return;
+  store.setStamp(SD.stampFor(d));
+  document.documentElement.classList.add('emt-shared');
+  const name = SD.person();
+  if (name) { store.saveSettings({ operator: name }); sdApply(name); } else { document.documentElement.classList.add('emt-gated'); sdAsk(); }
+  sdBanner();
+  if (sdOn) return; sdOn = true;
+  C.loadLib().then(() => SD.check()).then((dd) => {
+    if (dd) { store.setStamp(SD.stampFor(dd)); sdBanner(); return; }
+    // An admin stopped this device: back to signing in.
+    store.setStamp(null); document.documentElement.classList.remove('emt-shared');
+    document.getElementById('emtShared')?.remove(); document.getElementById('emtGate')?.remove();
+    store.saveSettings({ operator: '' });
+    if (st.required) { st.decision = 'signin'; document.documentElement.classList.add('emt-gated'); show('signin', { note: 'This device is no longer shared. Sign in to continue.' }); }
+  }).catch(() => { /* offline: keep working */ });
+  for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => SD.touch(), { passive: true, capture: true });
+  setInterval(() => {
+    if (!SD.isShared() || st.session || document.getElementById('emtGate')) return;
+    if (!SD.person()) { store.saveSettings({ operator: '' }); sdApply(''); sdBanner(); document.documentElement.classList.add('emt-gated'); sdAsk(`No one used this device for ${SD.IDLE_MIN} minutes, so it asks again who is using it.`); }
+  }, 60000);
+  for (const c of SD_COLS) store.on(c, () => { if (SD.person() && SD.isShared() && !st.session) SD.report(SD.personInfo(), sdIncident()); });
+}
+document.addEventListener('submit', (e) => {
+  if (e.target.dataset?.sd !== 'who') return;
+  e.preventDefault();
+  const f = { name: 'emtWhoName', agency: 'emtWhoAg', title: 'emtWhoTitle', email: 'emtWhoEmail', phone: 'emtWhoPhone' }, v = {};
+  for (const [k, id] of Object.entries(f)) v[k] = document.getElementById(id).value.trim();
+  const bad = SD.personProblem(v);
+  if (bad) { const m = document.getElementById('emtWhoMsg'); m.textContent = bad.text; m.classList.remove('flash'); void m.offsetWidth; m.classList.add('shown', 'err', 'flash'); document.getElementById(f[bad.field]).focus(); return; }
+  sdStart(v);
+});
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('[data-sd]'); if (!b || b.tagName === 'FORM') return;
+  if (b.dataset.sd === 'switch') { SD.setPerson(''); sdApply(''); sdBanner(); document.documentElement.classList.add('emt-gated'); sdAsk(); }
+  if (b.dataset.sd === 'signin') sdAsk();
+});
+
 function syncProfile() {
   const p = st.profile; if (!st.session || !p || !profileComplete(p)) return;
   const name = p.display_name.trim(), email = st.access?.email || st.session.user?.email || '';

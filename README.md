@@ -507,6 +507,7 @@ js/burnbanlib.js      burn ban watch rules: meetings, posting deadlines (551.043
 js/bbanlayer.js       burn ban map layer: Texas A&M Forest Service county burn bans (saved copy when offline), your order over your county, popups; on Situational Awareness, Firefighting and Wildland Fire
 js/lifelayer.js       lifeline status map layer: facilities colored by their Community Lifeline's status for the current incident (Situational Awareness)
 js/usersync.js        signed in: saves your profile and preferences to your account, and the agency settings admins set for every member (inherited as defaults)
+js/shareddevice.js    shared devices: a computer, laptop or tablet an admin opens to anyone without sign-in (name, agency, title, email, phone required; uses reported to admins)
 js/homecheck.js       the home page runs the hazard check and fire danger lookup itself
 js/burnban.js         burn ban watch on this device: settings, KBDI and rain history, Declarations panel, burn ban case start (no duplicates), home and Wildland Readiness lines and banners
 js/bbcase.js          Enact a Burn Ban: the stepper and steps on a burn ban order (agenda request, posted agenda check, order, court action, signed order, in effect) with live countdowns

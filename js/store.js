@@ -101,11 +101,18 @@ export function list(col, filter) {
 export function get(col, id) { return readRaw(col).find(r => r.id === id && !r.deletedAt) || null; }
 
 /** Insert or update one record. Returns the saved record. */
+/**
+ * Fields added to every new record, e.g. the shared device it was made
+ * on (js/shareddevice.js). null for none.
+ */
+let STAMP = null;
+export function setStamp(o) { STAMP = o && typeof o === 'object' ? { ...o } : null; }
+const stamped = (rec, isNew) => (isNew && STAMP ? { ...STAMP, ...rec } : rec);
 export function put(col, rec) {
   const all = readRaw(col);
   const now = new Date().toISOString();
   const i = rec.id ? all.findIndex(r => r.id === rec.id) : -1;
-  const saved = normalise({ ...(i >= 0 ? all[i] : {}), ...rec, updatedAt: now }, now);
+  const saved = normalise({ ...(i >= 0 ? all[i] : {}), ...stamped(rec, i < 0), updatedAt: now }, now);
   if (i >= 0) all[i] = saved; else all.push(saved);
   writeRaw(col, all);
   return saved;
@@ -117,7 +124,7 @@ export function putMany(col, recs) {
   const now = new Date().toISOString();
   const out = recs.map(rec => {
     const i = rec.id != null ? idx.get(rec.id) : undefined;
-    const saved = normalise({ ...(i != null ? all[i] : {}), ...rec, updatedAt: now }, now);
+    const saved = normalise({ ...(i != null ? all[i] : {}), ...stamped(rec, i == null), updatedAt: now }, now);
     if (i != null) all[i] = saved; else { idx.set(saved.id, all.length); all.push(saved); }
     return saved;
   });

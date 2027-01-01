@@ -27,4 +27,16 @@ t('an unsynced profile from before sign-in fills only blank server fields', () =
   const m = U.mergeProfile({ name: 'Typed', title: 'X', phone: '555', callSign: 'K5' }, { name: 'Account Name', title: 'EMC', phone: '', callSign: '' });
   assert.deepEqual(m, { name: 'Account Name', title: 'EMC', phone: '555', callSign: 'K5' });
 });
+const SD = await import('../js/shareddevice.js');
+const full = { name: 'Jane Walkin', agency: 'Forney FD', title: 'Firefighter', email: 'jane@forney.test', phone: '972-555-0100' };
+t('shared device: all five details are required', () => {
+  assert.equal(SD.personProblem(full), null);
+  for (const k of Object.keys(full)) assert.equal(SD.personProblem({ ...full, [k]: '' })?.field, k, k);
+  assert.equal(SD.personProblem({ ...full, email: 'jane' }).field, 'email');
+  assert.equal(SD.personProblem({ ...full, phone: '555-0100' }).field, 'phone');
+});
+t('shared device: new records are stamped with the device name', () => {
+  assert.deepEqual(SD.stampFor({ token: 't', name: 'EOC Computer 1' }), { device: 'EOC Computer 1', deviceShared: true });
+  assert.equal(SD.stampFor(null), null);
+});
 console.log(`\nall ${pass} usersync tests passed`);

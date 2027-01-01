@@ -104,3 +104,21 @@ button.linkish { background: none; border: 0; padding: 0; color: var(--accent, #
 a.btnlink { display: inline-flex; align-items: center; border: 1px solid var(--line, rgba(140, 170, 210, .14)); border-radius: 9px; padding: 7px 12px; font-size: 13px; color: var(--text, #e6edf5); text-decoration: none; }
 a.btnlink.primary-link { background: var(--accent, #4cc9f0); border-color: var(--accent, #4cc9f0); color: #04131c; font-weight: 700; }
 .acwrap .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+/* Shared device banner (js/authgate.js, js/shareddevice.js). */
+.emtshared { background: #0d2230; border: 1px solid #4cc9f0; color: #d6f3ff; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.emtshared span { min-width: 0; overflow-wrap: anywhere; }
+.emtshared button { font-size: 12.5px; padding: 4px 10px; min-height: 32px; }
+html.emt-shared body { padding-bottom: 64px; }
+/* Shared device: sign in on the left (encouraged), "No account? Use now" on the right. Stacks on phones. */
+.emtcard.emtcard2 { max-width: 820px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0; padding: 0; overflow: hidden; }
+.emtcard2 .emtmain { padding: 22px 20px; min-width: 0; }
+.emtside { padding: 22px 20px; min-width: 0; background: rgba(76, 201, 240, .06); border-left: 1px solid var(--line-hi, rgba(140, 190, 255, .32)); }
+.emtside h2 { font-size: 17px; margin: 50px 0 8px; }
+.emtside label small { color: var(--muted, #8b9bb0); font-weight: 400; }
+@media (max-width: 720px) {
+  .emtcard.emtcard2 { grid-template-columns: minmax(0, 1fr); }
+  .emtside { border-left: 0; border-top: 1px solid var(--line-hi, rgba(140, 190, 255, .32)); }
+  .emtside h2 { margin-top: 4px; }
+  .emtsplit { padding-top: 3vh; }
+}

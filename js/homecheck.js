@@ -26,6 +26,8 @@ export async function checkHazards({ county } = {}) {
   let tz;
   try { const f = area.sites?.[0] || area; tz = (await HZ.pointInfo(f.lat, f.lon))?.tz; } catch { /* the time zone only shapes wording */ }
   await fetchInto(D, SRC, area, { force: true });
+  // Without the warnings feed a briefing would wrongly read "nothing above normal": keep the last good one.
+  if (!SRC.alertsState?.ok) throw new Error(`the National Weather Service alerts did not answer${SRC.alertsState?.err ? ` (${SRC.alertsState.err})` : ''}`);
   store.saveSettings({ hzLast: { ...briefRecord(D, area, tz), usedDefault } });
   return { ok: true, usedDefault };
 }

@@ -7,6 +7,7 @@ import { esc } from './store.js';
 import { mountShell } from './shell.js';
 import * as C from './cloud.js';
 import * as I from './invites.js';
+import * as SD from './shareddevice.js';
 
 mountShell({ module: 'agencies' });
 const $ = (s, r = document) => r.querySelector(s);
@@ -28,7 +29,7 @@ async function load() {
   } catch (e) { $('#signin').innerHTML = `<p class="cloff">Could not load from the shared server: ${esc(e.message)}. <button class="small" id="bRetry">Try again</button></p>`; return; }
   S.list = list; S.agencies = ags; S.platform = !!plat; S.cur = C.pickAgency(list); S.profile = prof[0] || {};
   S.text = texts[0] || null; S.sha = S.text ? await C.sha256(S.text.body) : '';
-  renderSignIn(); renderMine(); await Promise.all([renderMembers(), renderAgreements(), renderAudit()]); renderPlatform();
+  renderSignIn(); renderMine(); await Promise.all([renderMembers(), renderShared(), renderAgreements(), renderAudit()]); renderPlatform();
 }
 
 // ── sign in and profile ─────────────────────────────────────────────────
@@ -73,6 +74,27 @@ async function renderMembers() {
     <h3 style="font-size:13px;margin:14px 0 6px">Open invites</h3>
     ${I.rowsHTML(inv)}`;
   $('#invOut').innerHTML = S.invOut || '';
+}
+
+// ── shared devices (admins) ──
+const when = (t) => (t ? new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'never');
+async function renderShared() {
+  const box = $('#shared');
+  if (!S.cur || !isAdmin()) { box.classList.add('hidden'); return; }
+  let devs = [], uses = [];
+  try { [devs, uses] = await Promise.all([SD.listDevices(S.cur.agency_id), SD.listUses(S.cur.agency_id)]); }
+  catch (e) { box.classList.remove('hidden'); box.innerHTML = `<h2>Shared Devices</h2><p class="hint">Not available yet: ${esc(e.message)}</p>`; return; }
+  box.classList.remove('hidden');
+  const live = (devs || []).filter(d => !d.revoked_at);
+  box.innerHTML = `<h2>Shared Devices</h2>
+    <p class="hint">Computers, laptops or tablets anyone can use for ${esc(S.cur.agency.name)} without signing in. Set one up on the device itself: Settings, This Device.</p>
+    ${(uses || []).length ? `<h3 style="font-size:13px;margin:12px 0 6px">Used Without an Account</h3>
+    <div class="clscroll"><table class="cltab"><tr><th>Name (typed, not verified)</th><th>Device</th><th>Incident</th><th>Last used</th><th></th></tr>
+    ${uses.map(u => `<tr><td>${esc(u.typed_name)}${u.typed_title || u.typed_agency ? `<div class="meta">${esc([u.typed_title, u.typed_agency].filter(Boolean).join(', '))}</div>` : ''}${u.typed_email || u.typed_phone ? `<div class="meta">${esc([u.typed_email, u.typed_phone].filter(Boolean).join(' · '))}</div>` : ''}</td><td>${esc(u.device_name)}</td><td>${esc(u.incident || 'No incident open')}</td><td>${esc(when(u.last_at))}${u.reports > 1 ? ` <span class="meta">(${u.reports} times)</span>` : ''}</td>
+      <td><button class="small primary-soft" data-sdinvite="${u.id}" data-sdname="${esc(u.typed_name)}" data-sdemail="${esc(u.typed_email || '')}">Invite</button> <button class="small ghost" data-sddismiss="${u.id}">Dismiss</button></td></tr>`).join('')}</table></div>` : '<p class="hint">No one has used a shared device without an account since the last review.</p>'}
+    <h3 style="font-size:13px;margin:12px 0 6px">Devices</h3>
+    ${live.length ? `<div class="clscroll"><table class="cltab"><tr><th>Device</th><th>Set up</th><th>Last used</th><th></th></tr>
+    ${live.map(d => `<tr><td>${esc(d.name)}</td><td>${esc(when(d.created_at))}</td><td>${esc(when(d.last_seen_at))}</td><td><button class="small ghost" data-sdrevoke="${d.id}" data-sdname="${esc(d.name)}">Stop Sharing</button></td></tr>`).join('')}</table></div>` : '<p class="hint">No shared devices.</p>'}`;
 }
 
 // ── agreements ──────────────────────────────────────────────────────────
@@ -137,7 +159,15 @@ document.addEventListener('click', async (e) => {
   if (t.id === 'bJoin') return run(() => C.insert('memberships', { agency_id: $('#joinAg').value, user_id: S.user.id }), 'Asked. An admin of that agency will approve you.');
   if (d.approve) return run(() => C.update('memberships', { agency_id: S.cur.agency_id, user_id: d.approve }, { status: 'active', approved_by: S.user.id }), 'Approved.');
   if (d.mremove) { if (!confirm('Remove this person from the agency? They lose access at once.')) return; return run(() => C.update('memberships', { agency_id: S.cur.agency_id, user_id: d.mremove }, { status: 'removed' }), 'Removed.'); }
-  if (d.invmake) { const f = I.readForm('inv'); return run(async () => { S.invOut = I.resultHTML(await I.createInvite({ agency: S.cur.agency_id, ...f })); }); }
+  if (d.sdinvite) {
+    // Start an invite with the typed name filled in; mark the use handled once the invite is made.
+    const nm = $('#invName'); if (nm) { nm.value = d.sdname || ''; if ($('#invEmail')) $('#invEmail').value = d.sdemail || ''; $('#invEmail')?.focus(); nm.closest('.invform')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    S.sdPending = d.sdinvite; toast(d.sdemail ? `Check the role, then press Make invite for ${d.sdname}.` : `Type ${d.sdname}'s email and press Make invite.`);
+    return;
+  }
+  if (d.sddismiss) return run(() => SD.handleUse(+d.sddismiss, 'dismissed'), 'Dismissed.');
+  if (d.sdrevoke) { if (!confirm(`Stop sharing ${d.sdname}? It will need sign-in again.`)) return; return run(() => SD.revoke(d.sdrevoke), 'Stopped.'); }
+  if (d.invmake) { const f = I.readForm('inv'); return run(async () => { S.invOut = I.resultHTML(await I.createInvite({ agency: S.cur.agency_id, ...f })); if (S.sdPending) { await SD.handleUse(+S.sdPending, 'invited').catch(() => {}); S.sdPending = null; } }); }
   if (d.invnew) { if (!confirm('Make a new link for this invite? The old link stops working.')) return; return run(async () => { S.invOut = I.resultHTML(await I.newLink(d.invnew)); }); }
   if (d.invrevoke) { if (!confirm('Revoke this invite? Its link stops working.')) return; return run(() => I.revokeInvite(d.invrevoke), 'Invite revoked.'); }
   if (d.copylink !== undefined || d.eml) { I.handleClick(t); return; }
