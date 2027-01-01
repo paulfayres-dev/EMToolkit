@@ -535,7 +535,7 @@ async function fwaFireData({ quiet = false } = {}) {
   if (!place) { S.fd = { err: 'Set the forecast point (latitude and longitude) in Settings, or the agency county, to get fire danger data.' }; renderFdStatus(); if (!quiet) toast(S.fd.err, true); return; }
   S.fd = { busy: true, place }; renderFdStatus();
   let r;
-  try { r = await N.fireDangerToday({ lat: place.lat, lon: place.lon, state: place.state, stations: nfSettings().stations || '', today: a.date }); }
+  try { r = await N.fireDangerToday({ lat: place.lat, lon: place.lon, county: place.county, countyMax: true, state: place.state, stations: nfSettings().stations || '', today: a.date }); }
   catch (e) { S.fd = { err: `Fire danger data did not load: ${e.message || e}. Type the values.`, place }; renderFdStatus(); if (!quiet) toast(S.fd.err, true, 9000); return; }
   if (S.fwa !== a) return;   // another analysis was opened meanwhile
   const { changed, na, off } = applyFd(a, r);

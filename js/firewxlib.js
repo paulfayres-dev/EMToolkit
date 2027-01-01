@@ -106,7 +106,8 @@ export function hourMetrics({ T, RH, W, G, K, DR, W20 = null }) {
 export const NFDRS = {
   name: 'NFDRS Forecast Fire Danger',
   levels: ['Low', 'Moderate', 'High', 'Very High', 'Extreme'],
-  colors: ['#3E8E5A', '#3E8E5A', '#3E7CB1', '#E0A62E', '#C7372F'],
+  // The NFDRS adjective class colors: green, blue, yellow, orange, red.
+  colors: ['#2E9E4F', '#1F78D1', '#F2C500', '#F07F13', '#D7261E'],
   keys: ['low', 'moderate', 'high', 'veryhigh', 'extreme'],   // settings.fireDanger.rating (Firefighting page)
   srcName: 'Texas A&M Forest Service forecast fire danger map',
   srcUrl: 'https://twc.tamu.edu/tfs/rawsd/',

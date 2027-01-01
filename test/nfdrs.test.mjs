@@ -286,5 +286,32 @@ if (H) {
   });
 }
 
+// ── the highest rating in a county ──
+await t('grid points fall inside the county and stay near the asked number', () => {
+  const sq = [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]];
+  const g = N.gridInside(sq, 80); assert.ok(g.length >= 60 && g.length <= 100, `got ${g.length}`);
+  assert.ok(g.every(([x, y]) => x > 0 && x < 1 && y > 0 && y < 1));
+  const L = [[[0, 0], [2, 0], [2, 1], [1, 1], [1, 2], [0, 2], [0, 0]]];
+  assert.ok(N.gridInside(L, 50).every(([x, y]) => !(x > 1 && y > 1)), 'no point in the notch of an L-shaped county');
+  assert.equal(N.gridInside([[[0, 0], [0.001, 0], [0, 0.001], [0, 0]]], 80).length >= 1, true, 'a tiny shape still gets a point');
+});
+await t('the highest class across the county wins', () => {
+  const px = (v) => ({ layerId: 14, layerName: 'Forecast Fire Danger Map (01/02/2027)', attributes: { 'UniqueValue.Pixel Value': String(v) } });
+  const r = N.parseCountyLevels({ results: [px(1), px(2), px(4), px(2), px('NoData'), { layerId: 0, attributes: {} }] });
+  assert.equal(r.n, 4); assert.equal(r.rated, 4); assert.deepEqual(r.counts, { 1: 1, 2: 2, 4: 1 }); assert.equal(r.date, '2027-01-02');
+  assert.equal(N.parseCountyLevels({ results: [] }).n, null);
+  assert.throws(() => N.parseCountyLevels({ error: { message: 'x' } }));
+});
+await t('county lookup: outline, then one multipoint identify; the highest is returned', async () => {
+  const urls = [];
+  const fetch = async (u) => { urls.push(u); const j = /\/0\/query/.test(u) ? { features: [{ attributes: { NAME: 'Sample' }, geometry: { rings: [[[-97, 32], [-96, 32], [-96, 33], [-97, 33], [-97, 32]]] } }] }
+    : { results: [1, 3, 5, 2].map(v => ({ layerId: 14, layerName: 'Forecast Fire Danger Map (01/01/2027)', attributes: { 'UniqueValue.Pixel Value': String(v) } })) };
+    return { ok: true, json: async () => j }; };
+  const mem = {}, storage = { getItem: (k) => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; }, removeItem: (k) => { delete mem[k]; } };
+  const r = await N.tfsCountyLevel('Sample County', { fetch, storage, proxy: null });
+  assert.equal(r.n, 5); assert.equal(r.label, 'Extreme'); assert.equal(r.county, 'Sample');
+  assert.ok(/NAME%3D'Sample'|NAME%3D%27Sample%27/.test(urls[0]), urls[0]);
+  assert.ok(/esriGeometryMultipoint/.test(urls[1]) && /layers=all:14/.test(urls[1]));
+});
 console.log(`nfdrs: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

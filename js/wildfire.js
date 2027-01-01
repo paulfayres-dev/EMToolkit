@@ -105,7 +105,8 @@ function syncSetup() {
   if (document.activeElement !== $('#lon')) $('#lon').value = w.lon ?? '';
   $('#sumLoc').textContent = p.label;
   const di = dangerIdx();
-  $('#dangerRow').innerHTML = L.NFDRS.levels.map((d, i) => `<button data-danger="${i}" class="${di === i ? 'on' : ''}" style="${di === i ? `--c:${L.NFDRS.colors[i]}` : ''}">${esc(d)}</button>`).join('');
+  const locked = !!forecastLevel();
+  $('#dangerRow').innerHTML = L.NFDRS.levels.map((d, i) => `<button data-danger="${i}" class="${di === i ? 'on' : ''}${i === 2 || i === 3 ? ' lt' : ''}" style="--c:${L.NFDRS.colors[i]}"${locked ? ' disabled' : ''} aria-pressed="${di === i}">${esc(d)}</button>`).join('');
   const rf = w.rfOverride === true ? 'yes' : w.rfOverride === false ? 'no' : 'auto';
   $$('[data-rf]').forEach(b => b.classList.toggle('on', b.dataset.rf === rf));
   const circ = w.circ || {};
@@ -131,7 +132,7 @@ $('#nfSuggest').addEventListener('click', (e) => {
   saveW({ nfdrs: { i: v.n - 1, date: today(), src: `${v.source}${v.note ? ` (${v.note})` : ''}, valid ${v.valid}`, setBy: 'use-suggestion' } });
   syncSetup(); render(); toast(`Set to ${L.NFDRS.levels[v.n - 1]} from the ${v.family === 'TFS' ? 'TFS forecast' : 'FEMS-computed class'}. The response category follows it.`);
 });
-$('#dangerRow').addEventListener('click', (e) => { const b = e.target.closest('[data-danger]'); if (!b) return; const i = +b.dataset.danger; saveW({ nfdrs: dangerIdx() === i ? null : { i, date: today() } }); syncSetup(); render(); });
+$('#dangerRow').addEventListener('click', (e) => { const b = e.target.closest('[data-danger]'); if (!b || forecastLevel()) return; const i = +b.dataset.danger; saveW({ nfdrs: dangerIdx() === i ? null : { i, date: today() } }); syncSetup(); render(); });
 $$('[data-rf]').forEach(b => b.addEventListener('click', () => { saveW({ rfOverride: b.dataset.rf === 'auto' ? null : b.dataset.rf === 'yes' }); syncSetup(); render(); }));
 $('#circRow').addEventListener('change', (e) => { const k = e.target.dataset.circ; if (!k) return; saveW({ circ: { ...(W().circ || {}), [k]: e.target.checked } }); render(); });
 for (const id of ['staffStart', 'staffEnd']) $(`#${id}`).addEventListener('change', (e) => { saveW({ [id]: e.target.value.trim() }); render(); });
@@ -191,8 +192,8 @@ async function refresh(force = false) {
   const jobs = [
     F.nwsAlertsAt(p.lat, p.lon).then(a => { S.alerts = a; const rf = a.find(x => /red flag warning/i.test(x.event)); S.rfAuto = rf ? { ends: rf.ends, headline: rf.headline } : false; feed('NWS alerts', true, `${a.length} active`); }, e => { S.alerts = null; S.rfAuto = null; feed('NWS alerts', false, e.message); }),
     F.kbdiCounty(p.county).then(k => { S.kbdi = k; BB.recordKbdi({ date: k.date, avg: k.mean, min: k.min, max: k.max, change: k.change, source: `Texas A&M Forest Service, ${k.source}` }); feed('TFS KBDI', true, `${p.county} County from ${k.source}`); }, e => { S.kbdi = null; feed('TFS KBDI', false, e.message); }),
-    NF.fireDangerToday({ lat: p.lat, lon: p.lon, state: p.point ? (agency().state || '') : 'TX', stations: store.settings().nfdrs?.stations || '', today: today() })
-      .then(r => { S.nf = r; S.nfErr = ''; const na = Object.entries(r.values).filter(([, v]) => v.na).map(([k]) => k); feed('Fire danger data', true, `${r.texas ? 'Texas A&M Forest Service' : 'USFS FEMS'}${r.stations.find(s => s.used) ? `, station ${r.stations.find(s => s.used).id}` : ''}${na.length ? `; not available: ${na.join(', ')}` : ''}`); syncSetup(); },
+    NF.fireDangerToday({ lat: p.lat, lon: p.lon, county: p.county, countyMax: true, state: p.point ? (agency().state || '') : 'TX', stations: store.settings().nfdrs?.stations || '', today: today() })
+      .then(r => { S.nf = r; S.nfErr = ''; autoDanger(); const na = Object.entries(r.values).filter(([, v]) => v.na).map(([k]) => k); feed('Fire danger data', true, `${r.texas ? 'Texas A&M Forest Service' : 'USFS FEMS'}${r.stations.find(s => s.used) ? `, station ${r.stations.find(s => s.used).id}` : ''}${na.length ? `; not available: ${na.join(', ')}` : ''}`); syncSetup(); },
         e => { S.nf = null; S.nfErr = e.message || String(e); feed('Fire danger data', false, S.nfErr); syncSetup(); }),
     F.nwsFireAlertsTX().then(a => { S.txAlerts = a; feed('NWS Texas fire alerts', true, `${a.length} in effect`); drawAlerts(); }, e => { S.txAlerts = []; feed('NWS Texas fire alerts', false, e.message); drawAlerts(); }),
   ];
@@ -278,8 +279,19 @@ function dangerHTML(p, m) {
 }
 // ── fire danger data (NFDRS values from TFS or FEMS, SFP from NWCG) ───
 /** The forecast level next to the manual pick, with "Use this" only when it is for today. Never sets the pick by itself. */
+/** Today's forecast level when one answered for today, else null. */
+const forecastLevel = () => { const v = S.nf?.values?.level; return v && !v.na && v.n && v.valid === today() ? v : null; };
+/** Fire danger is never set by hand while the forecast answers: the highest rating in the county is used and saved. */
+function autoDanger() {
+  const v = forecastLevel(); if (!v) return;
+  const cur = W().nfdrs, src = `${v.source}${v.note ? ` (${v.note})` : ''}, valid ${v.valid}`;
+  if (cur?.date === today() && cur.i === v.n - 1 && cur.setBy === 'auto' && cur.src === src) return;
+  saveW({ nfdrs: { i: v.n - 1, date: today(), src, setBy: 'auto' } });
+}
 function suggestHTML(di) {
-  if (!S.nf) return S.nfErr ? `<p class="hint">Forecast fire danger not available: ${esc(S.nfErr)}. Set it by hand.</p>` : '';
+  const fv = forecastLevel();
+  if (fv) { const cm = S.nf.countyMax; return `<p class="hint">${cm ? `Highest forecast fire danger anywhere in ${esc(cm.county)} County (${esc(cm.rated)} points checked)` : esc(fv.note || 'Forecast fire danger')}, from the ${esc(fv.source)}, map date ${esc(fv.valid)}. Set automatically; it updates when the forecast does.</p>`; }
+  if (!S.nf) return S.nfErr ? `<p class="hint">Forecast fire danger not available: ${esc(S.nfErr)}. Pick it by hand until the forecast answers.</p>` : '';
   const v = S.nf.values.level;
   if (!v || v.na) return `<p class="hint">Forecast fire danger ${esc(v?.msg || 'not available')}. Set it by hand.</p>`;
   const who = v.family === 'TFS' ? `TFS forecast ${NF.whenWords(v.valid, today())}` : `Worked out ${NF.whenWords(v.valid, today())}`;

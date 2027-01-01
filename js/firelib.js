@@ -111,11 +111,12 @@ export function maHours(m, now = Date.now()) {
 // ── burn ban and fire danger ───────────────────────────────────────────
 /** Texas A&M Forest Service fire danger ratings. */
 export const DANGER = {
-  low: { label: 'Low', color: '#2ee6a6' },
-  moderate: { label: 'Moderate', color: '#4cc9f0' },
-  high: { label: 'High', color: '#ffd166' },
-  veryhigh: { label: 'Very high', color: '#ff9f1c' },
-  extreme: { label: 'Extreme', color: '#ff3b5c' },
+  // NFDRS adjective class colors: green, blue, yellow, orange, red.
+  low: { label: 'Low', color: '#2E9E4F' },
+  moderate: { label: 'Moderate', color: '#1F78D1' },
+  high: { label: 'High', color: '#F2C500' },
+  veryhigh: { label: 'Very High', color: '#F07F13' },
+  extreme: { label: 'Extreme', color: '#D7261E' },
 };
 /** Keetch-Byram Drought Index bands (0 to 800; 575 and up is drought for a Texas burn ban). */
 export function kbdiBand(v) {

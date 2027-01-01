@@ -417,6 +417,58 @@ export function tfsIdentify(lat, lon, o) {
   const url = `${TFS_MS}/identify?geometry=${lo},${la}&geometryType=esriGeometryPoint&sr=4326&layers=all:${IDENTIFY_LAYERS.join(',')}&tolerance=1&mapExtent=${+lo - 1},${+la - 1},${+lo + 1},${+la + 1}&imageDisplay=400,400,96&returnGeometry=false&f=json`;
   return getSource(o, { src: 'twcgis-identify', label: SRC.tfsMap, url, proxyParams: { lat: la, lon: lo }, parse: parseIdentify, ttl: TTL.twcgis, key: cacheKey('twcgis-identify', { at: placeKey(lat, lon) }) });
 }
+// ── the highest rating anywhere in a county ─────────────────────────────
+const bboxOf = (rings) => { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const r of rings) for (const [x, y] of r) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); } return [a, b, c, d]; };
+/** Even-odd point in polygon over every ring (holes and islands both work). */
+export function inRings(x, y, rings) {
+  let inside = false;
+  for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [xi, yi] = r[i], [xj, yj] = r[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+/** Points on an even grid inside the rings, about max of them, never none. [[lon, lat], ...] */
+export function gridInside(rings, max = 80) {
+  const [a, b, c, d] = bboxOf(rings), w = c - a, h = d - b;
+  if (!(w > 0 && h > 0)) return [];
+  let step = Math.sqrt((w * h) / max), pts = [];
+  for (let k = 0; k < 4; k++) {
+    pts = [];
+    for (let y = b + step / 2; y < d; y += step) for (let x = a + step / 2; x < c; x += step) if (inRings(x, y, rings)) pts.push([+x.toFixed(4), +y.toFixed(4)]);
+    if (pts.length <= max * 1.25) break;
+    step *= 1.15;
+  }
+  return pts.length ? pts : [[+((a + c) / 2).toFixed(4), +((b + d) / 2).toFixed(4)]];
+}
+/** One Texas county's outline from the TFS county layer: { county, rings }. */
+export function tfsCountyShape(county, o) {
+  const c = String(county || '').replace(/\s+county$/i, '').trim();
+  if (!c) return Promise.reject(new Error('No county set.'));
+  const url = `${TFS_MS}/${LAYER.county}/query?where=${encodeURIComponent(`NAME='${c.replace(/'/g, "''")}'`)}&outFields=NAME&returnGeometry=true&outSR=4326&maxAllowableOffset=0.005&f=json`;
+  return getSource(o, { src: 'twcgis-county', label: SRC.tfsMap, url, ttl: 30 * 24 * HOUR, key: cacheKey('twcgis-county', { c: c.toLowerCase() }),
+    parse: (j) => { if (!j || j.error) throw new Error(j?.error?.message || 'no answer'); const f = j.features?.[0]; if (!f?.geometry?.rings?.length) throw new Error(`no Texas county named ${c}`); return { county: f.attributes?.NAME || c, rings: f.geometry.rings }; } });
+}
+/** The fire danger classes from a multipoint identify on the level layer: { n (highest), counts, rated, date }. */
+export function parseCountyLevels(j) {
+  if (!j || j.error) throw new Error(`TFS fire danger map: ${j?.error?.message || 'no answer'}`);
+  const hits = (j.results || []).filter(r => r.layerId === LAYER.level), counts = {};
+  let n = null;
+  for (const r of hits) { const v = cls(pixel(r.attributes)); if (v) { counts[v] = (counts[v] || 0) + 1; n = Math.max(n || 0, v); } }
+  return { n, counts, rated: Object.values(counts).reduce((x, y) => x + y, 0), date: ymdFromSlash(hits[0]?.layerName) || null };
+}
+/**
+ * The highest forecast fire danger anywhere in a Texas county, from points
+ * across the whole county on the TFS map. { county, n, label, counts, rated, points, date, at, via }.
+ */
+export async function tfsCountyLevel(county, o) {
+  const sh = await tfsCountyShape(county, o), rings = sh.data.rings, pts = gridInside(rings, 80), [a, b, c, d] = bboxOf(rings);
+  const geom = encodeURIComponent(JSON.stringify({ points: pts, spatialReference: { wkid: 4326 } }));
+  const url = `${TFS_MS}/identify?geometry=${geom}&geometryType=esriGeometryMultipoint&sr=4326&layers=all:${LAYER.level}&tolerance=1&mapExtent=${a},${b},${c},${d}&imageDisplay=400,400,96&returnGeometry=false&f=json`;
+  const r = await getSource(o, { src: 'twcgis-countymax', label: SRC.tfsMap, url, parse: parseCountyLevels, ttl: TTL.twcgis, key: cacheKey('twcgis-countymax', { c: sh.data.county.toLowerCase() }) });
+  if (!r.data.n) throw new Error(`the TFS fire danger map has no level in ${sh.data.county} County`);
+  return { county: sh.data.county, n: r.data.n, label: levelName(r.data.n), counts: r.data.counts, rated: r.data.rated, points: pts.length, date: r.data.date, at: r.at, via: r.via };
+}
 /** TFS station forecast layer 12, with coordinates. */
 export function tfsStations(o) {
   const url = `${TFS_MS}/12/query?where=1%3D1&outFields=*&returnGeometry=true&outSR=4326&f=json`;
@@ -496,6 +548,15 @@ export async function fireDangerToday(opts = {}) {
     const I = idf?.data, ia = { source: SRC.tfsMap, url: PAGES.tfs, family: 'TFS', model: MODEL.TFS, valid: I?.date || null, at: idf?.at, via: idf?.via, how: 'area', stations: [] };
     const naI = naValue(SRC.tfsMap, idfErr?.detail || '');
     V.level = I?.level ? mk(I.level.n, { ...ia, n: I.level.n, label: I.level.label, note: `County-area forecast fire danger${I.county ? `, ${I.county} County` : ''}` }) : I ? { na: true, msg: 'not available: the TFS fire danger map has no level at this place' } : naI;
+    // The rating for the jurisdiction is the highest anywhere in its county, not the one at a single point.
+    const cty = opts.county || I?.county;
+    if (opts.countyMax && cty) {
+      try {
+        const cm = await tfsCountyLevel(cty, ctx);
+        out.countyMax = cm;
+        V.level = mk(cm.n, { ...ia, n: cm.n, label: cm.label, valid: cm.date || ia.valid, at: cm.at, via: cm.via, how: 'county-max', note: `Highest forecast fire danger in ${cm.county} County (${cm.rated} points across the county)` });
+      } catch (e) { out.notes.push(`Could not check the whole county (${e.message}); the rating at the county's center is used.`); }
+    }
     V.dryness = I?.dryness ? mk(I.dryness.label, { ...ia, n: I.dryness.n, label: I.dryness.label }) : null;
     out.area = I ? { county: I.county, erc: I.erc, bi: I.bi, fm10: I.fm10, fm100: I.fm100, fm1: I.fm1, date: I.date, at: idf.at } : null;
     // Station values: TFS only (layer 12, else the CSV). If neither answers, FEMS for all of them.

@@ -10,6 +10,9 @@
 .wfdanger { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
 .wfdanger button { padding: 5px 9px; font-size: 12px; border-radius: 8px; }
 .wfdanger button.on { background: var(--c); border-color: var(--c); color: #fff; font-weight: 700; }
+.wfdanger button.on.lt { color: #10151c; }
+.wfdanger button:disabled { opacity: .4; cursor: default; }
+.wfdanger button.on:disabled { opacity: 1; }
 .wfcirc { display: flex; flex-direction: column; gap: 5px; margin-top: 6px; }
 .wfcirc .chk { font-size: 12.5px; flex-wrap: wrap; }
 .wfcirc i { font-style: normal; color: var(--muted); font-size: 11px; }

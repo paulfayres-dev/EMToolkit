@@ -57,7 +57,7 @@ ok(F.waterOpen({ ...base, kind: 'hydrant' }) && !F.waterOpen({ ...base, kind: 'h
 
 // Status text.
 const txt = F.statusText({ incident: incidents[0], units: U, mutual: [m], ban: { active: true, ordered: '2026-12-01', expires: '2027-03-01' }, danger: { rating: 'veryhigh', kbdi: 612, date: '2026-12-06' }, water: [{ ...base, kind: 'hydrant', name: 'Hydrant 2214' }] });
-ok(/2 available, 1 committed, 0 on mutual aid out of the county, 1 out of service \(of 4\)/.test(txt) && /No units available: Combine VFD/.test(txt) && /Burn ban in effect until 2027-03-01/.test(txt) && /Very high, KBDI 612/.test(txt) && /hydrant out of service at Hydrant 2214/.test(txt) && !/—/.test(txt), 'status text');
+ok(/2 available, 1 committed, 0 on mutual aid out of the county, 1 out of service \(of 4\)/.test(txt) && /No units available: Combine VFD/.test(txt) && /Burn ban in effect until 2027-03-01/.test(txt) && /Very High, KBDI 612/.test(txt) && /hydrant out of service at Hydrant 2214/.test(txt) && !/—/.test(txt), 'status text');
 
 // Situational awareness: gaps from real status only.
 const data = { incidents, firedepts: depts, firestatus: st, firemutual: [{ ...base, id: 'mi', incidentId: 'real', direction: 'in', status: 'requested', resource: '2 tenders', agency: 'Forney FD', system: 'local', times: {} }] };
