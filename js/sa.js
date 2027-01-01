@@ -21,6 +21,8 @@ import { ESFS, esfLabel } from './esf.js';
 import * as NET from './netfeeds.js';
 import { addBoundaries, BOUNDARY_GROUPS, layerPanel } from './maplayers.js';
 import { attachAddFacility } from './addfacility.js';
+import { addBurnBans, burnBanGroup, banPopup, BAN_COLOR } from './bbanlayer.js';
+import { activeBan, county as banCounty } from './burnban.js';
 import { autoSync } from './facilities.js';
 
 mountShell({ module: 'sa' });
@@ -258,10 +260,13 @@ map.addControl(new maplibregl.ScaleControl({ unit: 'imperial' }), 'bottom-right'
 attachAddFacility(map, { defaultCat: 'eoc' });
 autoSync();
 let ready = false, LP = null;
+// Texas A&M Forest Service county burn bans, with this agency's own order over its county.
+const BB = burnBanGroup({ getLocal: () => ({ myCounty: banCounty(), local: activeBan() }), onData: () => renderLegend() });
 const GROUPS = [
   { id: 'radar', label: 'Radar', swatch: '#2ee6a6', layers: ['radar'], section: 'Hazards' },
   { id: 'otlk', label: 'SPC outlook (Day 1)', swatch: '#FFE066', layers: ['otlk', 'otlk-l'], section: 'Hazards', on: true },
   { id: 'fwo', label: 'SPC fire weather outlook (Day 1)', swatch: '#FFA500', layers: ['fwo', 'fwo-l'], section: 'Hazards', on: true },
+  BB,
   { id: 'warn', label: 'Warnings and advisories', swatch: '#FF0000', layers: ['warn', 'warn-l'], section: 'Hazards', on: true },
   { id: 'watch', label: 'SPC watches', swatch: '#FFFF00', line: true, layers: ['watch'], section: 'Hazards', on: true },
   { id: 'tc', label: 'Tropical cones', swatch: '#ffffff', layers: ['cone', 'cone-l', 'track'], section: 'Hazards', on: true },
@@ -292,6 +297,7 @@ map.on('load', () => {
   map.addLayer({ id: 'gauge', type: 'circle', source: 'gauge', paint: { 'circle-radius': 6, 'circle-color': ['get', 'color'], 'circle-stroke-color': '#04070b', 'circle-stroke-width': 1.5 } });
   map.addLayer({ id: 'quake', type: 'circle', source: 'quake', paint: { 'circle-radius': ['interpolate', ['linear'], ['get', 'mag'], 2.5, 4, 5, 10, 7, 22], 'circle-color': '#ff3b5c', 'circle-opacity': 0.7, 'circle-stroke-color': '#04070b', 'circle-stroke-width': 1 } });
   map.addLayer({ id: 'ops-pt', type: 'circle', source: 'ops', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 8, 'circle-color': ['get', 'color'], 'circle-stroke-color': '#04070b', 'circle-stroke-width': 2 } });
+  addBurnBans(map, { before: 'otlk' });
   addBoundaries(map);
   addTransport(map, { before: 'area' });
   LP = layerPanel(map, { key: 'sa', groups: GROUPS });
@@ -336,6 +342,7 @@ function renderLegend() {
   const on = (id) => !LP || LP.isOn(id);
   const cats = drawn.otlk;
   if (on('otlk')) it.push(...Object.entries(H.SPC_CAT).filter(([k]) => cats.has(k)).map(([, c]) => [c.fill, c.term]));
+  if (on('bban') && BB.state.counts?.banned) it.push([BAN_COLOR, `Burn Ban in Effect (${BB.state.counts.banned} counties)`]);
   const fcs = drawn.fwo;
   if (on('fwo')) it.push(...Object.entries(H.FIRE_CAT).filter(([k]) => fcs.has(k)).map(([, c]) => [c.fill, `Fire weather: ${c.term}`]));
   $('#legend').innerHTML = it.map(([c, t]) => `<span><i style="background:${c}"></i>${esc(t)}</span>`).join('')
@@ -344,7 +351,7 @@ function renderLegend() {
 }
 map.on('click', (e) => {
   if (S.place) { const r = S.place; S.place = false; map.getCanvas().style.cursor = ''; $('#placing').classList.add('hidden'); if (typeof r === 'function') { r(+e.lngLat.lat.toFixed(4), +e.lngLat.lng.toFixed(4)); return; } setMyChoice({ kind: 'point', lat: +e.lngLat.lat.toFixed(4), lon: +e.lngLat.lng.toFixed(4), label: 'Picked on the map', radius: typeof r === 'number' ? r : 25, buffer: typeof r === 'number' ? r : 25 }); loadArea(); return; }
-  const layers = ['ops-pt', 'ops-area', 'warn', 'watch', 'gauge', 'quake', 'cone', 'otlk', 'fwo', ...TRANSPORT_POPUP_LAYERS].filter(l => map.getLayer(l) && map.getLayoutProperty(l, 'visibility') !== 'none');
+  const layers = ['ops-pt', 'ops-area', 'warn', 'watch', 'gauge', 'quake', 'cone', 'otlk', 'fwo', 'bban', ...TRANSPORT_POPUP_LAYERS].filter(l => map.getLayer(l) && map.getLayoutProperty(l, 'visibility') !== 'none');
   const fs = map.queryRenderedFeatures(e.point, { layers }); if (!fs.length) return;
   const html = [...new Set(fs.map(f => { const p = f.properties, L = f.layer.id;
     if (L.startsWith('ops')) return `<b>${esc(p.title)}</b>${p.detail ? `<br>${esc(p.detail)}` : ''}${p.href ? `<br><a href="${esc(p.href)}">Open →</a>` : ''}`;
@@ -355,6 +362,7 @@ map.on('click', (e) => {
     if (L === 'cone') return `<b>${esc(H.tcName(p))}</b>`;
     if (L.startsWith('tr-')) return transportPopup(f);
     if (L === 'otlk') return `<b>SPC Day 1: ${esc(H.SPC_CAT[p.LABEL]?.term || p.LABEL)}</b>${H.SPC_MEANS[p.LABEL] ? `<br>${esc(H.SPC_MEANS[p.LABEL])}` : ''}`;
+    if (L === 'bban') return banPopup(p, { fetchedAt: BB.state.fetchedAt });
     if (L === 'fwo') return `<b>SPC Day 1 fire weather: ${esc(p.term)}</b><br>${esc(H.FIRE_CAT[p.cat]?.means || '')}`;
     return ''; }))].slice(0, 4).join('<hr>');
   new maplibregl.Popup({ maxWidth: '320px' }).setLngLat(e.lngLat).setHTML(html).addTo(map);
