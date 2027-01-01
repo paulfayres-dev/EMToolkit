@@ -125,6 +125,23 @@ export function fireState({ settings = {}, today, plans = [], hz = hazardState(n
   return { set: true, danger: m.danger, dangerIdx: m.dangerIdx, color: NFDRS.colors[m.dangerIdx], category: m.category, catIdx: m.catIdx, catColor: m.response?.cat?.c || NFDRS.colors[m.dangerIdx], redFlag: rf.on, rfSrc: rf.src, reasons: m.reasons };
 }
 
+/**
+ * Fire danger as one more hazard: an item only at High, Very High or Extreme
+ * (Low and Moderate are normal). The term is the county's range, like
+ * "Moderate - High", when the forecast found more than one rating.
+ */
+export function fireHazard(fire, settings = {}) {
+  if (!fire?.set || fire.dangerIdx < 2) return null;
+  const n = settings.wildland?.nfdrs, lo = n?.setBy === 'auto' && Number.isInteger(n.lo) && n.lo < fire.dangerIdx ? n.lo : null;
+  const term = lo == null ? fire.danger : `${NFDRS.levels[lo]} - ${fire.danger}`;
+  return { id: 'firedanger', label: 'Fire Danger', level: fire.dangerIdx, term, color: NFDRS.colors[fire.dangerIdx], summary: fire.category ? `Plan: ${fire.category}` : '', href: 'wfready.html' };
+}
+/** Hazards above normal with fire danger folded in, highest first. */
+export function hazardsUp(hz, fire, settings) {
+  const f = fireHazard(fire, settings), up = hz.have && !hz.stale ? hz.up : [];
+  return (f ? [f, ...up] : up).slice().sort((a, b) => b.level - a.level);
+}
+
 // ── today's briefing line ───────────────────────────────────────────────
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 /** One sentence for the next 24 hours from saved data only, and whether it is complete. */
@@ -134,7 +151,7 @@ export function headline({ hz, fire, incidents = [] }) {
   if (fire?.redFlag) parts.push(rf?.term && RF_RE.test(rf.term) ? rf.term : 'Red Flag Warning');
   const fresh = hz.have && !hz.stale;
   if (fresh) for (const x of hz.up.filter(y => y.level >= 2 && !(rf && y === rf)).slice(0, 2)) parts.push(x.term && x.term !== 'None' ? x.term : x.label);
-  if (fire?.set) parts.push(`Fire Danger ${fire.danger}`);
+  if (fire?.set && fire.dangerIdx >= 2) parts.push(`Fire Danger ${fire.danger}`);
   const real = incidents.filter(i => !i.exercise).length, ex = incidents.length - real;
   if (real) parts.push(`${plural(real, 'incident')} open`);
   if (ex) parts.push(`${plural(ex, 'exercise incident')} open`);

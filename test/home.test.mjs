@@ -84,5 +84,18 @@ ok(az.every((t, i) => i === 0 || az[i - 1].localeCompare(t) <= 0), 'A to Z order
 const src = ['js/homelib.js', 'js/toolindex.js', 'js/toolsui.js', 'js/hub.js', 'js/tools.js', 'index.html', 'tools.html', 'css/tools.css'].map(f => fs.readFileSync(new URL(f, root), 'utf8')).join('');
 ok(!/\u2014/.test(src), 'no em dashes');
 
+// fire danger is one more hazard, only at High or above
+{
+  const low = { set: true, danger: 'Moderate', dangerIdx: 1 }, high = { set: true, danger: 'High', dangerIdx: 2, category: 'Elevated Readiness' };
+  ok(H.fireHazard(low, {}) === null && H.fireHazard({ set: false }, {}) === null, 'Low and Moderate are not listed as hazards');
+  const f = H.fireHazard(high, { wildland: { nfdrs: { setBy: 'auto', lo: 1, i: 2 } } });
+  ok(f && f.term === 'Moderate - High' && f.level === 2 && /Elevated Readiness/.test(f.summary), 'High lists, with the county range');
+  const hz = { have: true, stale: false, up: [{ id: 'wind', label: 'Wind', level: 3, term: 'Wind Advisory' }] };
+  const up = H.hazardsUp(hz, { set: true, danger: 'Extreme', dangerIdx: 4 }, {});
+  ok(up.map(x => x.id).join() === 'firedanger,wind', 'folded in and sorted highest first');
+  ok(H.hazardsUp({ have: false, stale: true, up: [] }, high, {}).length === 1, 'fire danger shows even before the hazard feeds answer');
+  ok(!/Fire Danger/.test(H.headline({ hz, fire: low, incidents: [] }).text), 'headline leaves out Moderate fire danger');
+}
+
 console.log(fail ? `\n${fail} FAILED` : '\nAll home tests passed');
 process.exit(fail ? 1 : 0);

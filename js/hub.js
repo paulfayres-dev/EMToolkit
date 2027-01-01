@@ -31,6 +31,7 @@ import { hasStoredSession } from './cloud.js';
 import { state as authState, onChange as onAuth, accountInfo } from './authgate.js';
 import { usable, ROLE_LABEL } from './accountlib.js';
 import * as BB from './burnban.js';
+import { checkHazards, checkFireDanger } from './homecheck.js';
 
 mountShell({ module: 'home', header: document.querySelector('.hubhead'), brandSel: '.hbrand' });
 const $ = (s) => document.querySelector(s);
@@ -202,20 +203,19 @@ function tilesHTML(F) {
   const eoc = { href: 'sa.html', c: L.color, k: 'EOC', v: levelText(st.level), d: ex ? `Exercise: ${levelText(ex.level)}` : st.at ? `Set ${H.ago(Date.now() - Date.parse(st.at))}${st.by ? ` by ${st.by} (typed)` : ''}` : 'Not changed on this device' };
   const real = F.incs.filter(i => !i.exercise), exn = F.incs.length - real.length;
   const inc = { href: 'ops.html', c: real.length ? '#ff9f1c' : '#2ee6a6', k: 'Incidents', v: real.length ? `${real.length} open` : 'None open', d: exn ? `and ${exn} EX open` : real.length ? (real[0].name || 'Untitled incident') : 'Incident Log' };
-  const fd = F.s.fireDanger, fire = F.fire.set
-    ? { href: 'wildfire.html', c: F.fire.color, k: 'Fire Danger', v: F.fire.danger, d: `${F.fire.category}${F.fire.redFlag ? ', Red Flag' : ''}${fd?.setAt && fd.date === F.today ? `, set ${H.ago(Date.now() - Date.parse(fd.setAt))}` : ', set today'}` }
-    : { href: 'wildfire.html', c: '#3a4a5e', k: 'Fire Danger', v: 'Not set today', d: F.fire.redFlag ? 'Red Flag in effect. Open to set' : 'Open to check' };
-  const top = F.hz.up[0];
-  const haz = !F.hz.have ? { href: 'hazards.html', c: '#3a4a5e', k: 'Hazards', v: 'Not checked yet', d: 'Open to check' }
-    : { href: 'hazards.html', c: F.hz.stale ? '#3a4a5e' : top ? H.HZ_COLORS[top.level] : H.HZ_COLORS[1], k: 'Hazards', v: top ? (top.term && top.term !== 'None' ? top.term : top.label) : 'Nothing above normal', d: `Checked ${H.ago(Date.now() - Date.parse(F.hz.at))}${F.hz.stale ? ', out of date' : ''}` };
-  return [eoc, inc, fire, haz].map(tile).join('');
+  // Fire danger is one more hazard: it shows here only at High or above.
+  const up = H.hazardsUp(F.hz, F.fire, F.s), top = up[0], word = (x) => (x.id === 'firedanger' ? `Fire Danger ${x.term}` : x.term && x.term !== 'None' ? x.term : x.label);
+  const haz = !F.hz.have ? { href: 'hazards.html', c: top ? top.color || H.HZ_COLORS[top.level] : '#3a4a5e', k: 'Hazards', v: top ? word(top) : CHK.hz === 'busy' ? 'Checking now' : 'Not available', d: CHK.hz === 'busy' ? 'Checking the next 24 hours' : 'The feeds did not answer. Tap Refresh' }
+    : { href: 'hazards.html', c: top ? top.color || H.HZ_COLORS[top.level] : H.HZ_COLORS[1], k: 'Hazards', v: top ? word(top) : 'Nothing above normal', d: `${up.length > 1 ? `and ${up.length - 1} more. ` : ''}Updated ${H.ago(Date.now() - Date.parse(F.hz.at))}` };
+  return [eoc, inc, haz].map(tile).join('');
 }
 /** The hazards above normal, with level color and term; or an honest line and an update button. */
 function hazListHTML(F) {
-  const z = F.hz;
-  if (!z.have || z.stale) return `<div class="hbhz none"><span>${z.have ? `Hazards were last checked ${esc(H.ago(Date.now() - Date.parse(z.at)))}${z.area ? ` for ${esc(z.area)}` : ''}. That may be out of date.` : 'The next 24 hours have not been checked on this device yet.'}</span><a class="btn" href="hazards.html">Update hazards</a></div>`;
-  if (!z.up.length) return `<div class="hbhz none"><span>Nothing above normal for ${esc(z.area || 'your area')}.</span></div>`;
-  return `<ul class="hbhz">${z.up.slice(0, 4).map(x => `<li style="--c:${H.HZ_COLORS[x.level] || H.HZ_COLORS[0]}"><b>${esc(H.titleCase(x.label))}</b>${x.term && x.term !== 'None' ? ` <span>${esc(x.term)}</span>` : ''}${x.summary && x.summary !== x.term ? `<small>${esc(x.summary)}</small>` : ''}</li>`).join('')}</ul>${z.up.length > 4 ? `<p class="hbmore"><a href="hazards.html">${z.up.length - 4} more on Hazard awareness</a></p>` : ''}`;
+  const z = F.hz, up = H.hazardsUp(z, F.fire, F.s), busy = CHK.hz === 'busy' || CHK.fire === 'busy';
+  const when = z.have ? `Updated ${esc(H.ago(Date.now() - Date.parse(z.at)))}${z.area ? ` for ${esc(z.area)}` : ''}${F.s.hzLast?.usedDefault ? ' (a default county: <a href="hazards.html">set your area</a>)' : ''}` : busy ? 'Checking the next 24 hours' : 'Not updated yet';
+  const bar = `<div class="hbupd"><span>${when}${busy ? ' <i class="hbspin" aria-hidden="true"></i>' : ''}${CHK.err && !busy ? `. ${esc(CHK.err)}` : ''}</span><button type="button" class="small" id="hmRefresh"${busy ? ' disabled' : ''}>${busy ? 'Checking…' : 'Refresh'}</button></div>`;
+  if (!up.length) return `${bar}${z.have ? `<div class="hbhz none"><span>Nothing above normal for ${esc(z.area || 'your area')}.</span></div>` : ''}`;
+  return `${bar}<ul class="hbhz">${up.slice(0, 4).map(x => `<li style="--c:${x.color || H.HZ_COLORS[x.level] || H.HZ_COLORS[0]}"><b>${esc(H.titleCase(x.label))}</b>${x.term && x.term !== 'None' ? ` <span>${esc(x.term)}</span>` : ''}${x.summary && x.summary !== x.term ? `<small>${esc(x.summary)}</small>` : ''}</li>`).join('')}</ul>${up.length > 4 ? `<p class="hbmore"><a href="hazards.html">${up.length - 4} more on Hazard awareness</a></p>` : ''}`;
 }
 
 /** Open incidents at the top: up to 3, with how long and what is active. */
@@ -237,7 +237,7 @@ function recsHTML(F) {
   const bb = BB.homeTasks({ role: F.role, today: F.today, done });
   const list = [...bb.filter(t => t.urgent), ...H.recommend({ role: F.role, hz: F.hz, fire: F.fire, incidents: F.incs.slice(0, 3).map(incidentFacts), notIn: F.notIn, banActive: F.banActive }, done).filter(t => !(bb.length && t.k === 'wf-burnban')), ...bb.filter(t => !t.urgent)];
   const body = list.length ? `<ul class="hmrec">${list.slice(0, 6).map(t => `<li class="${t.urgent ? 'urg' : ''}${t.incident ? ' inc' : ''}${t.timer ? ` u-${t.timer.urgency}` : ''}"><a href="${esc(t.href)}"><b>${esc(t.title)}</b><span>${esc(t.why)}</span></a><button type="button" class="hmdone" data-done="${esc(t.k)}" aria-label="Mark done for today: ${esc(t.title)}" title="Done for today">✓</button></li>`).join('')}</ul>${list.length > 6 ? `<p class="hbmore">${list.length - 6} more after these</p>` : ''}`
-    : `<p class="hmnone">${F.hz.have && !F.hz.stale ? 'Nothing recommended right now.' : 'Nothing to recommend from saved data. <a href="hazards.html">Update hazards</a> so the list can follow them.'}</p>`;
+    : `<p class="hmnone">${F.hz.have && !F.hz.stale ? 'Nothing recommended right now.' : (CHK.hz === 'busy' ? 'Checking the next 24 hours…' : 'Nothing to recommend yet: the hazard feeds have not answered. Tap Refresh above.')}</p>`;
   return `<section class="hmsec"><h2>Recommended Tasks</h2>${body}</section>`;
 }
 
@@ -309,6 +309,25 @@ function banBannerHTML() {
 }
 function readJSON(k) { try { return JSON.parse(LS.get(k) || 'null'); } catch { return null; } }
 
+// ── the home checks the next 24 hours itself ──
+const CHK = { hz: '', fire: '', err: '', at: 0 };
+async function runChecks({ force = false } = {}) {
+  if (CHK.hz === 'busy' || CHK.fire === 'busy') return;
+  const s = store.settings(), hz = H.hazardState(s.hzLast), n = s.wildland?.nfdrs;
+  const needHz = force || !hz.have || hz.stale || hz.ageMin > 30;
+  const needFire = force || !(n?.date === deviceToday() && n.setBy === 'auto');
+  if (!needHz && !needFire) return;
+  const m = membership(), sc = m?.county || m?.agency?.county || m?.agencies?.county || '';
+  CHK.err = ''; if (needHz) CHK.hz = 'busy'; if (needFire) CHK.fire = 'busy';
+  if (idle()) renderHome();
+  const errs = [];
+  await Promise.all([
+    needHz ? checkHazards({ county: sc }).catch(e => errs.push(`Hazard feeds: ${e.message || e}`)) : null,
+    needFire ? checkFireDanger({ county: sc }).catch(e => errs.push(`Fire danger: ${e.message || e}`)) : null,
+  ]);
+  CHK.hz = CHK.fire = ''; CHK.err = errs.join('; '); CHK.at = Date.now();
+  if (idle() && !viewEoc()) renderHome();
+}
 function renderHome() {
   const F = facts();
   $('#home').innerHTML = `${exBannerHTML(F)}${banBannerHTML()}${incidentsHTML(F)}<section class="hbrief" aria-label="Today's briefing">${briefingHTML(F)}</section>
@@ -348,6 +367,7 @@ $('#toolsDlg').addEventListener('keydown', (e) => {
 
 $('#home').addEventListener('click', (e) => {
   if (e.target.closest('#hmAll') || e.target.closest('[data-openall]')) { openPanel(''); return; }
+  if (e.target.closest('#hmRefresh')) { runChecks({ force: true }); return; }
   if (e.target.closest('#hmWelX')) { LS.set(H.WELCOME_KEY, new Date().toISOString()); renderHome(); $('#hmAll')?.focus(); return; }
   const d = e.target.closest('[data-done]');
   if (d) { const day = deviceToday(); LS.set(H.DONE_KEY, JSON.stringify(H.markDone(readJSON(H.DONE_KEY), day, d.dataset.done))); renderHome(); toast('Marked done for today.'); }
@@ -408,5 +428,7 @@ const idle = () => $('#newInc').classList.contains('hidden') && $('#toolsDlg').c
 for (const c of ['incidents', 'reports', 'assignments', 'areas', 'log', 'eocstatus', 'activations', 'settings', 'tasks', 'messages', 'risks', 'wfstatus', 'wfdepts', 'requests', 'sitreps']) store.on(c, () => { if (idle()) render(); });
 onAuth(() => { if (!viewEoc() && idle()) renderHome(); });
 render();
-setInterval(() => { if (idle()) render(); }, 60000);
+if (!viewEoc()) runChecks();
+onAuth(() => { if (!viewEoc()) runChecks(); });
+setInterval(() => { if (idle()) render(); if (!viewEoc()) runChecks(); }, 60000);
 { const q = new URLSearchParams(location.search); if (q.get('new') === '1') { openNew(q.get('exercise') === '1'); history.replaceState(null, '', location.pathname); } }
