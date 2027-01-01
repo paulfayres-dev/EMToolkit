@@ -160,87 +160,87 @@ export const RULES = [
   { id: 'fire', when: (f) => f.fire.redFlag || (f.fire.set && f.fire.dangerIdx >= 2) || !!hzAt(f, 'fire', 2),
     why: (f) => (f.fire.redFlag ? 'Red Flag Warning' : f.fire.set && f.fire.dangerIdx >= 2 ? `Fire Danger ${f.fire.danger}` : why(hzAt(f, 'fire', 2))),
     tasks: (f, w) => [
-      { k: 'wf-morning', roles: LEAD, title: 'Check which units and crews are ready today', href: 'wfready.html', why: f.fire.set ? `${w}, ${f.fire.category}` : w },
-      { k: 'wf-checkins', roles: ['fm'], title: 'See which departments checked in', href: 'wfready.html', why: f.notIn == null ? w : f.notIn ? `${plural(f.notIn, 'department')} not in yet` : 'All departments in so far' },
-      { k: 'wf-burnban', roles: LEAD, title: 'Consider a burn ban order', href: 'declarations.html#burnban', why: w, skip: f.banActive },
-      { k: 'wf-brief', roles: LEAD, title: f.fire.redFlag ? 'Send the Red Flag briefing' : 'Send the fire weather briefing', href: 'briefings.html', why: w },
-      { k: 'wf-equip', roles: ['member', 'admin'], title: 'Ready brush trucks and wildland PPE', href: 'equipment.html', why: w },
-      { k: 'wf-checkin-me', roles: ['member'], title: 'Make sure your department checked in', href: 'wfready.html', why: w },
-      { k: 'wf-prestage', roles: ['fm'], title: 'Pre-stage wildland units', href: 'wfready.html', why: w, skip: !(f.fire.redFlag || hzAt(f, 'fire', 3) || (f.fire.set && f.fire.catIdx >= 2)) },
+      { k: 'wf-morning', roles: LEAD, title: 'Fire Readiness Check Recommended', href: 'wfready.html', why: f.fire.set ? `${w}, ${f.fire.category}` : w },
+      { k: 'wf-checkins', roles: ['fm'], title: 'Department Check-In Follow-Up Recommended', href: 'wfready.html', why: f.notIn == null ? w : f.notIn ? `${plural(f.notIn, 'department')} not in yet` : 'All departments in so far' },
+      { k: 'wf-burnban', roles: LEAD, title: 'Burn Ban Recommended', href: 'declarations.html#burnban', why: w, skip: f.banActive },
+      { k: 'wf-brief', roles: LEAD, title: f.fire.redFlag ? 'Red Flag Briefing Recommended' : 'Fire Weather Briefing Recommended', href: 'briefings.html', why: w },
+      { k: 'wf-equip', roles: ['member', 'admin'], title: 'Brush Truck and PPE Check Recommended', href: 'equipment.html', why: w },
+      { k: 'wf-checkin-me', roles: ['member'], title: 'Department Check-In Recommended', href: 'wfready.html', why: w },
+      { k: 'wf-prestage', roles: ['fm'], title: 'Pre-Staging Recommended', href: 'wfready.html', why: w, skip: !(f.fire.redFlag || hzAt(f, 'fire', 3) || (f.fire.set && f.fire.catIdx >= 2)) },
     ] },
   { id: 'severe', when: (f) => !!(hzAt(f, 'tornado', 2) || hzAt(f, 'severe', 2)),
     why: (f) => why(hzAt(f, 'tornado', 2) && (!hzAt(f, 'severe', 2) || hzAt(f, 'tornado', 2).level >= hzAt(f, 'severe', 2).level) ? hzAt(f, 'tornado', 2) : hzAt(f, 'severe', 2)),
     tasks: (f, w) => [
-      { k: 'sv-spotters', roles: LEAD, title: 'Confirm spotter activation with the NWS office', href: 'field.html', why: w },
-      { k: 'sv-shelters', roles: ['em'], title: 'Check shelters and critical facilities', href: 'facilities.html', why: w },
-      { k: 'sv-warning', roles: ['em'], title: 'Prepare a public warning draft', href: 'evacuation.html', why: w },
-      { k: 'sv-report', roles: ['member', 'fm'], title: 'Be ready to log spotter and damage reports', href: 'field.html', why: w },
+      { k: 'sv-spotters', roles: LEAD, title: 'Spotter Activation Recommended', href: 'field.html', why: w },
+      { k: 'sv-shelters', roles: ['em'], title: 'Shelter and Critical Facility Check Recommended', href: 'facilities.html', why: w },
+      { k: 'sv-warning', roles: ['em'], title: 'Public Warning Draft Recommended', href: 'evacuation.html', why: w },
+      { k: 'sv-report', roles: ['member', 'fm'], title: 'Spotter and Damage Report Logging Recommended', href: 'field.html', why: w },
     ] },
   { id: 'wind', when: (f) => !!(hzAt(f, 'tstmwind', 2) || hzAt(f, 'wind', 2)),
     why: (f) => why(hzAt(f, 'tstmwind', 2) || hzAt(f, 'wind', 2)),
     tasks: (f, w) => [
-      { k: 'wn-pw', roles: ['em'], title: 'Brief public works and utilities on downed trees and lines', href: 'publicworks.html', why: w },
-      { k: 'wn-power', roles: ['em'], title: 'Watch power outages and critical sites', href: 'energy.html', why: w },
+      { k: 'wn-pw', roles: ['em'], title: 'Public Works and Utilities Briefing Recommended', href: 'publicworks.html', why: w },
+      { k: 'wn-power', roles: ['em'], title: 'Power Outage Monitoring Recommended', href: 'energy.html', why: w },
     ] },
   { id: 'flood', when: (f) => !!hzAt(f, 'flood', 2),
     why: (f) => why(hzAt(f, 'flood', 2)),
     tasks: (f, w) => [
-      { k: 'fl-roads', roles: ALL, title: 'Check low-water crossings and road closures', href: 'roads.html', why: w },
-      { k: 'fl-swift', roles: LEAD, title: 'Stage swift-water rescue', href: 'sar.html', why: w, skip: !hzAt(f, 'flood', 3) },
-      { k: 'fl-shelters', roles: ['em'], title: 'Check shelters for people who leave', href: 'facilities.html', why: w },
-      { k: 'fl-msg', roles: ['em'], title: 'Message "Turn around, don\'t drown"', href: 'jic.html', why: w },
+      { k: 'fl-roads', roles: ALL, title: 'Low-Water Crossing Check Recommended', href: 'roads.html', why: w },
+      { k: 'fl-swift', roles: LEAD, title: 'Swift-Water Rescue Staging Recommended', href: 'sar.html', why: w, skip: !hzAt(f, 'flood', 3) },
+      { k: 'fl-shelters', roles: ['em'], title: 'Shelter Check Recommended', href: 'facilities.html', why: w },
+      { k: 'fl-msg', roles: ['em'], title: 'Turn Around, Don\'t Drown Message Recommended', href: 'jic.html', why: w },
     ] },
   { id: 'tropical', when: (f) => !!hzAt(f, 'tropical', 2),
     why: (f) => why(hzAt(f, 'tropical', 2)),
     tasks: (f, w) => [
-      { k: 'tr-annex', roles: ['em'], title: 'Review the hurricane annex timeline', href: 'plans.html', why: w },
-      { k: 'tr-fuel', roles: ['em'], title: 'Check fuel and generators', href: 'energy.html', why: w },
-      { k: 'tr-evac', roles: ['em'], title: 'Check evacuation transport and shelters', href: 'transport.html', why: w },
+      { k: 'tr-annex', roles: ['em'], title: 'Hurricane Annex Review Recommended', href: 'plans.html', why: w },
+      { k: 'tr-fuel', roles: ['em'], title: 'Fuel and Generator Check Recommended', href: 'energy.html', why: w },
+      { k: 'tr-evac', roles: ['em'], title: 'Evacuation Transport Check Recommended', href: 'transport.html', why: w },
     ] },
   { id: 'winter', when: (f) => !!hzAt(f, 'winter', 2),
     why: (f) => why(hzAt(f, 'winter', 2)),
     tasks: (f, w) => [
-      { k: 'wi-warm', roles: ['em'], title: 'Confirm warming centers and staffing', href: 'health.html', why: w },
-      { k: 'wi-roads', roles: ['em'], title: 'Check road treatment stock and crews', href: 'publicworks.html', why: w },
-      { k: 'wi-power', roles: ['em'], title: 'Coordinate with utilities on outages', href: 'energy.html', why: w, skip: !hzAt(f, 'winter', 3) },
+      { k: 'wi-warm', roles: ['em'], title: 'Warming Centers Recommended', href: 'health.html', why: w },
+      { k: 'wi-roads', roles: ['em'], title: 'Road Treatment Check Recommended', href: 'publicworks.html', why: w },
+      { k: 'wi-power', roles: ['em'], title: 'Utility Coordination Recommended', href: 'energy.html', why: w, skip: !hzAt(f, 'winter', 3) },
     ] },
   { id: 'heat', when: (f) => !!hzAt(f, 'heat', 2),
     why: (f) => why(hzAt(f, 'heat', 2)),
     tasks: (f, w) => [
-      { k: 'ht-cool', roles: ['em'], title: 'Open cooling centers', href: 'health.html', why: w },
-      { k: 'ht-msg', roles: ['em'], title: 'Message hydration and checking on neighbors', href: 'jic.html', why: w },
-      { k: 'ht-power', roles: ['em'], title: 'Watch the grid and power-dependent residents', href: 'energy.html', why: w },
+      { k: 'ht-cool', roles: ['em'], title: 'Cooling Centers Recommended', href: 'health.html', why: w },
+      { k: 'ht-msg', roles: ['em'], title: 'Heat Safety Message Recommended', href: 'jic.html', why: w },
+      { k: 'ht-power', roles: ['em'], title: 'Grid and Power-Dependent Residents Check Recommended', href: 'energy.html', why: w },
     ] },
   { id: 'air', when: (f) => !!hzAt(f, 'air', 1),
     why: (f) => why(hzAt(f, 'air', 1)),
-    tasks: (f, w) => [{ k: 'air-msg', roles: ['em'], title: 'Message sensitive groups on air quality', href: 'jic.html', why: w }] },
+    tasks: (f, w) => [{ k: 'air-msg', roles: ['em'], title: 'Air Quality Message Recommended', href: 'jic.html', why: w }] },
   { id: 'civil', when: (f) => !!hzAt(f, 'civil', 2),
     why: (f) => why(hzAt(f, 'civil', 2)),
-    tasks: (f, w) => [{ k: 'cv-amp', roles: ['em'], title: 'Confirm who issued the message and amplify it', href: 'jic.html', why: w }] },
+    tasks: (f, w) => [{ k: 'cv-amp', roles: ['em'], title: 'Message Verification and Amplification Recommended', href: 'jic.html', why: w }] },
   { id: 'quake', when: (f) => !!hzAt(f, 'quake', 2),
     why: (f) => why(hzAt(f, 'quake', 2)),
     tasks: (f, w) => [
-      { k: 'qk-damage', roles: LEAD, title: 'Check for damage reports', href: 'field.html', why: w },
-      { k: 'qk-fac', roles: ['em'], title: 'Inspect critical facilities and bridges', href: 'facilities.html', why: w },
+      { k: 'qk-damage', roles: LEAD, title: 'Damage Report Check Recommended', href: 'field.html', why: w },
+      { k: 'qk-fac', roles: ['em'], title: 'Facility and Bridge Inspection Recommended', href: 'facilities.html', why: w },
     ] },
   { id: 'tsunami', when: (f) => !!hzAt(f, 'tsunami', 2),
     why: (f) => why(hzAt(f, 'tsunami', 2)),
-    tasks: (f, w) => [{ k: 'ts-evac', roles: ['em'], title: 'Prepare to evacuate tsunami zones', href: 'evacuation.html', why: w }] },
+    tasks: (f, w) => [{ k: 'ts-evac', roles: ['em'], title: 'Tsunami Zone Evacuation Recommended', href: 'evacuation.html', why: w }] },
 ];
 
 /** Tasks for one open incident: { id, name, type, exercise, ageText, sitrepDue: {n} | null, rrPending, parOverdue, sarParOverdue }. */
 export function incidentTasks(i) {
   const q = `?incident=${encodeURIComponent(i.id)}`, name = `${i.exercise ? 'EX ' : ''}${i.name || 'Untitled incident'}`;
-  const out = [{ k: `inc-board:${i.id}`, roles: ALL, title: `Open the incident: ${i.name || 'Untitled incident'}`, href: `incident.html${q}`, why: `${name}, open ${i.ageText || ''}`.trim(), incident: true }];
-  if (i.parOverdue) out.push({ k: `inc-par:${i.id}`, roles: ['member', 'fm', 'em'], title: `PAR overdue for ${plural(i.parOverdue, 'assignment')}`, href: `staging.html${q}`, why: name, urgent: true, incident: true });
-  if (i.sarParOverdue) out.push({ k: `inc-sarpar:${i.id}`, roles: ['fm', 'em'], title: `PAR overdue for ${plural(i.sarParOverdue, 'rescue team')}`, href: `sar.html${q}`, why: name, urgent: true, incident: true });
-  if (i.rrPending) out.push({ k: `inc-rr:${i.id}`, roles: LEAD, title: `${plural(i.rrPending, 'resource request')} waiting for approval`, href: `resources.html${q}`, why: name, incident: true });
-  if (i.sitrepDue) out.push({ k: `inc-sitrep:${i.id}:${i.sitrepDue.n}`, roles: ['em'], title: `Situation report for Operational Period ${i.sitrepDue.n}`, href: `sitrep.html${q}`, why: `${name}, not issued yet`, incident: true });
+  const out = [{ k: `inc-board:${i.id}`, roles: ALL, title: `Open Incident: ${i.name || 'Untitled incident'}`, href: `incident.html${q}`, why: `${name}, open ${i.ageText || ''}`.trim(), incident: true }];
+  if (i.parOverdue) out.push({ k: `inc-par:${i.id}`, roles: ['member', 'fm', 'em'], title: `PAR Overdue for ${plural(i.parOverdue, 'Assignment')}`, href: `staging.html${q}`, why: name, urgent: true, incident: true });
+  if (i.sarParOverdue) out.push({ k: `inc-sarpar:${i.id}`, roles: ['fm', 'em'], title: `PAR Overdue for ${plural(i.sarParOverdue, 'Rescue Team')}`, href: `sar.html${q}`, why: name, urgent: true, incident: true });
+  if (i.rrPending) out.push({ k: `inc-rr:${i.id}`, roles: LEAD, title: `${plural(i.rrPending, 'Resource Request')} Waiting for Approval`, href: `resources.html${q}`, why: name, incident: true });
+  if (i.sitrepDue) out.push({ k: `inc-sitrep:${i.id}:${i.sitrepDue.n}`, roles: ['em'], title: `Situation Report Due for Operational Period ${i.sitrepDue.n}`, href: `sitrep.html${q}`, why: `${name}, not issued yet`, incident: true });
   if (/hazmat/i.test(i.type || '')) {
-    out.push({ k: `inc-plume:${i.id}`, roles: LEAD, title: 'Run the plume model for the release', href: 'plume.html', why: name, incident: true });
-    out.push({ k: `inc-hzn:${i.id}`, roles: LEAD, title: 'Make the hazmat notifications', href: `hazmat.html${q}`, why: name, incident: true });
+    out.push({ k: `inc-plume:${i.id}`, roles: LEAD, title: 'Plume Model Recommended', href: 'plume.html', why: name, incident: true });
+    out.push({ k: `inc-hzn:${i.id}`, roles: LEAD, title: 'Hazmat Notifications Recommended', href: `hazmat.html${q}`, why: name, incident: true });
   }
-  if (/wildland/i.test(i.type || '')) out.push({ k: `inc-stage:${i.id}`, roles: ['fm', 'member'], title: 'Check in at staging', href: `staging.html${q}`, why: name, incident: true });
+  if (/wildland/i.test(i.type || '')) out.push({ k: `inc-stage:${i.id}`, roles: ['fm', 'member'], title: 'Staging Check-In Recommended', href: `staging.html${q}`, why: name, incident: true });
   return out;
 }
 
