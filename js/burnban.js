@@ -15,9 +15,10 @@ import * as store from './store.js';
 import { esc } from './store.js';
 import { agency } from './agency.js';
 import * as L from './burnbanlib.js';
-import { declActive, declEnds } from './decllib.js';
+import { declActive, declEnds, newDeclaration, templateId, TEMPLATE_VERSION } from './decllib.js';
 import { banState } from './firelib.js';
 import { buildEml, EMAIL_NOTE } from './brieflib.js';
+import { currentUser } from './messaging.js';
 import { dangerIdxOf } from './wfreadylib.js';
 import { NFDRS } from './firewxlib.js';
 
@@ -65,25 +66,127 @@ export function compute(now = new Date()) {
   return out;
 }
 
+// ── the burn ban case ────────────────────────────────────────────────────
+export const cases = () => store.list('declarations', d => d.kind === 'burnban' && !!d.bbCase && !d.deletedAt);
+export const openCase = () => cases().filter(L.caseOpen).sort((a, b) => (b.bbCase.startedAt || '').localeCompare(a.bbCase.startedAt || ''))[0] || null;
+export const bodyFor = (c) => { const bs = rules().bodies || []; return bs.find(b => b.id && b.id === c?.target?.bodyId) || bs.find(b => L.bodyOf(b).name === c?.target?.body) || bs.find(b => L.bodyOf(b).kind === 'court') || null; };
+/** The case in effect (adopted, not ended, not past its end). */
+export function caseInEffect(now = Date.now()) {
+  return cases().filter(d => d.signedAt && !d.exercise && declActive(d, now)).sort((a, b) => (b.signedAt || '').localeCompare(a.signedAt || ''))[0] || null;
+}
+const isoDay = (t) => L.ymd(new Date(t));
+/**
+ * Start (or reopen) the burn ban case for a recommendation key, or 'renew' for the order in effect.
+ * Never makes a second open case for the same governing body or meeting. Returns the record or null.
+ */
+export function startCase(key = '') {
+  const res = compute(), recs = res.recs.filter(r => r.kind !== 'city' && r.kind !== 'c2');
+  let rec = recs.find(r => r.k === key) || (key === 'renew' ? recs.find(r => r.kind === 'renew') : null) || recs[0] || null;
+  const ban = activeBan(), live = caseInEffect();
+  const renewalOf = (rec?.kind === 'renew' || key === 'renew') ? (live?.signedAt || ban?.adopted || null) : null;
+  if (!rec && key === 'renew' && live) { const b = bodyFor(live.bbCase), r = b ? L.renewalMeeting(declEnds(live), b) : null; rec = { k: 'bb-renew', kind: 'renew', meeting: r?.meeting || null, body: b ? L.bodyOf(b).name : '', why: 'Renewal of the order in effect.' }; }
+  const bs = rules().bodies || [], body = bs.find(b => L.bodyOf(b).name === rec?.body && L.bodyOf(b).kind === 'court') || bs.find(b => L.bodyOf(b).kind === 'court') || null;
+  const found = L.findCase(cases(), { bodyId: body ? L.bodyOf(body).id : '', meeting: rec?.meeting || null, renewalOf });
+  if (found) return found;
+  const by = currentUser() || '', h = history(), k = h[h.length - 1];
+  const rec0 = newDeclaration({ kind: 'burnban', hazard: 'drought', jurisdiction: String(county() || '').replace(/\s+county$/i, ''), by });
+  rec0.template = templateId(rec0); rec0.templateVersion = TEMPLATE_VERSION;
+  rec0.bbCase = { ...L.newCase({ rec: rec || {}, body, by, renewalOf }), memo: rec?.memo || '' };
+  if (k) rec0.bbKbdi = `${L.kbdiText(k)} as of ${k.date} (${k.source || 'source not noted'})`;
+  if (rec?.kind === 'c2') rec0.clauses = { ...rec0.clauses, bbC1: false, bbC2: true };
+  if (renewalOf) { rec0.clauses = { ...rec0.clauses, bbRenewal: true }; rec0.renewalOf = isoDay(renewalOf); }
+  if (rec?.meeting) rec0.agendaAt = new Date(rec.meeting).toISOString();
+  return store.put('declarations', rec0);
+}
+/** The case's timers with its governing body. */
+export const timersFor = (d, now = new Date()) => L.caseTimers(d, bodyFor(d.bbCase), now);
+/** A countdown chip that tickTimers keeps current. */
+export function timerHTML(t, cls = '') {
+  if (!t) return '';
+  return `<span class="bbt u-${t.urgency} ${cls}" data-until="${esc(t.at)}"><span class="bbtl">${esc(t.label)}</span> <b>${t.ms > 0 ? 'in ' : ''}${esc(t.text)}</b></span>`;
+}
+/** Bring every countdown chip on the page up to date (runs every minute). */
+export function tickTimers(root = document, now = Date.now()) {
+  for (const el of root.querySelectorAll('[data-until]')) {
+    const ms = Date.parse(el.dataset.until) - now, u = L.urgency(ms), b = el.querySelector('b');
+    if (b) b.textContent = `${ms > 0 ? 'in ' : ''}${L.countdownText(ms)}`;
+    el.className = el.className.replace(/\bu-\w+/, `u-${u}`);
+  }
+}
+/** One line for a case: "Step 2 of 7: Ask the clerk ..." and its most urgent timer. */
+export function caseLine(d, now = new Date()) {
+  const n = L.caseStep(d), t = L.mostUrgent(timersFor(d, now));
+  return { step: n, text: `Step ${n + 1} of ${L.STEPS.length}: ${L.STEPS[n].label}`, timer: t };
+}
+/** The burn ban in effect for banners: { text, ends, daysLeft } or null. */
+export function banBanner(now = Date.now()) {
+  const b = activeBan(now); if (!b?.ends) return null;
+  const left = Date.parse(b.ends) - now; if (left <= 0) return null;
+  return { text: `Burn ban in effect until ${new Date(b.ends).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}`, ends: b.ends, daysLeft: Math.ceil(left / 86400000), id: b.id || null };
+}
+/** The renewal watch for the order in effect. */
+export function renewal(now = new Date()) {
+  const live = caseInEffect(now.getTime()), b = activeBan(now.getTime()); if (!b?.ends) return null;
+  const h = history(), body = live ? bodyFor(live.bbCase) : (rules().bodies || []).find(x => L.bodyOf(x).kind === 'court');
+  return L.renewalWatch({ ends: b.ends, now, kbdi: h[h.length - 1] || null, history: h, threshold: rules().threshold, body });
+}
+
+const DUE = { request: 'Agenda request due', post: 'Agenda posting due', meeting: 'Court meets', expiry: 'Order expires', renewReq: 'Renewal agenda request due' };
+/** "Agenda request due Thu, Jan 4, 5:00 PM (2 d 4 h)". */
+export function dueText(t) {
+  if (!t) return '';
+  return `${DUE[t.k] || t.label} ${L.dtText(t.at)} (${t.text})`;
+}
 /** Recommended tasks for the home page (fire marshal and emergency manager views). */
 export function homeTasks({ role = 'em', done = [] } = {}) {
   if (!['fm', 'em'].includes(role)) return [];
-  let res; try { res = compute(); } catch { return []; }
-  return res.recs.filter(r => !done.includes(r.k) && (r.kind !== 'city' && r.kind !== 'c2')).map(r => ({ k: r.k, title: r.title, why: r.why, href: 'declarations.html#burnban', urgent: !!r.urgent && !!r.requestBy, incident: false }));
+  const out = [], now = new Date();
+  const urg = (t) => !!t && ['red', 'amber', 'passed'].includes(t.urgency);
+  try {
+    const oc = openCase();
+    if (oc) {
+      const l = caseLine(oc, now);
+      out.push({ k: `bbcase:${oc.id}:${l.step}`, title: oc.bbCase.renewal ? 'Burn Ban Renewal Recommended' : 'Burn Ban Recommended', why: `Step ${l.step + 1} of ${L.STEPS.length}, ${L.STEPS[l.step].label}.${l.timer ? ` ${dueText(l.timer)}` : ''}`, href: `declarations.html?id=${encodeURIComponent(oc.id)}`, urgent: urg(l.timer), timer: l.timer, incident: false });
+    }
+    const rw = renewal(now);
+    if (rw?.show && !oc) { const t = rw.requestBy ? L.timer('renewReq', 'Renewal Agenda Request', rw.requestBy, now) : null; out.push({ k: 'bb-renewwatch', title: 'Burn Ban Renewal Recommended', why: `${rw.daysLeft} days left on the order. ${rw.reason}${t ? ` ${dueText(t)}` : ''}`, href: 'declarations.html?bbstart=renew', urgent: true, timer: t, incident: false }); }
+    if (!oc) {
+      const res = compute();
+      for (const r of res.recs) {
+        if (r.kind === 'city' || r.kind === 'c2' || (r.kind === 'renew' && rw?.show)) continue;
+        const t = r.requestBy ? L.timer('request', 'Agenda Request Deadline', r.requestBy, now) : null;
+        const lead = r.kind === 'proactive' ? `KBDI projected ${r.estimate?.projected} by ${L.dateText(r.meeting)} (estimate).` : r.kind === 'renew' ? 'The current order ends soon and KBDI is still high.' : 'KBDI at or above the drought threshold.';
+        out.push({ k: r.k, title: r.kind === 'renew' ? 'Burn Ban Renewal Recommended' : 'Burn Ban Recommended', why: `${lead}${t ? ` ${dueText(t)}` : ''}`, href: `declarations.html?bbstart=${encodeURIComponent(r.k)}`, urgent: !!r.urgent && !!r.requestBy, timer: t, incident: false });
+      }
+    }
+  } catch { return []; }
+  return out.filter(t => !done.includes(t.k));
 }
-/** One line for the Wildland readiness morning's "Consider a burn ban" item, or null. */
+/** One line for the Wildland Readiness "Consider a burn ban" item, or null. */
 export function summary() {
-  let res; try { res = compute(); } catch { return null; }
-  const r = res.recs.find(x => x.kind !== 'city' && x.kind !== 'c2');
-  if (r) return { text: r.requestBy ? `${r.title}. Request by ${L.dtText(r.requestBy)}; posting deadline ${L.dtText(r.postBy)}.` : r.title, href: 'declarations.html#burnban', urgent: !!r.urgent };
-  return { text: res.lines[0] || '', href: 'declarations.html#burnban', urgent: false };
+  try {
+    const oc = openCase();
+    if (oc) { const l = caseLine(oc); return { text: l.text, href: `declarations.html?id=${encodeURIComponent(oc.id)}`, link: 'Open the Burn Ban Case', timer: l.timer, urgent: !!l.timer && l.timer.urgency !== 'calm' }; }
+    const bn = banBanner(); if (bn) return { text: `${bn.text} (${bn.daysLeft} days left).`, href: bn.id ? `declarations.html?id=${encodeURIComponent(bn.id)}` : 'declarations.html#burnban', link: 'See the Order', urgent: false };
+    const res = compute(), r = res.recs.find(x => x.kind !== 'city' && x.kind !== 'c2');
+    if (r) return { text: r.requestBy ? `${r.title}. Request by ${L.dtText(r.requestBy)}; posting deadline ${L.dtText(r.postBy)}.` : r.title, href: `declarations.html?bbstart=${encodeURIComponent(r.k)}`, link: 'Start the Burn Ban', urgent: !!r.urgent };
+    return { text: res.lines[0] || '', href: 'declarations.html#burnban', link: 'Burn Ban Watch', urgent: false };
+  } catch { return null; }
+}
+
+/** The unsent agenda request email for a recommendation or a case: { name, eml }. */
+export function agendaEmail({ body = '', clerkEmail = '', meeting = null, agenda = '', memo = '', postBy = null }) {
+  const when = meeting ? L.dateText(meeting) : 'the next meeting';
+  const text = `Please place the following item on the agenda for ${body || 'the Commissioners Court'}, ${when}.\n\n${agenda}\n\n${memo}\n\nPosting deadline: ${postBy ? L.dtText(postBy) : '[date]'}.`;
+  const eml = buildEml({ to: clerkEmail ? [clerkEmail] : [], subject: `Agenda item request: outdoor burning order, ${when}`, text, html: text.split('\n\n').map(p => `<p>${esc(p)}</p>`).join('') });
+  return { name: `agenda-request-burn-ban-${meeting ? L.ymd(new Date(meeting)) : 'next'}.eml`, eml };
+}
+export function download(name, data, type) {
+  const blob = data instanceof Blob ? data : new Blob([data], { type }), u = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
 }
 
 // ── the Declarations page panel ──────────────────────────────────────────
-function download(name, data, type) {
-  const blob = new Blob([data], { type }), u = URL.createObjectURL(blob), a = document.createElement('a');
-  a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
-}
 const DAYS = L.WEEKDAYS.map(d => d.slice(0, 3));
 function bodyForm(b, i) {
   const x = L.bodyOf(b), id = `bb${i}`;
@@ -101,33 +204,34 @@ function bodyForm(b, i) {
     <button type="button" class="small ghost" data-bdel="${i}">Remove</button></fieldset>`;
 }
 function recHTML(r, i) {
-  const email = r.agenda ? `<button type="button" class="small" data-bbeml="${i}">Email to the clerk (.eml)</button>` : '';
+  const email = r.agenda ? `<button type="button" class="small" data-bbeml="${i}">Email to the Clerk (.eml)</button>` : '';
   return `<div class="bbrec${r.urgent ? ' urg' : ''}${r.optional ? ' opt' : ''}"><b>${esc(r.title)}</b><p>${esc(r.why)}</p>
     ${r.agenda ? `<label class="wide">Agenda item wording<textarea readonly rows="3" data-bbagenda="${i}">${esc(r.agenda)}</textarea></label>
     <label class="wide">Supporting memo<textarea readonly rows="5" data-bbmemo="${i}">${esc(r.memo)}</textarea></label>
-    <div class="btns"><button type="button" class="small primary-soft" data-bbcopy="agenda" data-i="${i}">Copy the agenda item</button><button type="button" class="small" data-bbcopy="memo" data-i="${i}">Copy the memo</button>${email}<a class="small btnlink" href="declarations.html?new=burnban">Draft the order</a></div>` : ''}</div>`;
+    <div class="btns">${r.kind === 'city' ? '' : `<a class="small btnlink bbstart" href="declarations.html?bbstart=${encodeURIComponent(r.k)}">Start the Burn Ban</a>`}<button type="button" class="small" data-bbcopy="agenda" data-i="${i}">Copy the Agenda Item</button><button type="button" class="small" data-bbcopy="memo" data-i="${i}">Copy the Memo</button>${email}<a class="small btnlink" href="declarations.html?new=burnban">Draft the Order</a></div>` : ''}</div>`;
 }
 /** The Burn ban watch panel and its settings, in el. toast(msg, err) shows messages. */
 export function mountPanel(el, toast = () => {}) {
   let res = null;
   const render = () => {
     res = compute();
-    const r = rules(), h = history().slice(-7).reverse();
-    el.innerHTML = `<h2 id="burnban">Burn ban watch</h2>
+    const r = rules(), h = history().slice(-7).reverse(), oc = openCase();
+    el.innerHTML = `<h2 id="burnban">Burn Ban Watch</h2>
       <div class="bblines">${res.lines.map(l => `<p>${esc(l)}</p>`).join('')}</div>
-      ${res.recs.length ? res.recs.map(recHTML).join('') : '<p class="hint">No burn ban item to recommend from the readings on this device.</p>'}
-      <details class="bbkb"><summary>KBDI readings</summary>
+      ${oc ? `<div class="bbrec urg"><b>Burn Ban Case in Progress</b><p>${esc(caseLine(oc).text)} ${timerHTML(caseLine(oc).timer)}</p><div class="btns"><a class="small btnlink" href="declarations.html?id=${encodeURIComponent(oc.id)}">Open the Burn Ban Case</a></div></div>` : ''}
+      ${!oc && res.recs.length ? res.recs.map(recHTML).join('') : !oc ? '<p class="hint">No burn ban item to recommend from the readings on this device.</p>' : ''}
+      <details class="bbkb"><summary>KBDI Readings</summary>
         <p class="hint">The Wildland Fire page records the county average from the Texas A&amp;M Forest Service map service each time it loads. The daily file with the day's change (<a href="${L.KBDI_FILE}" target="_blank" rel="noopener">kbdisummary.txt</a>) cannot be read from the browser, so paste its line or the whole file here. County: ${esc(county() || 'not set (set it on Wildland Fire or in Settings, Agency)')}.</p>
         <label class="wide">Paste today's KBDI line or file<textarea id="bbPaste" rows="3" placeholder="County,Min,Max,Average,Change"></textarea></label>
-        <div class="btns"><button type="button" class="small primary-soft" id="bbPasteGo">Save from the pasted text</button></div>
+        <div class="btns"><button type="button" class="small primary-soft" id="bbPasteGo">Save From the Pasted Text</button></div>
         <div class="row"><label>Or type today's average<input type="number" min="0" max="800" id="bbTyped" placeholder="for example 560"></label><label>Change since yesterday <span class="hint">optional, like +3</span><input id="bbTypedCh" placeholder="+3" autocomplete="off"></label></div>
-        <div class="btns"><button type="button" class="small" id="bbTypedGo">Save typed value</button></div>
+        <div class="btns"><button type="button" class="small" id="bbTypedGo">Save Typed Value</button></div>
         ${h.length ? `<ul class="bbhist">${h.map(x => `<li><b>${esc(L.kbdiText(x))}</b> ${esc(x.date)}${x.min != null && x.max != null ? `, county ${x.min} to ${x.max}` : ''} <span class="hint">${esc(x.source || '')}</span></li>`).join('')}</ul>` : '<p class="hint">No readings saved yet.</p>'}
       </details>
-      <details class="bbset"><summary>Burn ban settings</summary>
+      <details class="bbset"><summary>Burn Ban Settings</summary>
         <label>Drought threshold (average KBDI) <span class="hint">${esc(L.THRESHOLD_LABEL)}</span><input type="number" min="1" max="800" id="bbThr" value="${esc(r.threshold)}"></label>
-        <h3>Governing bodies</h3>${(r.bodies || []).map(bodyForm).join('') || '<p class="hint">None yet. Add the Commissioners Court with its meeting days.</p>'}
-        <div class="btns"><button type="button" class="small" id="bbAdd">Add a governing body</button></div>
+        <h3>Governing Bodies</h3>${(r.bodies || []).map(bodyForm).join('') || '<p class="hint">None yet. Add the Commissioners Court with its meeting days.</p>'}
+        <div class="btns"><button type="button" class="small" id="bbAdd">Add a Governing Body</button></div>
       </details>
       <p class="hint">The rules: ${esc(L.CITE.law)} ((c)(1) drought conditions by the Forest Service KBDI, (c)(2) a public safety hazard finding, orders up to 90 days, renewal to take effect when the current order expires, Class C misdemeanor). Agenda posting: ${esc(L.CITE.toma)}, counted as full business days between the posting day and the meeting day. Emergency meetings: ${esc(L.CITE.emergency)}, one hour's notice for an emergency or urgent public necessity; ask the county attorney. Projections are straight-line estimates, not forecasts. ${esc(L.VERIFY)}</p>`;
   };
@@ -159,10 +263,8 @@ export function mountPanel(el, toast = () => {}) {
       return;
     }
     if (t.dataset.bbeml != null) {
-      const r = res.recs[+t.dataset.bbeml], when = r.meeting ? L.dateText(r.meeting) : 'the next meeting';
-      const text = `Please place the following item on the agenda for ${r.body || 'the Commissioners Court'}, ${when}.\n\n${r.agenda}\n\n${r.memo}\n\nPosting deadline: ${r.postBy ? L.dtText(r.postBy) : '[date]'}.`;
-      const eml = buildEml({ to: r.clerkEmail ? [r.clerkEmail] : [], subject: `Agenda item request: outdoor burning order, ${when}`, text, html: text.split('\n\n').map(p => `<p>${esc(p)}</p>`).join('') });
-      download(`agenda-request-burn-ban-${r.meeting ? L.ymd(r.meeting) : 'next'}.eml`, eml, 'message/rfc822');
+      const r = res.recs[+t.dataset.bbeml], m = agendaEmail(r);
+      download(m.name, m.eml, 'message/rfc822');
       toast(`Email file downloaded. ${EMAIL_NOTE}`);
     }
   });

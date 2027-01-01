@@ -9,6 +9,8 @@ import { localInput, toUTC } from './when.js';
 import { agency } from './agency.js';
 import { pdfBytes } from './pdflib.js';
 import { migrateWfmsDeclarations } from './declmigrate.js';
+import { caseHTML, mountCase } from './bbcase.js';
+import * as BBW from './burnban.js';
 import {
   DECL_KINDS, PAGE_KINDS, HAZARDS, FIRE_HAZARDS, STATUS, DRAFT_BANNER, TEMPLATE_VERSION,
   kindOf, isLocal, declEnds, declActive, declStatus, statusLabel, statusText, clocks, declGaps, leftText,
@@ -286,9 +288,9 @@ function orderStepsHTML(d) {
   else rb = `${r.result === 'returned' ? `<p class="dcwarn">Returned with changes ${esc(fmt(r.reviewedAt))}${r.reviewer ? ` by ${esc(r.reviewer)}` : ''}${r.comments ? `: ${esc(r.comments)}` : ''}. Make the changes in Details, then send it again.</p>` : ''}
     <div class="row"><label>Sent to the county attorney<input type="datetime-local" id="ar_sent" value="${localInput(Date.now())}"></label></div><div class="btns"><button class="small primary-soft" data-act="tosend">Record sent for review</button></div>`;
   out.push(stepBlock('st-review', 'County attorney review', attorneyApproved(d), past + rb, 'The DRAFT mark stays on this order until the review is recorded here as approved. Names are typed, not verified.'));
-  out.push(stepBlock('st-agenda', 'On the Commissioners Court agenda', !!d.agendaAt,
+  if (!d.bbCase) out.push(stepBlock('st-agenda', 'On the Commissioners Court agenda', !!d.agendaAt,
     `${d.agendaAt ? `<p>Meeting ${esc(fmt(d.agendaAt))}.</p>` : ''}${adopted ? '' : `<div class="row"><label>Meeting date<input type="datetime-local" id="ag_at" value="${dtv(d.agendaAt)}"></label><div class="btns dcbtnrow"><button class="small" data-act="agenda">Save meeting</button></div></div>`}`));
-  out.push(stepBlock('st-sign', 'Adopted by court order', adopted,
+  if (!d.bbCase || adopted) out.push(stepBlock('st-sign', 'Adopted by court order', adopted,
     adopted ? `<p>Adopted ${esc(fmt(d.signedAt))}${d.number ? `, <b>${esc(d.number)}</b>` : ''}${d.signedBy ? `. Recorded by ${esc(d.signedBy)}` : ''}.</p>${ended ? '' : '<div class="btns"><button class="small ghost" data-act="unadopt">Undo adoption record</button></div>'}`
       : `<div class="row"><label>Date and time adopted<input type="datetime-local" id="g_at" value="${d.agendaAt ? dtv(d.agendaAt) : ''}"></label><label>Order or minute number<input id="g_no" value="${esc(d.number || '')}" placeholder="Court Order 2026-41" autocomplete="off"></label><label>Recorded by<input id="g_by" value="${esc(me() || '')}" autocomplete="off"></label></div>
         <div class="btns"><button class="small primary" data-act="adopt">Record adoption</button></div>`,
@@ -336,7 +338,7 @@ function renderDetail(mode = 'full') {
     <p class="hint">${esc(kindOf(d).label)}${kindOf(d).authority ? `, ${esc(kindOf(d).authority)}` : ''}${inc ? ` · incident: ${esc(inc.name || '')}` : ' · not tied to an incident'}${d.src === 'wfms' ? ' · brought in from the Wildland Fire tool' : ''}</p></section></div>`;
   if (soft) { $('#dHead').outerHTML = head; if (!S.preview) $('#docPrev')?.classList.add('hidden'); return; }
   {
-    $('#detail').innerHTML = `${head}
+    $('#detail').innerHTML = `${head}${d.kind === 'burnban' && d.bbCase ? `<section class="clsec bbcase" id="bbCase">${caseHTML(d)}</section>` : ''}
       <div class="dccols"><section class="clsec"><h2>Details</h2><div id="dForm">${formHTML(d)}</div></section>
       <section class="clsec"><h2>Steps</h2><div id="dSteps">${stepsHTML(d)}</div></section></div>
       <section class="clsec"><h2>Document</h2><div id="dDoc">${docBoxHTML(d)}</div></section>`;
@@ -484,7 +486,7 @@ document.addEventListener('click', (e) => {
 let pend = null;
 const later = () => { if (pend) return; pend = setTimeout(() => { pend = null; if (S.newForm) return; if (S.open && $('#detail').dataset.id === S.open) { renderTop(); renderAlert(); return renderDetail('head'); } render(); }, 0); };
 for (const c of ['declarations', 'incidents', 'settings']) store.on(c, later);
-setInterval(() => { if (document.activeElement?.closest?.('#dSteps, #dDoc, #dForm, #f-new')) return renderAlert(); render(); }, 30000);
+setInterval(() => { if (document.activeElement?.closest?.('#dSteps, #dDoc, #dForm, #f-new, #bbCase')) return renderAlert(); render(); }, 30000);
 
 // ── start ──────────────────────────────────────────────────────────────
 const q = new URLSearchParams(location.search);
@@ -496,4 +498,10 @@ try {
   else if (m.errors.length) $('#migNote').innerHTML = `<p class="dcmig err">Could not bring in some Wildland Fire declarations: ${esc(m.errors.join('; '))}</p>`;
 } catch (err) { console.warn('Wildland Fire import', err); }
 import('./burnban.js').then(({ mountPanel }) => { mountPanel($('#bbPanel'), toast); if (location.hash === '#burnban') $('#bbPanel').scrollIntoView(); });
-if (q.get('new')) { render(); openNew({ kind: q.get('new'), hazard: q.get('hazard') || undefined }); } else render();
+mountCase($('#detail'), { cur, save, toast, syncBurnBan, rerender: () => { const y = window.scrollY; renderDetail(); window.scrollTo(0, y); } });
+setInterval(() => BBW.tickTimers(document), 60000);
+if (q.has('bbstart')) {
+  const d = BBW.startCase(q.get('bbstart'));
+  const u = new URL(location.href); u.searchParams.delete('bbstart'); history.replaceState(null, '', u);
+  if (d) { if (d.createdAt === d.updatedAt) logStep('burn ban case started', d); openDetail(d.id); setTimeout(() => $('#bbCase')?.scrollIntoView({ block: 'start' }), 60); } else { render(); toast('No burn ban recommendation to start from. Check the Burn Ban Watch below.', true); }
+} else if (q.get('new')) { render(); openNew({ kind: q.get('new'), hazard: q.get('hazard') || undefined }); } else render();

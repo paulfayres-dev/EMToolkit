@@ -91,3 +91,35 @@
 .bbpanel summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
 .bbhist { padding-left: 18px; }
 .bbpanel .btnlink { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border: 1px solid var(--line, #2a3646); border-radius: 8px; color: var(--text, #e6edf5); text-decoration: none; }
+
+/* Enact a Burn Ban: stepper, steps and countdowns */
+.bbcase h2 { margin-bottom: 8px; }
+.bbsteps { list-style: none; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; padding: 0; margin: 0 0 8px; counter-reset: none; }
+.bbsteps li a { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 44px; padding: 6px 2px; border-radius: 8px; text-decoration: none; color: var(--muted, #9fb0c3); text-align: center; }
+.bbsteps li a:focus-visible { outline: 2px solid var(--accent, #4cc9f0); outline-offset: 2px; }
+.bbsteps .bbn, .bbstep h3 .bbn { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line, #2a3646); font-weight: 700; font-size: 13px; flex: none; }
+.bbsteps .bbl { font-size: 12px; line-height: 1.2; overflow-wrap: anywhere; }
+.bbsteps li.done .bbn, .bbstep.done h3 .bbn { background: #2ee6a6; border-color: #2ee6a6; color: #04131c; }
+.bbsteps li.cur a { color: var(--text, #e6edf5); background: rgba(76, 201, 240, .1); }
+.bbsteps li.cur .bbn, .bbstep.cur h3 .bbn { border-color: var(--accent, #4cc9f0); color: var(--accent, #4cc9f0); }
+.bbnow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 4px 0 12px; }
+.bbstep { border: 1px solid var(--line, #2a3646); border-radius: 10px; padding: 10px 12px; margin: 10px 0; }
+.bbstep.cur { border-color: var(--accent, #4cc9f0); }
+.bbstep.todo { opacity: .75; }
+.bbstep h3 { display: flex; align-items: center; gap: 8px; font-size: 15px; margin: 0 0 8px; }
+.bbcase label { display: block; margin: 8px 0; }
+.bbcase .row { display: flex; flex-wrap: wrap; gap: 10px; }
+.bbcase .row > label { flex: 1 1 180px; min-width: 0; }
+.bbcase input, .bbcase select, .bbcase textarea { font-size: 16px; max-width: 100%; box-sizing: border-box; }
+.bbcase textarea, .bbcase input[type=url], .bbcase input[type=file] { width: 100%; }
+.bbcase .btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.bbcase .btns button, .bbcase .btns .btnlink { min-height: 44px; }
+.bbcase .btnlink { display: inline-flex; align-items: center; padding: 0 12px; border: 1px solid var(--line, #2a3646); border-radius: 8px; color: var(--text, #e6edf5); text-decoration: none; }
+.bbtimers { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.bbt { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: baseline; border-radius: 999px; padding: 3px 10px; font-size: 13px; border: 1px solid currentColor; }
+.bbt.u-calm { color: #2ee6a6; } .bbt.u-amber { color: #ffb020; } .bbt.u-red { color: #ff3b5c; } .bbt.u-passed, .bbt.u-none { color: #7d8a9a; }
+.bbt .bbtl { color: var(--text, #e6edf5); }
+.bbok { color: #2ee6a6; } .bbwarn { color: #ffb020; font-weight: 600; } .bbon { font-weight: 700; color: #ff8da1; }
+.bbchecks { list-style: none; padding: 0; margin: 0 0 8px; } .bbchecks li { margin: 3px 0; } .bbchecks li.no { color: #ffb020; }
+.bbq { white-space: pre-wrap; }
+@media (max-width: 560px) { .bbsteps .bbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }

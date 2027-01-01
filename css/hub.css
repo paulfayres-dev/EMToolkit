@@ -231,3 +231,9 @@ body.homeon .hubmain { max-width: 1240px; padding-top: 18px; }
   .hbrole { width: 100%; }
   .hbrole select { flex: 1; }
 }
+.hmrec li.u-red, .hmrec li.u-passed.urg { border-left-color: #ff3b5c; }
+.hmrec li.u-amber { border-left-color: #ffb020; }
+.hmrec li.u-calm { border-left-color: #2ee6a6; }
+.hmban { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; background: rgba(255, 59, 92, .12); border: 1px solid #ff3b5c; border-radius: 12px; padding: 10px 14px; color: var(--text) !important; text-decoration: none !important; min-height: 44px; }
+.hmban b { color: #ff8da1; }
+.hmban span { color: var(--muted); }

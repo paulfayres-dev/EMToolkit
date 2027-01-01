@@ -218,14 +218,18 @@ function checklistItems() { return W.checklistFor(cat().catIdx ?? 0, S.set.check
 function banLine() {
   let b = null; try { b = BB.summary(); } catch { b = null; }
   if (!b || !b.text) return '';
-  return `<span class="bbline${b.urgent ? ' urg' : ''}">${esc(b.text)} <a href="${esc(b.href)}">Burn ban watch</a></span>`;
+  return `<span class="bbline${b.urgent ? ' urg' : ''}">${esc(b.text)}${b.timer ? ` ${BB.timerHTML(b.timer)}` : ''} <a href="${esc(b.href)}">${esc(b.link || 'Burn Ban Watch')}</a></span>`;
+}
+function banBannerHTML() {
+  let b = null; try { b = BB.banBanner(); } catch { b = null; }
+  return b ? `<p class="wfban"><b>Burn Ban in Effect</b> ${esc(b.text.replace(/^Burn ban in effect /, ''))}, ${b.daysLeft} day${b.daysLeft === 1 ? '' : 's'} left. <a href="${b.id ? `declarations.html?id=${encodeURIComponent(b.id)}` : 'declarations.html#burnban'}">See the Order</a></p>` : '';
 }
 function renderChecklist() {
   const items = checklistItems(), marks = S.morning?.checklist || {}, m = cat();
   const pg = W.checklistProgress(items, marks);
   $('#chkProg').textContent = `${pg.done} done, ${pg.na} not applicable, ${pg.not + pg.open} to do`;
   const lvName = (l) => plan().categories[l]?.n || W.DEFAULT_CHECKLIST[l] && ['Routine Operations', 'Increased Awareness', 'Proactive Response', 'Enhanced Response'][l];
-  $('#chk').innerHTML = `${m.category ? '' : '<p class="muted small">No fire danger set for today, so the Routine list shows. Set the danger above to get the list for the day\'s category.</p>'}
+  $('#chk').innerHTML = `${banBannerHTML()}${m.category ? '' : '<p class="muted small">No fire danger set for today, so the Routine list shows. Set the danger above to get the list for the day\'s category.</p>'}
     <ol class="chk">${items.map(it => { const k = marks[it.id] || {};
       return `<li class="ci st-${k.state || 'open'}" data-id="${esc(it.id)}"><div class="ct"><span>${esc(it.text)}${it.id === 'burnban' ? banLine() : ''}</span><span class="lvl">${esc(lvName(it.level) || '')}</span></div>
       <div class="cb" role="group" aria-label="Status">${Object.entries(W.ITEM_STATES).map(([s, l]) => `<button type="button" class="small${k.state === s ? ' on' : ''}" data-set="${s}" aria-pressed="${k.state === s}">${k.state === s ? '✓ ' : ''}${esc(l)}</button>`).join('')}</div>

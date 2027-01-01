@@ -216,10 +216,11 @@ const longDate = (d) => toDate(d).toLocaleDateString('en-US', { month: 'long', d
 const countyName = (c) => (c ? `${String(c).replace(/\s+county$/i, '')} County` : '[County] County');
 
 /** The agenda item wording. kind: adopt, renew or city. */
-export function agendaText({ kind = 'adopt', county = '', adopted = null, city = '' } = {}) {
+export function agendaText({ kind = 'adopt', county = '', adopted = null, city = '', mode = '' } = {}) {
+  const verb = mode === 'prohibit' ? 'prohibiting' : mode === 'restrict' ? 'restricting' : 'prohibiting [or restricting]';
   if (kind === 'city') return `Discuss, consider and take action on an ordinance or order restricting outdoor burning within the city limits of ${city || '[City]'}, pursuant to ${CITY_CITE}.`;
-  if (kind === 'renew') return `Discuss, consider and take action on a new order prohibiting [or restricting] outdoor burning in the unincorporated area of ${countyName(county)}, to take effect upon expiration of the current order adopted ${adopted ? longDate(adopted) : '[date]'}, for a period not to exceed 90 days, pursuant to Texas Local Government Code Section 352.081.`;
-  return `Discuss, consider and take action on an order prohibiting [or restricting] outdoor burning in the unincorporated area of ${countyName(county)} for a period not to exceed 90 days, pursuant to Texas Local Government Code Section 352.081.`;
+  if (kind === 'renew') return `Discuss, consider and take action on a new order ${verb} outdoor burning in the unincorporated area of ${countyName(county)}, to take effect upon expiration of the current order adopted ${adopted ? longDate(adopted) : '[date]'}, for a period not to exceed 90 days, pursuant to Texas Local Government Code Section 352.081.`;
+  return `Discuss, consider and take action on an order ${verb} outdoor burning in the unincorporated area of ${countyName(county)} for a period not to exceed 90 days, pursuant to Texas Local Government Code Section 352.081.`;
 }
 /** The supporting memo paragraph: facts only, estimates called estimates. */
 export function memoText({ county = '', kbdi, trend = null, projected = null, meeting = null, rain = { checked: false }, threshold = DEFAULT_THRESHOLD, fireDanger = '', redFlag = false, fires = null } = {}) {
@@ -286,11 +287,13 @@ export function recommend({ kbdi = null, history = [], rainForecast = null, thre
       const t = target(b, N); if (!t) continue;
       const afterNext = t.next[1] || t.next[0], projEnd = trend ? projectKbdi(k, trend.slope, ends) : k.avg;
       if (!(ends < afterNext && (k.avg >= thr || projEnd >= thr))) continue;
-      const before = t.next.filter(m => m < ends).pop();
+      // The last meeting before the order runs out whose agenda can still be posted, else the first one after.
+      const before = nextMeetings(t.body, N, 12).filter(m => m < ends && postingDeadline(m, t.body.closed, t.body.closeTime) > N).pop();
       const tt = before ? { ...t, meeting: before, postBy: postingDeadline(before, t.body.closed, t.body.closeTime), requestBy: agendaRequestDeadline(before, t.body), missed: null } : t;
+      const gap = before ? (tt.requestBy <= N ? ' The agenda request deadline has passed, but the posting deadline has not: ask the clerk today.' : '') : ' No meeting before the order expires can still be posted, so the ban will lapse until a new order is adopted.';
       recs.push(mk('renew', tt, {
         k: keyOf('renew', tt), title: `Put a new burn ban order on the ${dateText(tt.meeting)} agenda`,
-        why: `The current order ends ${longDate(ends)}; KBDI ${kbdiText(k)}${trend && k.avg < thr ? `, projected ${projEnd} by then (estimate, ${trendBasis(trend)})` : ''}. Request by ${dtText(tt.requestBy)}; posting deadline ${dtText(tt.postBy)}. ${CITE.d}.`,
+        why: `The current order ends ${longDate(ends)}; KBDI ${kbdiText(k)}${trend && k.avg < thr ? `, projected ${projEnd} by then (estimate, ${trendBasis(trend)})` : ''}. Request by ${dtText(tt.requestBy)}; posting deadline ${dtText(tt.postBy)}. ${CITE.d}.${gap}`,
         agenda: agendaText({ kind: 'renew', county, adopted: activeBan.adopted }),
       }));
     }
@@ -311,7 +314,7 @@ export function recommend({ kbdi = null, history = [], rainForecast = null, thre
       if (rain.checked && rain.significant) { lines.push(`Projected KBDI about ${p} by ${dateText(t.meeting)}, but the forecast shows up to a ${rain.maxPop}% chance of rain first, so the projection may not hold.`); continue; }
       recs.push(mk('proactive', t, {
         k: keyOf('proactive', t), title: `Get ahead: burn ban item for the ${dateText(t.meeting)} ${t.body.name}`,
-        why: `KBDI ${kbdiText(k)} and rising about ${trend.slope} a day; projected ${p} by ${dateText(t.meeting)} (estimate, ${trendBasis(trend)}). Request by ${dtText(t.requestBy)}; posting deadline ${dtText(t.postBy)}.${rain.checked ? '' : ' Rain forecast not checked.'}${late(t, false)}`,
+        why: `KBDI ${kbdiText(k)} and rising about ${trend.slope} a day; projected ${p} by ${dateText(t.meeting)} (estimate, ${trendBasis(trend)}). Request by ${dtText(t.requestBy)}; posting deadline ${dtText(t.postBy)}.${rain.checked ? '' : ' Rain forecast not checked.'}${t.tight ? late(t, false) : ''}`,
         agenda: agendaText({ kind: 'adopt', county }), estimate: { projected: p, slope: trend.slope, n: trend.n, basis: trend.basis },
       }));
     }
@@ -327,3 +330,158 @@ export function recommend({ kbdi = null, history = [], rainForecast = null, thre
   }
   return { lines, recs };
 }
+
+// ── the burn ban case: steps, duplicate guard, carry forward, timers ────
+// A case is the burn ban order record (declarations collection, kind
+// 'burnban') with a bbCase object: { target: { meeting, bodyId, body },
+// recKey, why, startedAt, startedBy, mode, renewal, agenda: { sentAt, sentBy },
+// posted: { at, item, link, file, by }, drafted: { at, by }, action: { result,
+// at, vote, by }, signedFile: { id, name, size, type, by, at }, history: [] }.
+// Adoption itself is kept where the order flow already keeps it (signedAt,
+// adoptedAt, number, until) so the clocks and the Firefighting card follow.
+export const STEPS = [
+  { k: 'recommended', label: 'Why a Burn Ban', short: 'Why' },
+  { k: 'request', label: 'Send the Agenda Request', short: 'Agenda Request' },
+  { k: 'posted', label: 'Confirm the Posted Agenda', short: 'Posted Agenda' },
+  { k: 'drafted', label: 'Draft the Order', short: 'Order' },
+  { k: 'action', label: "Record the Court's Action", short: 'Court Action' },
+  { k: 'signed', label: 'Attach the Signed Order', short: 'Signed Order' },
+  { k: 'effect', label: 'Burn Ban in Effect', short: 'In Effect' },
+];
+export const RENEW_WATCH_DAYS = 14;
+const DAYMS = 86400000;
+/** The step a case is on, 0 to 6 (index into STEPS). */
+export function caseStep(d) {
+  const c = d?.bbCase;
+  if (!c) return 0;
+  if (!c.agenda?.sentAt) return 1;
+  if (!c.posted?.at) return 2;
+  if (!c.drafted?.at) return 3;
+  if (!d.signedAt) return 4;
+  if (!c.signedFile?.id) return 5;
+  return 6;
+}
+/** Still being worked: started, not adopted, not ended or deleted. */
+export const caseOpen = (d) => !!d?.bbCase && !d.bbCase.closedAt && !d.signedAt && !d.endedAt && !d.deletedAt;
+/**
+ * The case to reuse instead of starting another: an open case for the same governing body
+ * (whatever meeting it targets, so a recommendation never makes a second one), or a renewal
+ * case for the same order. null when a new case is right.
+ */
+export function findCase(decls = [], { bodyId = '', meeting = null, renewalOf = null } = {}) {
+  const open = decls.filter(d => d.kind === 'burnban' && caseOpen(d) && !d.exercise);
+  const day = meeting ? ymd(toDate(meeting)) : '';
+  return open.find(d => renewalOf && d.bbCase.renewalOf === renewalOf)
+    || open.find(d => d.bbCase.target?.bodyId === bodyId && day && d.bbCase.target?.meeting && ymd(toDate(d.bbCase.target.meeting)) === day)
+    || open.find(d => !renewalOf && !d.bbCase.renewalOf && (d.bbCase.target?.bodyId || '') === (bodyId || ''))
+    || null;
+}
+/** A new case object for a recommendation. */
+export function newCase({ rec = {}, body = null, by = '', now = new Date(), renewalOf = null } = {}) {
+  const b = body ? bodyOf(body) : null;
+  return {
+    target: { meeting: rec.meeting ? toDate(rec.meeting).toISOString() : null, bodyId: b?.id || '', body: b?.name || rec.body || '' },
+    recKey: rec.k || '', kind: rec.kind || 'adopt', why: rec.why || '', startedAt: toDate(now).toISOString(), startedBy: by,
+    mode: 'prohibit', renewal: !!renewalOf || rec.kind === 'renew', renewalOf: renewalOf || null,
+    agenda: null, posted: null, drafted: null, action: null, signedFile: null, history: [],
+  };
+}
+/** The case moved to the next meeting (the first after the current target whose agenda can still be posted) after Not adopted, Tabled or a late posting: back to the agenda request. */
+export function carryForward(c, { body, now = new Date(), reason = '' } = {}) {
+  const b = bodyOf(body), after = c.target?.meeting ? new Date(Math.max(toDate(c.target.meeting).getTime(), toDate(now).getTime())) : toDate(now);
+  const next = nextMeetings(b, after, 8).find(m => postingDeadline(m, b.closed, b.closeTime) > toDate(now)) || nextMeetings(b, after, 1)[0];
+  return {
+    ...c, target: { ...c.target, meeting: next ? next.toISOString() : null, bodyId: b.id, body: b.name },
+    history: [...(c.history || []), { meeting: c.target?.meeting || null, result: c.action?.result || reason || 'carried', vote: c.action?.vote || '', agenda: c.agenda || null, posted: c.posted || null, carriedAt: toDate(now).toISOString() }],
+    agenda: null, posted: null, action: null,
+  };
+}
+/** Deadlines for the case's target meeting: { meeting, requestBy, postBy } from the body as it is now. */
+export function caseDeadlines(c, body) {
+  if (!c?.target?.meeting) return null;
+  const b = bodyOf(body || {}), m = toDate(c.target.meeting);
+  return { meeting: m, requestBy: agendaRequestDeadline(m, b), postBy: postingDeadline(m, b.closed, b.closeTime) };
+}
+/** Was the notice posted in time under 551.043(a)? { ok, deadline, text }. */
+export function postedCheck(postedAt, meeting, body) {
+  const b = bodyOf(body || {}), dl = postingDeadline(meeting, b.closed, b.closeTime), p = toDate(postedAt);
+  if (!Number.isFinite(p.getTime())) return { ok: null, deadline: dl, text: 'Enter when the agenda was posted.' };
+  const ok = p <= dl;
+  return { ok, deadline: dl, text: ok
+    ? `Posted ${dtText(p)}, on or before the deadline of ${dtText(dl)}: meets ${CITE.toma}.`
+    : `Posted ${dtText(p)}, after the deadline of ${dtText(dl)}: this does not meet ${CITE.toma}. Carry the item to the next meeting, or ask the county attorney.` };
+}
+/** Countdown words: "2 d 4 h", "5 h 12 min", "12 min", or "passed". */
+export function countdownText(ms) {
+  if (!Number.isFinite(ms)) return '';
+  if (ms <= 0) return 'passed';
+  const m = Math.floor(ms / 60000), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
+  if (d >= 1) return `${d} d ${h} h`;
+  if (h >= 1) return `${h} h ${mm} min`;
+  return `${Math.max(1, mm)} min`;
+}
+/** Urgency: more than 3 days calm, 1 to 3 days amber, under 24 hours red, passed. */
+export function urgency(ms) {
+  if (!Number.isFinite(ms)) return 'none';
+  if (ms <= 0) return 'passed';
+  if (ms < DAYMS) return 'red';
+  if (ms <= 3 * DAYMS) return 'amber';
+  return 'calm';
+}
+export const URGENCY_COLORS = { calm: '#2ee6a6', amber: '#ffb020', red: '#ff3b5c', passed: '#7d8a9a', none: '#7d8a9a' };
+/** One timer: { k, label, at, ms, text, urgency }. */
+export function timer(k, label, at, now = new Date()) {
+  const t = toDate(at), ms = t.getTime() - toDate(now).getTime();
+  return { k, label, at: t.toISOString(), ms, text: countdownText(ms), urgency: urgency(ms) };
+}
+/** The last meeting before an order ends, and its agenda request and posting deadlines. */
+export function renewalMeeting(ends, body, now = new Date()) {
+  const b = bodyOf(body || {}), e = toDate(ends);
+  const ms = nextMeetings(b, now, 30).filter(m => m < e);
+  const m = ms[ms.length - 1];
+  return m ? { meeting: m, requestBy: agendaRequestDeadline(m, b), postBy: postingDeadline(m, b.closed, b.closeTime) } : null;
+}
+/** The timers for a case: steps 1 to 3 the target meeting; once adopted, the expiry and the renewal request. */
+export function caseTimers(d, body, now = new Date()) {
+  const c = d?.bbCase, out = [];
+  if (!c) return out;
+  if (d.signedAt && !d.endedAt) {
+    const ends = d.until || new Date(toDate(d.signedAt).getTime() + 90 * DAYMS).toISOString();
+    out.push(timer('expiry', 'Order Expires', ends, now));
+    const r = body ? renewalMeeting(ends, body, now) : null;
+    if (r) out.push(timer('renewReq', `Renewal Agenda Request for ${dateText(r.meeting)}`, r.requestBy, now));
+    return out;
+  }
+  if (d.endedAt) return out;
+  const dl = caseDeadlines(c, body);
+  if (!dl) return out;
+  const step = caseStep(d);
+  if (step <= 1) out.push(timer('request', 'Agenda Request Deadline', dl.requestBy, now));
+  if (step <= 2) out.push(timer('post', 'Posting Deadline (551.043)', dl.postBy, now));
+  out.push(timer('meeting', 'Meeting Starts', dl.meeting, now));
+  return out;
+}
+/** The most urgent running timer (soonest not passed), else the latest passed one, else null. */
+export function mostUrgent(timers = []) {
+  const live = timers.filter(t => t.ms > 0).sort((a, b) => a.ms - b.ms);
+  return live[0] || timers.filter(t => t.ms <= 0).sort((a, b) => b.ms - a.ms)[0] || null;
+}
+/**
+ * The renewal watch for an order in effect: from 14 days before it ends, recommend a renewal
+ * when KBDI is still at or above the threshold, or projected to be at expiry.
+ * { show, inWindow, daysLeft, reason, meeting, requestBy, postBy }.
+ */
+export function renewalWatch({ ends, now = new Date(), kbdi = null, history = [], threshold = DEFAULT_THRESHOLD, body = null } = {}) {
+  if (!ends) return { show: false, inWindow: false };
+  const left = toDate(ends) - toDate(now), daysLeft = Math.ceil(left / DAYMS);
+  const inWindow = left > 0 && left <= RENEW_WATCH_DAYS * DAYMS;
+  if (!inWindow) return { show: false, inWindow, daysLeft };
+  if (!kbdi) return { show: false, inWindow, daysLeft, reason: 'KBDI not checked, so no renewal recommendation.' };
+  const k = cleanHistory([kbdi])[0], tr = kbdiTrend(cleanHistory([...(history || []), k]));
+  const proj = tr ? projectKbdi(k, tr.slope, ends) : k.avg, thr = +threshold || DEFAULT_THRESHOLD;
+  const show = k.avg >= thr || proj >= thr;
+  const r = body ? renewalMeeting(ends, body, now) : null;
+  return { show, inWindow, daysLeft, reason: show ? `KBDI ${kbdiText(k)}${k.avg < thr ? `, projected ${proj} by expiry (estimate, ${trendBasis(tr)})` : ''}, threshold ${thr}.` : `KBDI ${kbdiText(k)} is below ${thr} and not projected to reach it.`, ...(r || {}) };
+}
+/** Expiry at most 90 days after adoption (Local Government Code 352.081(d)). */
+export const expiryOk = (adopted, until) => !until || !adopted || toDate(until).getTime() <= toDate(adopted).getTime() + 90 * DAYMS + 60000;

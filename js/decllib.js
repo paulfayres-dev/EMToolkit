@@ -454,8 +454,14 @@ export const banBasis = (d) => { const c = d?.clauses || {}; const c1 = c.bbC1 !
  * follow the choice of (c)(1) drought conditions and/or (c)(2) a public
  * safety hazard finding.
  */
+/** The companion public notice for a burn ban order (the paragraph in the template). */
+export function banNotice(d) {
+  const doc = burnbanDoc(d), i = doc.paras.findIndex(p => p.runs && p.runs[0]?.t === 'PUBLIC NOTICE (companion text)');
+  return i < 0 ? '' : doc.paras.slice(i + 1, i + 3).map(p => p.runs.map(r => r.t).join('')).join('\n\n');
+}
 function burnbanDoc(d) {
-  const w = who(d), t = dateParts(d.signedAt), end = declEnds({ ...d, endedAt: null }), c = d.clauses || {}, basis = banBasis(d);
+  const w0 = who(d), w = d.jurisdiction ? w0 : { ...w0, C: '[County]', place: '[County] County', Place: '[County] County' };
+  const t = dateParts(d.signedAt), end = declEnds({ ...d, endedAt: null }), c = d.clauses || {}, basis = banBasis(d);
   const restricted = (d.restriction || '').trim();
   const title = restricted ? 'ORDER RESTRICTING OUTDOOR BURNING' : 'ORDER PROHIBITING OUTDOOR BURNING';
   const area = d.area || `the unincorporated area of ${w.C} County`;

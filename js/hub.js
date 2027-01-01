@@ -233,7 +233,7 @@ function recsHTML(F) {
   const done = H.doneToday(readJSON(H.DONE_KEY), F.today);
   const bb = BB.homeTasks({ role: F.role, today: F.today, done });
   const list = [...bb.filter(t => t.urgent), ...H.recommend({ role: F.role, hz: F.hz, fire: F.fire, incidents: F.incs.slice(0, 3).map(incidentFacts), notIn: F.notIn, banActive: F.banActive }, done).filter(t => !(bb.length && t.k === 'wf-burnban')), ...bb.filter(t => !t.urgent)];
-  const body = list.length ? `<ul class="hmrec">${list.slice(0, 6).map(t => `<li class="${t.urgent ? 'urg' : ''}${t.incident ? ' inc' : ''}"><a href="${esc(t.href)}"><b>${esc(t.title)}</b><span>${esc(t.why)}</span></a><button type="button" class="hmdone" data-done="${esc(t.k)}" aria-label="Mark done for today: ${esc(t.title)}" title="Done for today">✓</button></li>`).join('')}</ul>${list.length > 6 ? `<p class="hbmore">${list.length - 6} more after these</p>` : ''}`
+  const body = list.length ? `<ul class="hmrec">${list.slice(0, 6).map(t => `<li class="${t.urgent ? 'urg' : ''}${t.incident ? ' inc' : ''}${t.timer ? ` u-${t.timer.urgency}` : ''}"><a href="${esc(t.href)}"><b>${esc(t.title)}</b><span>${esc(t.why)}</span></a><button type="button" class="hmdone" data-done="${esc(t.k)}" aria-label="Mark done for today: ${esc(t.title)}" title="Done for today">✓</button></li>`).join('')}</ul>${list.length > 6 ? `<p class="hbmore">${list.length - 6} more after these</p>` : ''}`
     : `<p class="hmnone">${F.hz.have && !F.hz.stale ? 'Nothing recommended right now.' : 'Nothing to recommend from saved data. <a href="hazards.html">Update hazards</a> so the list can follow them.'}</p>`;
   return `<section class="hmsec"><h2>Recommended Tasks</h2>${body}</section>`;
 }
@@ -298,11 +298,17 @@ function exBannerHTML(F) {
   return `<div class="hmexban" role="note"><b>EXERCISE</b> ${ex ? `EOC exercise status ${esc(levelText(ex.level))}. ` : ''}${exInc.length ? `${plural(exInc.length, 'exercise incident')} open. ` : ''}Exercise records are marked EX and never change real status.</div>`;
 }
 
+/** The burn ban in effect, on top of the home (from the Declarations page or the Firefighting card). */
+function banBannerHTML() {
+  let b = null; try { b = BB.banBanner(); } catch { b = null; }
+  if (!b) return '';
+  return `<a class="hmban" href="${b.id ? `declarations.html?id=${encodeURIComponent(b.id)}` : 'declarations.html#burnban'}"><b>Burn Ban in Effect</b> <span>${esc(b.text.replace(/^Burn ban in effect /, ''))}, ${b.daysLeft} day${b.daysLeft === 1 ? '' : 's'} left</span></a>`;
+}
 function readJSON(k) { try { return JSON.parse(LS.get(k) || 'null'); } catch { return null; } }
 
 function renderHome() {
   const F = facts();
-  $('#home').innerHTML = `${exBannerHTML(F)}${incidentsHTML(F)}<section class="hbrief" aria-label="Today's briefing">${briefingHTML(F)}</section>
+  $('#home').innerHTML = `${exBannerHTML(F)}${banBannerHTML()}${incidentsHTML(F)}<section class="hbrief" aria-label="Today's briefing">${briefingHTML(F)}</section>
     <div class="hmgrid"><div class="hmcol">${recsHTML(F)}${startHTML(F)}${welcomeHTML(F)}${waitingHTML(F)}</div><div class="hmcol">${pinsHTML()}</div></div>`;
   if (!$('#toolsDlg').classList.contains('hidden')) renderPanel();
 }

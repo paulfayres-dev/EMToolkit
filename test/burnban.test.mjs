@@ -96,6 +96,9 @@ r = L.recommend({ ...base, activeBan: { adopted: '2026-10-20T15:00:00Z', ends: '
 const rn = r.recs.find(x => x.kind === 'renew');
 ok(r.lines.some(l => /in effect until January 18, 2027/.test(l)), 'active ban: expiry shown');
 ok(rn && L.ymd(rn.meeting) === '2027-01-12' && /upon expiration of the current order adopted October 20, 2026/.test(rn.agenda), 'expires before the meeting after next and KBDI high: renewal taking effect at expiry');
+r = L.recommend({ ...base, now: at('2027-03-30T12:00'), activeBan: { adopted: '2027-01-12T09:00:00', ends: '2027-04-12T09:00:00' }, history: [], kbdi: { date: '2027-03-30', avg: 640, change: 2 } });
+const rn2 = r.recs.find(x => x.kind === 'renew');
+ok(rn2 && L.ymd(rn2.meeting) === '2027-04-06' && /ask the clerk today/.test(rn2.why), 'renewal: the last meeting before expiry that can still be posted, even when its request deadline passed');
 r = L.recommend({ ...base, activeBan: { adopted: '2026-12-20T15:00:00Z', ends: '2027-03-20T15:00:00Z' }, history: high, kbdi: high[6] });
 ok(r.recs.length === 0, 'active ban with time left: no renewal yet');
 r = L.recommend({ ...base, activeBan: { adopted: '2026-10-20T15:00:00Z', ends: '2027-01-18T15:00:00Z' }, history: flat.map(x => ({ ...x, avg: 300 })), kbdi: { ...flat[6], avg: 300 } });
@@ -138,9 +141,69 @@ ok(/PUBLIC NOTICE/.test(t1) && /tires/.test(t1) && /TEMPLATE FOR COUNTY ATTORNEY
 ok(D.banEndOk('2027-01-12T15:00:00Z', '2027-04-12T15:00:00Z') && !D.banEndOk('2027-01-12T15:00:00Z', '2027-04-13T15:00:00Z'), '90-day validation: day 90 passes, day 91 fails');
 ok(D.declGaps({ kind: 'burnban', jurisdiction: 'Sample', signedAt: '2027-01-12T15:00:00Z', until: '2027-04-20T00:00:00Z' }).some(g => /more than 90 days/.test(g)), 'a later end date is flagged');
 
+
+// ── the burn ban case: steps, duplicates, carry forward, timers ─────────
+const caseAt = (over = {}, d = {}) => ({ kind: 'burnban', id: 'x', ...d, bbCase: { ...L.newCase({ rec: { k: 'bb-proactive:c1:2027-01-12', kind: 'proactive', meeting: at('2027-01-12T09:00'), why: 'w' }, body: court, by: 'Pat Sample', now: NOW }), ...over } });
+ok(L.caseStep({ kind: 'burnban' }) === 0 && L.caseStep(caseAt()) === 1, 'steps: no case is step 1 (index 0); a new case waits for the agenda request');
+ok(L.caseStep(caseAt({ agenda: { sentAt: 'x' } })) === 2 && L.caseStep(caseAt({ agenda: { sentAt: 'x' }, posted: { at: 'y' } })) === 3, 'agenda sent, then posted');
+ok(L.caseStep(caseAt({ agenda: { sentAt: 'x' }, posted: { at: 'y' }, drafted: { at: 'z' } })) === 4, 'order drafted: court action next');
+ok(L.caseStep(caseAt({ agenda: { sentAt: 'x' }, posted: { at: 'y' }, drafted: { at: 'z' } }, { signedAt: '2027-01-12T15:00:00Z' })) === 5, 'adopted: attach the signed order next');
+ok(L.caseStep(caseAt({ agenda: { sentAt: 'x' }, posted: { at: 'y' }, drafted: { at: 'z' }, signedFile: { id: 'f' } }, { signedAt: '2027-01-12T15:00:00Z' })) === 6, 'signed order attached: in effect');
+ok(L.STEPS.map(x => x.label).join('|') === "Why a Burn Ban|Send the Agenda Request|Confirm the Posted Agenda|Draft the Order|Record the Court's Action|Attach the Signed Order|Burn Ban in Effect", 'step names in Title Case');
+const c1 = caseAt();
+ok(L.findCase([c1], { bodyId: 'c1', meeting: at('2027-01-12T09:00') }) === c1, 'duplicate guard: same body and meeting reuses the case');
+ok(L.findCase([c1], { bodyId: 'c1', meeting: at('2027-01-19T09:00') }) === c1, 'duplicate guard: an open case for the same body is reused for a later meeting');
+ok(L.findCase([{ ...c1, signedAt: 'x' }], { bodyId: 'c1', meeting: at('2027-01-12T09:00') }) === null, 'an adopted order is not an open case');
+ok(L.findCase([{ ...c1, bbCase: { ...c1.bbCase, closedAt: 'x' } }], { bodyId: 'c1' }) === null, 'a closed case is not reused');
+ok(L.findCase([c1], { bodyId: 'c1', renewalOf: '2026-10-20T15:00:00Z' }) === null, 'a renewal is a separate case from a new order');
+const cf = L.carryForward({ ...c1.bbCase, agenda: { sentAt: 'a' }, posted: { at: 'b' }, action: { result: 'tabled', vote: '3 to 2' } }, { body: court, now: at('2027-01-12T11:00') });
+ok(L.ymd(new Date(cf.target.meeting)) === '2027-01-19' && !cf.agenda && !cf.posted && !cf.action && cf.history[0].result === 'tabled', 'carry forward: next meeting, back to the agenda request, history kept');
+ok(L.caseStep({ kind: 'burnban', bbCase: cf }) === 1, 'carried case is on the agenda request step');
+const cf2 = L.carryForward(cf, { body: court, now: at('2027-01-19T11:00') });
+ok(L.ymd(new Date(cf2.target.meeting)) === '2027-01-26' && cf2.history.length === 2, 'carry forward again from the 19th: the 26th');
+let pc = L.postedCheck(at('2027-01-06T16:30'), at('2027-01-12T09:00'), court);
+ok(pc.ok && /meets Government Code 551\.043\(a\)/.test(pc.text), 'posted Wednesday 4:30 PM for Tuesday: meets 551.043');
+pc = L.postedCheck(at('2027-01-07T08:00'), at('2027-01-12T09:00'), court);
+ok(pc.ok === false && /does not meet/.test(pc.text) && /next meeting/.test(pc.text) && /county attorney/.test(pc.text), 'posted Thursday for Tuesday: late, with the next meeting and county attorney');
+ok(L.postedCheck(at('2027-01-12T08:00'), at('2027-01-19T09:00'), { ...court, closed: ['2027-01-18'] }).ok === true && L.postedCheck(at('2027-01-13T08:00'), at('2027-01-19T09:00'), { ...court, closed: ['2027-01-18'] }).ok === false, 'holiday Monday moves the posting check earlier');
+const H = 3600000, DY = 24 * H;
+ok(L.countdownText(2 * DY + 4 * H + 5 * 60000) === '2 d 4 h' && L.countdownText(5 * H + 12 * 60000) === '5 h 12 min' && L.countdownText(12 * 60000) === '12 min' && L.countdownText(-1) === 'passed', 'countdown words');
+ok(L.urgency(4 * DY) === 'calm' && L.urgency(3 * DY) === 'amber' && L.urgency(DY + 1) === 'amber' && L.urgency(23 * H) === 'red' && L.urgency(0) === 'passed', 'urgency: calm, amber 1 to 3 days, red under 24 hours, passed');
+ok(L.URGENCY_COLORS.red && L.URGENCY_COLORS.passed, 'urgency colors');
+let tm = L.caseTimers(c1, court, NOW);
+ok(tm.map(t => t.k).join() === 'request,post,meeting' && tm[0].urgency === 'red', 'steps 1 to 3: request, posting and meeting timers; request due today is red');
+ok(L.mostUrgent(tm).k === 'request', 'most urgent: the agenda request');
+tm = L.caseTimers(c1, court, at('2027-01-05T08:00'));
+ok(tm[0].urgency === 'passed' && L.mostUrgent(tm).k === 'post' && L.mostUrgent(tm).urgency === 'amber', 'request passed: grey, and the posting deadline (33 hours) is now the most urgent, amber');
+const sentCase = caseAt({ agenda: { sentAt: 'x' }, posted: { at: 'y' } });
+ok(L.caseTimers(sentCase, court, NOW).map(t => t.k).join() === 'meeting', 'after posting: only the meeting timer');
+const adopted = caseAt({}, { signedAt: '2027-01-12T15:00:00Z', until: '2027-04-12T15:00:00Z' });
+tm = L.caseTimers(adopted, court, at('2027-03-30T12:00'));
+ok(tm[0].k === 'expiry' && tm[0].urgency === 'calm' && tm[1]?.k === 'renewReq' && /April 6/.test(tm[1].label), 'adopted: expiry and the renewal request for the last meeting before expiry');
+ok(L.renewalMeeting('2027-04-12T15:00:00Z', court, at('2027-03-30T12:00')).meeting.getDate() === 6, 'last meeting before expiry');
+const hot = { date: '2027-03-30', avg: 620 };
+let rw = L.renewalWatch({ ends: '2027-04-12T15:00:00Z', now: at('2027-03-20T12:00'), kbdi: hot, body: court });
+ok(!rw.show && !rw.inWindow, 'renewal watch: quiet more than 14 days out');
+rw = L.renewalWatch({ ends: '2027-04-12T15:00:00Z', now: at('2027-03-30T12:00'), kbdi: hot, body: court });
+ok(rw.show && rw.inWindow && rw.daysLeft === 14 && L.ymd(rw.meeting) === '2027-04-06', 'renewal watch at 14 days with KBDI high: recommend, with the meeting');
+rw = L.renewalWatch({ ends: '2027-04-12T15:00:00Z', now: at('2027-03-30T12:00'), kbdi: { date: '2027-03-30', avg: 400 }, history: hist('2027-03-24', 6, 400, 0), body: court });
+ok(!rw.show && /below/.test(rw.reason), 'renewal watch: KBDI low and flat, no renewal');
+rw = L.renewalWatch({ ends: '2027-04-12T15:00:00Z', now: at('2027-03-30T12:00'), kbdi: { date: '2027-03-30', avg: 560, change: 3 }, body: court });
+ok(rw.show && /projected/.test(rw.reason), 'renewal watch: projected to reach the threshold by expiry');
+ok(L.expiryOk('2027-01-12T15:00:00Z', '2027-04-12T15:00:00Z') && !L.expiryOk('2027-01-12T15:00:00Z', '2027-04-13T15:00:00Z'), 'court action: expiry at most 90 days after adoption');
+ok(/order restricting outdoor burning/.test(L.agendaText({ mode: 'restrict', county: 'Sample' })) && /new order prohibiting outdoor burning/.test(L.agendaText({ kind: 'renew', mode: 'prohibit' })), 'agenda wording: prohibit or restrict, new or renewal');
+
+// ── Word document ───────────────────────────────────────────────────────
+const X = await import('../js/docxlib.js');
+const bytes = X.docxBytes(D.buildDoc({ kind: 'burnban', jurisdiction: '', signedAt: null }));
+const str = new TextDecoder().decode(bytes);
+ok(bytes[0] === 0x50 && bytes[1] === 0x4b && /word\/document\.xml/.test(str) && /\[Content_Types\]\.xml/.test(str), '.docx is a zip with word/document.xml');
+ok(/\[COUNTY\] COUNTY, TEXAS/.test(str) && /352\.081/.test(str), 'document.xml has the county blank and the 352.081 citation');
+ok(X.crc32(new TextEncoder().encode('123456789')) === 0xcbf43926, 'zip CRC-32');
+
 // ── house rules ─────────────────────────────────────────────────────────
 const fs = await import('node:fs');
-const src = ['js/burnbanlib.js', 'js/burnban.js'].map(f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')).join('');
+const src = ['js/burnbanlib.js', 'js/burnban.js', 'js/bbcase.js', 'js/docxlib.js', 'js/filestore.js'].map(f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')).join('');
 ok(!/\u2014/.test(src) && !/\u2014/.test(t1), 'no em dashes');
 
 console.log(fail ? `\n${fail} FAILED` : '\nAll burn ban tests passed');
