@@ -23,7 +23,10 @@ import { addBoundaries, BOUNDARY_GROUPS, layerPanel } from './maplayers.js';
 import { attachAddFacility } from './addfacility.js';
 import { addBurnBans, burnBanGroup, banPopup, BAN_COLOR } from './bbanlayer.js';
 import { activeBan, county as banCounty } from './burnban.js';
-import { autoSync } from './facilities.js';
+import { autoSync, loadFacilities } from './facilities.js';
+import { addLifelines, lifelineGroup, lifelinePopup } from './lifelayer.js';
+import { lifelinesNow, LL_STATUS } from './sitreplib.js';
+import { currentIncident } from './shell.js';
 
 mountShell({ module: 'sa' });
 const $ = (s, r = document) => r.querySelector(s);
@@ -261,6 +264,11 @@ attachAddFacility(map, { defaultCat: 'eoc' });
 autoSync();
 let ready = false, LP = null;
 // Texas A&M Forest Service county burn bans, with this agency's own order over its county.
+// Facilities colored by their lifeline's status for the current incident.
+const LIFE = lifelineGroup({ getData: () => { const inc = currentIncident(); return { facilities: loadFacilities(), now: inc ? lifelinesNow(store.list('lifelines', r => r.incidentId === inc.id)) : {}, incidentName: inc?.name || '' }; }, onData: () => renderLegend() });
+const redrawLife = () => { if (ready && map.getLayer('life') && map.getLayoutProperty('life', 'visibility') !== 'none') LIFE.redraw(map); };
+store.on('lifelines', redrawLife); store.on('incidents', redrawLife); store.on('settings', redrawLife);
+window.addEventListener('storage', (e) => { if (/facilities/.test(e.key || '')) redrawLife(); });
 const BB = burnBanGroup({ getLocal: () => ({ myCounty: banCounty(), local: activeBan() }), onData: () => renderLegend() });
 const GROUPS = [
   { id: 'radar', label: 'Radar', swatch: '#2ee6a6', layers: ['radar'], section: 'Hazards' },
@@ -273,6 +281,7 @@ const GROUPS = [
   { id: 'gauge', label: 'River gauges at action stage or above', swatch: '#ff9f1c', layers: ['gauge'], section: 'Hazards', on: true },
   { id: 'quake', label: 'Earthquakes nearby', swatch: '#ff3b5c', layers: ['quake'], section: 'Hazards', on: true },
   { id: 'ops', label: 'Toolkit items (incidents, closures, sites)', swatch: '#4cc9f0', layers: ['ops-area', 'ops-area-l', 'ops-pt'], section: 'Operations', on: true },
+  LIFE,
   ...transportGroups({ on: S.esf === 1 ? ['tr-tfr', 'tr-rail', 'tr-air'] : [] }),
   { id: 'area', label: 'Your area', swatch: '#ffffff', line: true, layers: ['area'], section: 'Boundaries', on: true },
   ...BOUNDARY_GROUPS.map(g => ({ ...g, on: g.id === 'bd-county' })),
@@ -298,6 +307,7 @@ map.on('load', () => {
   map.addLayer({ id: 'quake', type: 'circle', source: 'quake', paint: { 'circle-radius': ['interpolate', ['linear'], ['get', 'mag'], 2.5, 4, 5, 10, 7, 22], 'circle-color': '#ff3b5c', 'circle-opacity': 0.7, 'circle-stroke-color': '#04070b', 'circle-stroke-width': 1 } });
   map.addLayer({ id: 'ops-pt', type: 'circle', source: 'ops', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 8, 'circle-color': ['get', 'color'], 'circle-stroke-color': '#04070b', 'circle-stroke-width': 2 } });
   addBurnBans(map, { before: 'otlk' });
+  addLifelines(map);
   addBoundaries(map);
   addTransport(map, { before: 'area' });
   LP = layerPanel(map, { key: 'sa', groups: GROUPS });
@@ -342,6 +352,7 @@ function renderLegend() {
   const on = (id) => !LP || LP.isOn(id);
   const cats = drawn.otlk;
   if (on('otlk')) it.push(...Object.entries(H.SPC_CAT).filter(([k]) => cats.has(k)).map(([, c]) => [c.fill, c.term]));
+  if (on('life') && LIFE.state.counts?.total) for (const k of ['unstable', 'stabilizing', 'stable', 'unknown']) if (LIFE.state.counts[k]) it.push([LL_STATUS[k].color, `Lifeline ${k === 'unknown' ? 'Not Assessed' : LL_STATUS[k].label} (${LIFE.state.counts[k]} ${LIFE.state.counts[k] === 1 ? 'facility' : 'facilities'})`]);
   if (on('bban') && BB.state.counts?.banned) it.push([BAN_COLOR, `Burn Ban in Effect (${BB.state.counts.banned} counties)`]);
   const fcs = drawn.fwo;
   if (on('fwo')) it.push(...Object.entries(H.FIRE_CAT).filter(([k]) => fcs.has(k)).map(([, c]) => [c.fill, `Fire weather: ${c.term}`]));
@@ -351,7 +362,7 @@ function renderLegend() {
 }
 map.on('click', (e) => {
   if (S.place) { const r = S.place; S.place = false; map.getCanvas().style.cursor = ''; $('#placing').classList.add('hidden'); if (typeof r === 'function') { r(+e.lngLat.lat.toFixed(4), +e.lngLat.lng.toFixed(4)); return; } setMyChoice({ kind: 'point', lat: +e.lngLat.lat.toFixed(4), lon: +e.lngLat.lng.toFixed(4), label: 'Picked on the map', radius: typeof r === 'number' ? r : 25, buffer: typeof r === 'number' ? r : 25 }); loadArea(); return; }
-  const layers = ['ops-pt', 'ops-area', 'warn', 'watch', 'gauge', 'quake', 'cone', 'otlk', 'fwo', 'bban', ...TRANSPORT_POPUP_LAYERS].filter(l => map.getLayer(l) && map.getLayoutProperty(l, 'visibility') !== 'none');
+  const layers = ['ops-pt', 'ops-area', 'warn', 'watch', 'gauge', 'quake', 'cone', 'otlk', 'fwo', 'bban', 'life', ...TRANSPORT_POPUP_LAYERS].filter(l => map.getLayer(l) && map.getLayoutProperty(l, 'visibility') !== 'none');
   const fs = map.queryRenderedFeatures(e.point, { layers }); if (!fs.length) return;
   const html = [...new Set(fs.map(f => { const p = f.properties, L = f.layer.id;
     if (L.startsWith('ops')) return `<b>${esc(p.title)}</b>${p.detail ? `<br>${esc(p.detail)}` : ''}${p.href ? `<br><a href="${esc(p.href)}">Open →</a>` : ''}`;
@@ -363,6 +374,7 @@ map.on('click', (e) => {
     if (L.startsWith('tr-')) return transportPopup(f);
     if (L === 'otlk') return `<b>SPC Day 1: ${esc(H.SPC_CAT[p.LABEL]?.term || p.LABEL)}</b>${H.SPC_MEANS[p.LABEL] ? `<br>${esc(H.SPC_MEANS[p.LABEL])}` : ''}`;
     if (L === 'bban') return banPopup(p, { fetchedAt: BB.state.fetchedAt });
+    if (L === 'life') return lifelinePopup(p);
     if (L === 'fwo') return `<b>SPC Day 1 fire weather: ${esc(p.term)}</b><br>${esc(H.FIRE_CAT[p.cat]?.means || '')}`;
     return ''; }))].slice(0, 4).join('<hr>');
   new maplibregl.Popup({ maxWidth: '320px' }).setLngLat(e.lngLat).setHTML(html).addTo(map);
