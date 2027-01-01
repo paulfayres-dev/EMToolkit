@@ -785,7 +785,7 @@ function setTab(t) {
   if (t === 'assign') renderAssign();
 }
 function setMob(m) {
-  document.body.classList.remove('mob-feed', 'mob-people', 'mob-org', 'mob-assign', 'mob-plan', 'mob-forms');
+  document.body.classList.remove('mob-feed', 'mob-people', 'mob-org', 'mob-assign', 'mob-plan', 'mob-radio', 'mob-forms');
   document.body.classList.add(`mob-${m}`);
   $$('.mobtabs [data-mob]').forEach(b => b.classList.toggle('on', b.dataset.mob === m));
   if (m !== 'feed') setTab(m);
