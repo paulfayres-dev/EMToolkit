@@ -64,7 +64,7 @@ async function mfaGo() {
 function switchNote() {
   const on = G.EMT_REQUIRE_LOGIN;
   return `<div class="adswitch ${on ? 'on' : 'off'}"><b>Sign-in required: ${on ? 'On' : 'Off'}</b>
-    <span>${on ? 'Every toolkit page asks people to sign in. ?local=1 is ignored.' : 'Toolkit pages still open without sign-in. Only Your account and this console need it. ?local=1 skips sign-in and the server entirely.'}</span>
+    <span>${on ? 'Every toolkit page asks people to sign in, and a new account sets up its profile (name and title) first. ?local=1 is ignored. The public report form, department check-in links, invite and password reset pages stay open. On localhost the switch is off so pages can be tested.' : 'Toolkit pages still open without sign-in. Only Your account and this console need it. ?local=1 skips sign-in and the server entirely.'}</span>
     <details><summary>How to switch it ${on ? 'off' : 'on'}</summary><p>In <code>js/authgate.js</code>, change <code>export const EMT_REQUIRE_LOGIN = ${on ? 'true' : 'false'};</code> to <code>${on ? 'false' : 'true'}</code>, then publish the site. ${on ? '' : 'Before you do, make sure every person who uses the toolkit has an account (an invite link) and that Auth email and redirect URLs are set (see README, Accounts).'}</p></details></div>`;
 }
 function renderFrame() {

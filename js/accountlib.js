@@ -104,6 +104,16 @@ export const inviteLink = (base, token) => `${siteBase(base)}accept.html?t=${enc
 /** Memberships that give access: active, in an active agency. */
 export const usable = (memberships) => (memberships || []).filter(m => m.status === 'active' && m.agency_status === 'active');
 
+/** A profile is set up when it has a name and a title or position (2 to 120 characters each). */
+export function profileProblems(p) {
+  const out = [], n = String(p?.display_name || '').trim(), t = String(p?.title || '').trim();
+  if (n.length < 2) out.push('Type your full name.');
+  if (t.length < 2) out.push('Type your title or position.');
+  if (n.length > 120 || t.length > 120) out.push('Keep each answer to 120 characters.');
+  return out;
+}
+export const profileComplete = (p) => !profileProblems(p).length;
+
 /**
  * What the sign-in gate does with a page.
  *   require  login is required (EMT_REQUIRE_LOGIN, a page that always needs it, or the test hook)
@@ -113,18 +123,23 @@ export const usable = (memberships) => (memberships || []).filter(m => m.status 
  *   access   my_access() from the server, or null
  *   offline  the server could not be reached to check
  *   allowUnlinked  the page works for any signed-in account (the Account page)
- * Returns 'local' | 'open' | 'signin' | 'mfa' | 'offline' | 'error' | 'notlinked' | 'pending' | 'suspended'.
+ *   profile  the account's profile row; an unfinished one gives 'profile' (set it up first)
+ * Returns 'local' | 'open' | 'signin' | 'mfa' | 'offline' | 'error' | 'notlinked' | 'pending' | 'suspended' | 'profile'.
  * 'offline' opens the page with a note (a signed-in device in the field keeps working);
  * 'error' (the server answered, but not with access) shows the error with Try again.
  */
-export function gateDecision({ require, local, session, aal, access, offline, allowUnlinked } = {}) {
+export function gateDecision({ require, local, session, aal, access, offline, allowUnlinked, profile } = {}) {
   if (!require) return local ? 'local' : 'open';
   if (!session) return 'signin';
   if (aal && aal.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') return 'mfa';
   if (!access) return offline ? 'offline' : 'error';
-  if (access.developer || allowUnlinked) return 'open';
+  // profile: the account's profile row, or undefined when it could not be read (then it does not block).
+  // The Account page (allowUnlinked) stays open so the person can fix it there.
+  const open = () => (!allowUnlinked && profile !== undefined && !profileComplete(profile) ? 'profile' : 'open');
+  if (allowUnlinked) return 'open';
+  if (access.developer) return open();
   const m = access.memberships || [];
-  if (usable(m).length) return 'open';
+  if (usable(m).length) return open();
   if (m.some(x => x.status === 'active')) return 'suspended';
   if (m.some(x => x.status === 'pending')) return 'pending';
   return 'notlinked';

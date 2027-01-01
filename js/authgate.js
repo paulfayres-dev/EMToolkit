@@ -4,11 +4,13 @@
 // toolkit: a developer, or an active member of an active agency.
 //
 // The switch is EMT_REQUIRE_LOGIN below.
-//   false (now): pages open without sign-in, as they always have. A signed-in
+//   false:       pages open without sign-in, as they always have. A signed-in
 //                person still sees who they are, their agency and Sign out in
 //                the header. ?local=1 skips every server call (today's
 //                behavior exactly).
-//   true:        every toolkit page asks for sign-in. ?local=1 is ignored.
+//   true (now):  every toolkit page asks for sign-in. ?local=1 is ignored.
+//                A signed-in account whose profile (name, title) is not set up
+//                sees the profile screen first.
 // To switch: set EMT_REQUIRE_LOGIN = true in this file and publish the site.
 // Pages that always need sign-in (Account, Developer console) pass force.
 //
@@ -18,16 +20,19 @@
 // toolkit's screens.
 import * as C from './cloud.js';
 import { esc } from './store.js';
-import { gateDecision, usable, ROLE_LABEL, emailOk } from './accountlib.js';
+import { gateDecision, usable, ROLE_LABEL, emailOk, profileProblems } from './accountlib.js';
 import * as MFA from './mfa.js';
 
 /** The switch. false: pages open without sign-in. true: every toolkit page asks for it. */
-export const EMT_REQUIRE_LOGIN = false;
+export const EMT_REQUIRE_LOGIN = true;
 
-const st = { required: false, allowUnlinked: false, decision: null, session: null, access: null, aal: null, error: null, busy: false, painters: new Set(), ready: null, listening: false };
+const st = { profile: undefined, required: false, allowUnlinked: false, decision: null, session: null, access: null, aal: null, error: null, busy: false, painters: new Set(), ready: null, listening: false };
 
-/** Login is required: the switch, or the test hook (which can only make the gate stricter). */
-export function loginRequired() { return EMT_REQUIRE_LOGIN || globalThis.__EMT_TEST_REQUIRE_LOGIN === true; }
+/** Login is required: the switch (off on localhost), or the test hook. */
+// On this computer (localhost) the switch is off so pages can be built and tested;
+// a test turns the gate on with globalThis.__EMT_TEST_REQUIRE_LOGIN = true.
+const localDev = () => typeof location !== 'undefined' && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+export function loginRequired() { return globalThis.__EMT_TEST_REQUIRE_LOGIN === true || (EMT_REQUIRE_LOGIN && !localDev()); }
 /** The gate's current state: decision, session, access (from the server), aal. */
 export function state() { return st; }
 /** Resolves when the first check is done. */
@@ -63,8 +68,13 @@ async function check() {
   if (st.session) {
     st.aal = await MFA.level().catch(() => null);
     try { st.access = await C.access({ fresh: true }); } catch (e) { st.error = e; offline = isNetwork(e); }
+    // The profile: undefined when it cannot be read (then it does not block the page).
+    st.profile = undefined;
+    if (st.access && !(st.aal && st.aal.nextLevel === 'aal2' && st.aal.currentLevel !== 'aal2')) {
+      try { st.profile = (await C.select('profiles', q => q.eq('user_id', st.session.user.id)))[0] || {}; } catch { st.profile = undefined; }
+    }
   }
-  st.decision = gateDecision({ require: st.required, session: st.session, aal: st.aal, access: st.access, offline, allowUnlinked: st.allowUnlinked });
+  st.decision = gateDecision({ require: st.required, session: st.session, aal: st.aal, access: st.access, offline, allowUnlinked: st.allowUnlinked, profile: st.profile });
   if (['open', 'offline', 'local'].includes(st.decision)) reveal(); else show(st.decision);
   if (!st.access?.developer && C.viewAs()) C.setViewAs(null);   // never honored for anyone else
   banner();
@@ -146,11 +156,21 @@ function show(screen, { optional = false, note = '' } = {}) {
       <p>You asked to join ${esc((st.access?.memberships || []).filter(m => m.status === 'pending').map(m => m.name).join(', '))}. An admin of that agency has to approve you, or send you an invite link.</p>${out}`,
     suspended: () => `<h1 id="emtGateT">Your agency's access is paused</h1>${who}
       <p>${esc((st.access?.memberships || []).filter(m => m.status === 'active').map(m => m.name).join(', '))} is suspended in EM Toolkit, so its members cannot sign in to it. Contact your agency's leadership or the EM Toolkit developer.</p>${out}`,
+    profile: () => `<h1 id="emtGateT">Set up your profile</h1>${who}
+      <p>Before you use EM Toolkit, tell the people you work with who you are. Your name and title show on your work, messages and the agency roster.</p>
+      <form class="emtform" data-g="profform" novalidate>
+        <label>Full name<input id="emtPName" autocomplete="name" maxlength="120" required value="${esc(st.profile?.display_name || '')}"></label>
+        <label>Title or position<input id="emtPTitle" autocomplete="organization-title" maxlength="120" required placeholder="Fire Marshal; EM Coordinator; Firefighter" value="${esc(st.profile?.title || '')}"></label>
+        <button class="primary" type="submit" id="emtPSave">Save and Continue</button>
+      </form>
+      <p class="emtmsg" id="emtMsg" role="status"></p>
+      <p class="emtsmall">You can change these later on Your Account.</p>
+      <div class="emtbtns"><button data-g="signout">Sign out</button></div>`,
     error: () => `<h1 id="emtGateT">Could not check your access</h1>${who}
       <p class="emtnote">${esc(st.error?.message || 'The server did not answer.')}</p>${out}`,
   }[screen]();
   g.innerHTML = `<div class="emtcard">${LOGO}${body}</div>`;
-  setTimeout(() => (g.querySelector('#emtEmail') || g.querySelector('#emtMfaCode') || g.querySelector('button'))?.focus(), 0);
+  setTimeout(() => (g.querySelector('#emtEmail') || g.querySelector('#emtPName') || g.querySelector('#emtMfaCode') || g.querySelector('button'))?.focus(), 0);
 }
 const msg = (t, err) => { const m = document.getElementById('emtMsg') || document.getElementById('emtMfaErr'); if (m) { m.textContent = t; m.classList.toggle('err', !!err); } };
 
@@ -175,6 +195,7 @@ function onKey(e) {
   if (e.key === 'Escape' && document.getElementById('emtGate')?.dataset.optional) document.getElementById('emtGate').remove();
 }
 document.addEventListener('submit', async (e) => {
+  if (e.target.matches?.('form[data-g="profform"]')) { e.preventDefault(); saveProfile(); return; }
   if (!e.target.matches?.('form[data-g="pwform"]')) return;
   e.preventDefault();
   const email = document.getElementById('emtEmail').value.trim(), pw = document.getElementById('emtPw').value;
@@ -187,6 +208,18 @@ document.addEventListener('submit', async (e) => {
     done();
   } catch (er) { msg(er.message, true); st.busy = false; } finally { btn.disabled = false; }
 });
+async function saveProfile() {
+  const p = { display_name: document.getElementById('emtPName').value.trim(), title: document.getElementById('emtPTitle').value.trim() };
+  const probs = profileProblems(p);
+  if (probs.length) { msg(probs.join(' '), true); return; }
+  const btn = document.getElementById('emtPSave'); btn.disabled = true;
+  const uid = st.session?.user?.id;
+  try {
+    try { await C.update('profiles', { user_id: uid }, p); }
+    catch (er) { if (!/Not saved/.test(er.message)) throw er; await C.insert('profiles', { user_id: uid, ...p }); }
+    location.reload();
+  } catch (er) { msg(er.message, true); btn.disabled = false; }
+}
 async function mfaGo() {
   const code = document.getElementById('emtMfaCode')?.value;
   st.busy = true;

@@ -64,6 +64,16 @@ ok(L.gateDecision({ require: true, local: true }) === 'signin', 'gate: ?local=1 
 ok(L.gateDecision({ require: true, session: {}, aal: { currentLevel: 'aal1', nextLevel: 'aal2' } }) === 'mfa', 'gate: enrolled MFA asks for the code');
 ok(L.gateDecision({ require: true, session: {}, access: { memberships: [m('active', 'active')] } }) === 'open', 'gate: active member in an active agency');
 ok(L.gateDecision({ require: true, session: {}, access: { memberships: [] } }) === 'notlinked', 'gate: no membership: not linked');
+{ const act = { memberships: [m('active', 'active')] }, good = { display_name: 'Pat Sample', title: 'Fire Marshal' };
+  ok(L.gateDecision({ require: true, session: {}, access: act, profile: {} }) === 'profile', 'gate: profile not set up: set it up first');
+  ok(L.gateDecision({ require: true, session: {}, access: act, profile: { display_name: 'Pat Sample', title: '' } }) === 'profile', 'gate: a name without a title is not set up');
+  ok(L.gateDecision({ require: true, session: {}, access: act, profile: good }) === 'open', 'gate: profile set up: open');
+  ok(L.gateDecision({ require: true, session: {}, access: act }) === 'open', 'gate: profile could not be read: does not block');
+  ok(L.gateDecision({ require: true, session: {}, access: act, profile: {}, allowUnlinked: true }) === 'open', 'gate: the Account page stays open to fix the profile');
+  ok(L.gateDecision({ require: true, session: {}, access: { developer: true }, profile: {} }) === 'profile', 'gate: the developer sets up a profile too');
+  ok(L.gateDecision({ require: true, session: {}, access: { memberships: [] }, profile: {} }) === 'notlinked', 'gate: not linked comes before the profile');
+  ok(L.gateDecision({ require: false, session: {}, access: act, profile: {} }) === 'open', 'gate: login not required: the profile does not block');
+  ok(L.profileProblems({ display_name: 'P', title: 'x' }).length === 2 && L.profileComplete(good), 'profile: 2 characters or more for name and title'); }
 ok(L.gateDecision({ require: true, session: {}, access: { memberships: [m('active', 'suspended')] } }) === 'suspended', 'gate: suspended agency');
 ok(L.gateDecision({ require: true, session: {}, access: { memberships: [m('pending', 'active')] } }) === 'pending', 'gate: asked to join, waiting');
 ok(L.gateDecision({ require: true, session: {}, access: { memberships: [m('removed', 'active')] } }) === 'notlinked', 'gate: removed: not linked');

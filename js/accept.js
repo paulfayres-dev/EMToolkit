@@ -18,7 +18,7 @@
 import { esc } from './store.js';
 import * as C from './cloud.js';
 import * as M from './mfa.js';
-import { inviteStateText, passwordProblems, passwordStrength, ROLE_LABEL, emailOk } from './accountlib.js';
+import { inviteStateText, passwordProblems, passwordStrength, ROLE_LABEL, emailOk, profileProblems } from './accountlib.js';
 
 const token = new URLSearchParams(location.search).get('t') || '';
 const $ = (s) => document.querySelector(s);
@@ -75,7 +75,8 @@ function renderChoice(note = '') {
   view(`${head()}<div class="acchoice">
     <div class="acsec" id="secNew"><h2>New to EM Toolkit</h2>
       <form class="acform" id="fNew" novalidate>
-        <label>Your name<input id="nwName" autocomplete="name" maxlength="120"></label>
+        <label>Your full name<input id="nwName" autocomplete="name" maxlength="120"></label>
+        <label>Title or position<input id="nwTitle" autocomplete="organization-title" maxlength="120" placeholder="Fire Marshal; EM Coordinator; Firefighter"></label>
         ${pwFields('nw', { agency: S.info.agency_name })}
         <button class="primary" type="submit">Create my account and join</button><p class="acmsg" id="nwMsg" role="alert"></p></form>
       <p class="hint">Your account uses the invited email (${esc(S.info.email_masked)}). You sign in with it and this password.</p></div>
@@ -100,12 +101,16 @@ function done() {
 async function createAccount() {
   let pw; try { pw = readPw('nw'); } catch (er) { msg('nwMsg', er.message); return; }
   const name = $('#nwName').value.trim();
-  if (name.length < 2) { msg('nwMsg', 'Type your name.'); return; }
+  const title = $('#nwTitle').value.trim();
+  const probs = profileProblems({ display_name: name, title });
+  if (probs.length) { msg('nwMsg', probs.join(' ')); return; }
   let r;
   try { r = await C.fn('accept-invite', { token, password: pw, name }, { anon: true }); } catch { r = { status: 0, body: null }; }
   if (r.status === 200 && r.body?.ok) {
     try { await C.signInPassword(r.body.email, pw); } catch (e) { msg('nwMsg', `Your account is made and joined, but signing in failed: ${e.message} Sign in from the toolkit.`); return; }
     C.setAgency(r.body.agency_id);
+    // The profile: the server saved the name; add the title. If this fails, the toolkit asks for it at sign-in.
+    try { const u = (await C.session())?.user?.id; if (u) await C.update('profiles', { user_id: u }, { display_name: name, title }); } catch { /* asked again at sign-in */ }
     done();
   } else if (r.body?.code === 'account_exists') {
     renderChoice('This email already has an account. Sign in here to accept the invite.');
