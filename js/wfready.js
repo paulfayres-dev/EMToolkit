@@ -102,14 +102,18 @@ const forecastLevel = () => { const lv = S.wx?.nf?.values?.level; return lv && !
 function autoDanger() {
   const lv = forecastLevel(); if (!lv) return;
   const cur = WS().nfdrs, src = `${lv.source}${lv.note ? ` (${lv.note})` : ''}, valid ${lv.valid}`;
-  if (cur?.date === deviceToday() && cur.i === lv.n - 1 && cur.setBy === 'auto' && cur.src === src) return;
-  store.saveSettings({ wildland: { ...WS(), nfdrs: { i: lv.n - 1, date: deviceToday(), src, setBy: 'auto' } } });
+  const lo = Number.isInteger(lv.lo) && lv.lo < lv.n ? lv.lo - 1 : null;
+  if (cur?.date === deviceToday() && cur.i === lv.n - 1 && (cur.lo ?? null) === lo && cur.setBy === 'auto' && cur.src === src) return;
+  store.saveSettings({ wildland: { ...WS(), nfdrs: { i: lv.n - 1, lo, date: deviceToday(), src, setBy: 'auto' } } });
 }
 function renderWx() {
   const X = S.wx, m = cat(), lv = forecastLevel();
   const saved = WS().nfdrs, auto = saved?.date === deviceToday() && saved.setBy === 'auto';
   const cm = X.nf?.countyMax;
-  const dangerSrc = m.dangerIdx == null ? '' : auto ? (cm ? `Highest in ${esc(cm.county)} County, Texas A&M Forest Service forecast` : `from ${esc(saved.src || 'the forecast')}`) : saved?.date === deviceToday() ? 'picked by hand while the forecast was not available' : 'from the shared fire danger rating';
+  const lo = auto && Number.isInteger(saved.lo) && saved.lo < m.dangerIdx ? saved.lo : null;
+  const dangerChip = m.dangerIdx == null ? '' : lo == null ? `<b class="fdchip" style="--dc:${L.NFDRS.colors[m.dangerIdx]}"><i class="dot" aria-hidden="true"></i>${esc(m.danger)}</b>`
+    : `<b class="fdchip" style="--dc:${L.NFDRS.colors[m.dangerIdx]}"><i class="dot" aria-hidden="true" style="background:${L.NFDRS.colors[lo]}"></i><i class="dot" aria-hidden="true"></i>${esc(L.NFDRS.levels[lo])} - ${esc(m.danger)}</b>`;
+  const dangerSrc = m.dangerIdx == null ? '' : auto ? (cm ? `Across ${esc(cm.county)} County, Texas A&M Forest Service forecast${lo != null ? `. The plan uses the highest, ${esc(m.danger)}` : ''}` : `from ${esc(saved.src || 'the forecast')}`) : saved?.date === deviceToday() ? 'picked by hand while the forecast was not available' : 'from the shared fire danger rating';
   // Hand picking only while no forecast answered for today.
   const manual = !X.loading && !lv;
   const lvBtns = L.NFDRS.levels.map((n, i) => `<button type="button" class="small${m.dangerIdx === i ? ' on' : ''}" data-danger="${i}" aria-pressed="${m.dangerIdx === i}" style="--dc:${L.NFDRS.colors[i]}"><i class="dot" aria-hidden="true"></i>${esc(n)}</button>`).join('');
@@ -121,7 +125,7 @@ function renderWx() {
       <div class="wxk">Plan category</div><div class="wxv">${m.category ? esc(m.category) : `<span class="muted">${X.loading ? 'Checking the fire danger forecast…' : 'Waiting for today\'s fire danger'}</span>`}</div>
       ${m.reasons.length ? `<div class="small">Raised: ${esc(m.reasons.join('; '))}</div>` : ''}${m.response?.note ? `<div class="small muted">${esc(m.response.note)}</div>` : ''}
       <div class="small muted">${esc(plan().name)}</div></div>
-    <div class="wxrow"><span class="wxk">Fire danger</span><span>${m.danger ? `<b class="fdchip" style="--dc:${L.NFDRS.colors[m.dangerIdx]}"><i class="dot" aria-hidden="true"></i>${esc(m.danger)}</b> <span class="muted small">${dangerSrc}</span>` : `<span class="muted">${X.loading ? 'Checking the forecast…' : 'Not available yet'}</span>`}</span></div>
+    <div class="wxrow"><span class="wxk">Fire danger</span><span>${m.danger ? `${dangerChip} <span class="muted small">${dangerSrc}</span>` : `<span class="muted">${X.loading ? 'Checking the forecast…' : 'Not available yet'}</span>`}</span></div>
     ${manual ? `<p class="small warn">The fire danger forecast did not load for today. Pick the level by hand until it does; the forecast replaces it when it answers.</p><div class="wxlv" role="group" aria-label="Pick today's fire danger by hand">${lvBtns}</div>` : ''}
     <div class="wxrow"><span class="wxk">NWS</span><span>${rf}${X.watch ? `<br><b>Fire Weather Watch</b>${X.watch.ends ? ` until ${esc(dhm(X.watch.ends))}` : ''}` : ''}</span></div>
     <div class="wxrow"><span class="wxk">Red flag check</span><span>${X.loading ? 'Checking…' : !X.hours?.length ? 'Forecast not available' : met.length ? `<b class="bad">Met</b> ${met.length} of the next 24 h (from ${esc(hm(met[0].t))})` : near.length ? `<b class="warn">Approaching</b> ${near.length} of the next 24 h (from ${esc(hm(near[0].t))})` : 'Not met in the next 24 h'}<br><span class="muted small">RH 30% or less with wind 20 mph or more. A Toolkit check; only an NWS warning raises the plan.</span></span></div>

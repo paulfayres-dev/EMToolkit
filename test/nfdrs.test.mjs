@@ -310,6 +310,8 @@ await t('county lookup: outline, then one multipoint identify; the highest is re
   const mem = {}, storage = { getItem: (k) => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; }, removeItem: (k) => { delete mem[k]; } };
   const r = await N.tfsCountyLevel('Sample County', { fetch, storage, proxy: null });
   assert.equal(r.n, 5); assert.equal(r.label, 'Extreme'); assert.equal(r.county, 'Sample');
+  assert.equal(r.lo, 1); assert.equal(r.range, 'Low - Extreme');
+  assert.equal(N.rangeText(2, 2), 'Moderate'); assert.equal(N.rangeText(1, 2), 'Low - Moderate');
   assert.ok(/NAME%3D'Sample'|NAME%3D%27Sample%27/.test(urls[0]), urls[0]);
   assert.ok(/esriGeometryMultipoint/.test(urls[1]) && /layers=all:14/.test(urls[1]));
 });

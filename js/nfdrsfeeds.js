@@ -441,6 +441,8 @@ export function gridInside(rings, max = 80) {
   }
   return pts.length ? pts : [[+((a + c) / 2).toFixed(4), +((b + d) / 2).toFixed(4)]];
 }
+/** "Low" when one level covers the county, else "Low - Moderate" from lowest to highest. */
+export const rangeText = (lo, hi) => (!lo || lo === hi ? levelName(hi) : `${levelName(lo)} - ${levelName(hi)}`);
 /** One Texas county's outline from the TFS county layer: { county, rings }. */
 export function tfsCountyShape(county, o) {
   const c = String(county || '').replace(/\s+county$/i, '').trim();
@@ -467,7 +469,8 @@ export async function tfsCountyLevel(county, o) {
   const url = `${TFS_MS}/identify?geometry=${geom}&geometryType=esriGeometryMultipoint&sr=4326&layers=all:${LAYER.level}&tolerance=1&mapExtent=${a},${b},${c},${d}&imageDisplay=400,400,96&returnGeometry=false&f=json`;
   const r = await getSource(o, { src: 'twcgis-countymax', label: SRC.tfsMap, url, parse: parseCountyLevels, ttl: TTL.twcgis, key: cacheKey('twcgis-countymax', { c: sh.data.county.toLowerCase() }) });
   if (!r.data.n) throw new Error(`the TFS fire danger map has no level in ${sh.data.county} County`);
-  return { county: sh.data.county, n: r.data.n, label: levelName(r.data.n), counts: r.data.counts, rated: r.data.rated, points: pts.length, date: r.data.date, at: r.at, via: r.via };
+  const lo = Math.min(...Object.keys(r.data.counts).map(Number));
+  return { county: sh.data.county, n: r.data.n, lo, label: levelName(r.data.n), range: rangeText(lo, r.data.n), counts: r.data.counts, rated: r.data.rated, points: pts.length, date: r.data.date, at: r.at, via: r.via };
 }
 /** TFS station forecast layer 12, with coordinates. */
 export function tfsStations(o) {
@@ -554,7 +557,8 @@ export async function fireDangerToday(opts = {}) {
       try {
         const cm = await tfsCountyLevel(cty, ctx);
         out.countyMax = cm;
-        V.level = mk(cm.n, { ...ia, n: cm.n, label: cm.label, valid: cm.date || ia.valid, at: cm.at, via: cm.via, how: 'county-max', note: `Highest forecast fire danger in ${cm.county} County (${cm.rated} points across the county)` });
+        V.level = mk(cm.n, { ...ia, n: cm.n, label: cm.range, valid: cm.date || ia.valid, at: cm.at, via: cm.via, how: 'county-max', note: `Forecast fire danger across ${cm.county} County (${cm.rated} points): ${cm.range}` });
+        V.level.lo = cm.lo;
       } catch (e) { out.notes.push(`Could not check the whole county (${e.message}); the rating at the county's center is used.`); }
     }
     V.dryness = I?.dryness ? mk(I.dryness.label, { ...ia, n: I.dryness.n, label: I.dryness.label }) : null;

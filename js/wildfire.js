@@ -105,8 +105,9 @@ function syncSetup() {
   if (document.activeElement !== $('#lon')) $('#lon').value = w.lon ?? '';
   $('#sumLoc').textContent = p.label;
   const di = dangerIdx();
+  const wlo = W().nfdrs?.setBy === 'auto' && Number.isInteger(W().nfdrs.lo) && W().nfdrs.lo < di ? W().nfdrs.lo : null;
   const locked = !!forecastLevel();
-  $('#dangerRow').innerHTML = L.NFDRS.levels.map((d, i) => `<button data-danger="${i}" class="${di === i ? 'on' : ''}${i === 2 || i === 3 ? ' lt' : ''}" style="--c:${L.NFDRS.colors[i]}"${locked ? ' disabled' : ''} aria-pressed="${di === i}">${esc(d)}</button>`).join('');
+  $('#dangerRow').innerHTML = L.NFDRS.levels.map((d, i) => `<button data-danger="${i}" class="${di === i || (wlo != null && i >= wlo && i <= di) ? 'on' : ''}${i === 2 || i === 3 ? ' lt' : ''}" style="--c:${L.NFDRS.colors[i]}"${locked ? ' disabled' : ''} aria-pressed="${di === i}">${esc(d)}</button>`).join('');
   const rf = w.rfOverride === true ? 'yes' : w.rfOverride === false ? 'no' : 'auto';
   $$('[data-rf]').forEach(b => b.classList.toggle('on', b.dataset.rf === rf));
   const circ = w.circ || {};
@@ -115,7 +116,7 @@ function syncSetup() {
   if (document.activeElement !== $('#staffEnd')) $('#staffEnd').value = w.staffEnd || plan().staffEnd;
   $('#planSel').innerHTML = plans().map(x => `<option value="${esc(x.id)}"${x.id === plan().id ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
   if (document.activeElement !== $('#rain')) $('#rain').value = rain() ?? '';
-  $('#sumPlan').textContent = di == null ? 'Danger not set' : L.NFDRS.levels[di];
+  $('#sumPlan').textContent = di == null ? 'Danger not set' : wlo != null ? `${L.NFDRS.levels[wlo]} - ${L.NFDRS.levels[di]}` : L.NFDRS.levels[di];
   $('#nfSuggest').innerHTML = suggestHTML(di);
   $('#critOnly').checked = w.critOnly !== false;
   $('#showStruct').checked = w.showStruct !== false;
@@ -285,12 +286,13 @@ const forecastLevel = () => { const v = S.nf?.values?.level; return v && !v.na &
 function autoDanger() {
   const v = forecastLevel(); if (!v) return;
   const cur = W().nfdrs, src = `${v.source}${v.note ? ` (${v.note})` : ''}, valid ${v.valid}`;
-  if (cur?.date === today() && cur.i === v.n - 1 && cur.setBy === 'auto' && cur.src === src) return;
-  saveW({ nfdrs: { i: v.n - 1, date: today(), src, setBy: 'auto' } });
+  const lo = Number.isInteger(v.lo) && v.lo < v.n ? v.lo - 1 : null;
+  if (cur?.date === today() && cur.i === v.n - 1 && (cur.lo ?? null) === lo && cur.setBy === 'auto' && cur.src === src) return;
+  saveW({ nfdrs: { i: v.n - 1, lo, date: today(), src, setBy: 'auto' } });
 }
 function suggestHTML(di) {
   const fv = forecastLevel();
-  if (fv) { const cm = S.nf.countyMax; return `<p class="hint">${cm ? `Highest forecast fire danger anywhere in ${esc(cm.county)} County (${esc(cm.rated)} points checked)` : esc(fv.note || 'Forecast fire danger')}, from the ${esc(fv.source)}, map date ${esc(fv.valid)}. Set automatically; it updates when the forecast does.</p>`; }
+  if (fv) { const cm = S.nf.countyMax; return `<p class="hint">${cm ? `Forecast fire danger across ${esc(cm.county)} County: <b>${esc(cm.range)}</b> (${esc(cm.rated)} points checked)${cm.lo < cm.n ? `. The plan uses the highest, ${esc(cm.label)}` : ''}` : esc(fv.note || 'Forecast fire danger')}, from the ${esc(fv.source)}, map date ${esc(fv.valid)}. Set automatically; it updates when the forecast does.</p>`; }
   if (!S.nf) return S.nfErr ? `<p class="hint">Forecast fire danger not available: ${esc(S.nfErr)}. Pick it by hand until the forecast answers.</p>` : '';
   const v = S.nf.values.level;
   if (!v || v.na) return `<p class="hint">Forecast fire danger ${esc(v?.msg || 'not available')}. Set it by hand.</p>`;
