@@ -1,5 +1,5 @@
 // Settings: your profile and preferences (this person), agency settings
-// (shared by the whole agency once accounts exist), data and backup.
+// (shared by the whole agency when signed in), data and backup.
 import * as store from './store.js';
 import { esc } from './store.js';
 import { mountShell, profile } from './shell.js';
@@ -10,6 +10,9 @@ import { BUILT_IN, SOURCES, VERIFY_NOTE, listToText, textToItems } from './typin
 import { mountAreaPicker } from './areapick.js';
 import { specLabel, myChoice, setMyChoice, agencyArea } from './watcharea.js';
 import { saSettings, LEVELS, LEVEL_ORDER, levelText } from './eocstatus.js';
+import { accountInfo } from './authgate.js';
+import * as US from './usersync.js';
+import { profileProblems } from './accountlib.js';
 import { TX_COUNTIES, US_STATES, NWS_OFFICES, datalist, knownAgencies } from './lists.js';
 
 mountShell({ module: 'settings' });
@@ -23,19 +26,19 @@ const SECTIONS = {
   profile() {
     const p = profile();
     return `<h1>Profile <span class="scope">You</span><span class="saved">Saved</span></h1>
-    <p class="lead">Who you are on incidents. Your name goes on the logs you write and on the "Prepared by" line of the ICS forms. There is no sign-in yet, so this profile lives on this device only.</p>
+    <p class="lead">Who you are on incidents. Your name goes on the logs you write and on the "Prepared by" line of the ICS forms. ${signedIn() ? 'It is saved to your account, so it follows you to any device you sign in on. <span id="pfSync" class="hint"></span>' : 'You are not signed in, so this profile is saved on this device only.'}</p>
     <div class="stcard">
       <div class="row two">${field('pf_name', 'Name', p.name, 'placeholder="First Last" autocomplete="name"')}${field('pf_title', 'Usual ICS position or title', p.title, 'list="posList" placeholder="e.g. Emergency Management Coordinator"')}</div>
       <datalist id="posList">${ALL_POSITIONS.map(x => `<option>${x}</option>`).join('')}</datalist>
-      <div class="row two">${field('pf_agency', 'Agency', p.agency, 'list="agList"')}${datalist('agList', knownAgencies())}${field('pf_callSign', 'Radio call sign', p.callSign, 'placeholder="KD5ABC"')}</div>
-      <div class="row two"><label>Phone${phoneInput('pf_phone', p.phone)}</label>${field('pf_email', 'Email', p.email, 'type="email" autocomplete="email"')}</div>
+      <div class="row two">${field('pf_agency', 'Agency', p.agency, `list="agList"${signedIn() ? ' readonly title="The agency you are signed in with. Switch it in the account menu."' : ''}`)}${datalist('agList', knownAgencies())}${field('pf_callSign', 'Radio call sign', p.callSign, 'placeholder="KD5ABC"')}</div>
+      <div class="row two"><label>Phone${phoneInput('pf_phone', p.phone)}</label>${field('pf_email', 'Email', p.email, `type="email" autocomplete="email"${signedIn() ? ' readonly title="Your sign-in email. Change it on Your Account."' : ''}`)}</div>
     </div>`;
   },
   preferences() {
     let u = 'imperial'; try { u = localStorage.getItem('plumescope:units') || 'imperial'; } catch { /* ignore */ }
     const s = store.settings();
     return `<h1>Preferences <span class="scope">You</span><span class="saved">Saved</span></h1>
-    <p class="lead">How the toolkit looks and behaves for you.</p>
+    <p class="lead">How the toolkit looks and behaves for you.${signedIn() ? ' Saved to your account.' : ''}</p>
     <div class="stcard"><h2>Units</h2>
       <div class="row two"><label>Distances, speeds and temperatures<select id="pr_units"><option value="imperial"${u === 'imperial' ? ' selected' : ''}>US (miles, feet, mph, °F)</option><option value="metric"${u === 'metric' ? ' selected' : ''}>Metric (km, m, m/s, °C)</option></select></label></div></div>
     <div class="stcard"><h2>My map area</h2>
@@ -47,7 +50,7 @@ const SECTIONS = {
   agency() {
     const a = agency();
     return `<h1>Agency settings <span class="scope agency">Agency-wide</span><span class="saved">Saved</span></h1>
-    <p class="lead">Settings for the whole agency: who issues public warnings, the home jurisdiction new incidents start with, and the Operational Period rhythm. Once accounts exist these are shared by everyone in your agency and changed by an administrator. For now they are saved on this device.</p>
+    <p class="lead">Settings for the whole agency: who issues public warnings, the home jurisdiction new incidents start with, and the Operational Period rhythm. ${agencyNote()}</p>
     <div class="stcard"><h2>Agency</h2>
       <div class="row two">${field('ag_name', 'Agency name', a.name, 'placeholder="Kaufman County Office of Emergency Management"')}${field('ag_short', 'Short name', a.short, 'placeholder="Kaufman County OEM"')}</div>
       <div class="row two">${field('ag_url', 'Public website', a.url, 'placeholder="https://..."')}<label>Public information phone${phoneInput('ag_phone', a.phone)}</label></div>
@@ -74,7 +77,7 @@ const SECTIONS = {
   typing() {
     const t = agency().typing || {}, hidden = new Set(t.hidden || []), custom = t.custom || [];
     return `<h1>Typing checklists <span class="scope agency">Agency-wide</span><span class="saved">Saved</span></h1>
-    <p class="lead">Lists offered at check-in to confirm a unit meets the type it was ordered as. The check is optional. Turn off lists you never use, and add your own for anything else (ambulances, crews, equipment).</p>
+    <p class="lead">Lists offered at check-in to confirm a unit meets the type it was ordered as. The check is optional. Turn off lists you never use, and add your own for anything else (ambulances, crews, equipment). ${agencyNote()}</p>
     <div class="stcard"><h2>Built-in lists</h2><p class="hint">${esc(VERIFY_NOTE)}</p>
       ${Object.keys(SOURCES).filter(k => k !== 'agency').map(src => `<h3 class="tyh">${esc(SOURCES[src].label)}</h3><p class="hint">${esc(SOURCES[src].long)}</p>
         <div class="tyall">${BUILT_IN.filter(l => l.src === src).map(l => `<label class="chk"><input type="checkbox" data-tyshow="${l.id}"${hidden.has(l.id) ? '' : ' checked'}> ${esc(l.label)} <span class="muted">(${l.items.length} items)</span></label>`).join('')}</div>`).join('')}</div>
@@ -124,28 +127,55 @@ function readCustom() {
   return [...document.querySelectorAll('.tyrow')].map((r, i) => ({ id: (agency().typing?.custom || [])[i]?.id || `agency-${Date.now().toString(36)}-${i}`, label: r.querySelector('.ty_label').value.trim() || 'Untitled list',
     match: r.querySelector('.ty_match').value.trim(), items: textToItems(r.querySelector('.ty_items').value) }));
 }
+const signedIn = () => accountInfo().mode === 'in';
+/** Signed in: agency settings are the agency's, and only its admins change them. */
+function agencyRole() { const A = accountInfo(); if (A.mode !== 'in') return 'device'; return A.developer || A.agency?.role === 'admin' ? 'admin' : 'member'; }
+function agencyNote() {
+  const r = agencyRole(), n = esc(accountInfo().agency?.name || 'your agency');
+  return r === 'admin' ? `Changes here are saved for everyone in ${n} and become each member's default. <span id="agSync" class="hint"></span>`
+    : r === 'member' ? `<b>Set by the admins of ${n}.</b> These are your defaults; ask an admin to change them.`
+    : 'You are not signed in, so these are saved on this device only.';
+}
+function lockAgency() {
+  if (agencyRole() !== 'member' || !['agency', 'typing'].includes(body.dataset.sec)) return;
+  body.querySelectorAll('input, select, textarea, button').forEach(el => { el.disabled = true; });
+  body.classList.add('stlocked');
+}
+function syncNote(id, text, err) { const el = document.getElementById(id); if (el) { el.textContent = text; el.classList.toggle('err', !!err); } }
+window.addEventListener('emt:profilesaved', () => syncNote('pfSync', 'Saved to your account.'));
+window.addEventListener('emt:profilesavefail', (e) => syncNote('pfSync', `Not saved to your account: ${e.detail}`, true));
+window.addEventListener('emt:agencysynced', () => syncNote('agSync', 'Saved for the agency.'));
+window.addEventListener('emt:agencysavefail', (e) => syncNote('agSync', `Not saved for the agency: ${e.detail}`, true));
+window.addEventListener('emt:usersynced', () => { if (!body.contains(document.activeElement)) show(body.dataset.sec || 'profile'); });
+function pushMine() {
+  if (!signedIn()) return;
+  const p = profile();
+  if (profileProblems({ display_name: p.name, title: p.title }).length) { syncNote('pfSync', 'Your account needs a name and a title; not saved to your account until both are filled in.', true); return; }
+  syncNote('pfSync', 'Saving\u2026'); US.pushProfile();
+}
 function show(sec) {
   if (!SECTIONS[sec]) sec = 'profile';
   document.querySelectorAll('.stnav a').forEach(a => a.classList.toggle('on', a.dataset.sec === sec));
   body.innerHTML = SECTIONS[sec]();
   body.dataset.sec = sec;
   if (sec === 'agency') mountAreaPicker($('#agArea'), { mode: 'agency', value: agencyArea(), onPick: (spec) => { saveAgency({ watchArea: spec }); flash(); toast(`Watch area: ${esc(specLabel(spec))}.`); show('agency'); } });
-  if (sec === 'preferences') mountAreaPicker($('#myArea'), { value: myChoice(), onPick: (c) => { setMyChoice(c); flash(); show('preferences'); } });
+  if (sec === 'preferences') mountAreaPicker($('#myArea'), { value: myChoice(), onPick: (c) => { setMyChoice(c); flash(); pushMine(); show('preferences'); } });
+  lockAgency();
 }
 body.addEventListener('input', (e) => {
   if (e.target.classList.contains('phcc')) return;
   const id = e.target.id, v = e.target.type === 'checkbox' ? e.target.checked : e.target.classList.contains('phnum') ? readPhone(e.target) : e.target.value;
   if (id.startsWith('pf_')) {
     const p = { ...profile(), [id.slice(3)]: id === 'pf_callSign' ? v.toUpperCase() : v };
-    store.saveSettings({ profile: p }); flash();
+    store.saveSettings({ profile: p }); flash(); pushMine();
   } else if (id.startsWith('ag_')) {
     const k = id.slice(3);
     saveAgency({ [k]: k === 'state' || k === 'nwsOffice' ? v.toUpperCase() : k === 'opHours' ? Math.max(1, +v || 12) : k === 'saHours' ? Math.max(1, +v || 24) : v }); flash();
   } else if (id.startsWith('sm_')) {
     saveAgency({ socMeans: { ...(agency().socMeans || {}), [id.slice(3)]: v } }); flash();
-  } else if (id === 'pr_units') { try { localStorage.setItem('plumescope:units', v); } catch { /* ignore */ } flash(); }
+  } else if (id === 'pr_units') { try { localStorage.setItem('plumescope:units', v); } catch { /* ignore */ } flash(); pushMine(); }
   else if (e.target.closest('.tyrow')) saveTyping({ custom: readCustom() });
-  else if (id === 'pr_meFromProfile') { store.saveSettings({ meFromProfile: v }); flash(); }
+  else if (id === 'pr_meFromProfile') { store.saveSettings({ meFromProfile: v }); flash(); pushMine(); }
 });
 body.addEventListener('click', (e) => {
   if (e.target.id === 'tyAdd') {

@@ -1,5 +1,6 @@
-// Agency-wide settings. One record for now, saved on this device; it carries
-// the platform fields so it becomes the agency's shared record once accounts exist.
+// Agency-wide settings: one record. Signed out it lives on this device. Signed
+// in, it is the agency's shared record: admins save it for everyone and every
+// member inherits it as the default (js/usersync.js).
 import * as store from './store.js';
 
 const DEFAULTS = { name: '', short: '', url: '', phone: '', sender: '', city: '', county: '', state: '', nwsOffice: '', opHours: 12, opShift: '' };
@@ -20,6 +21,8 @@ export function saveAgency(patch) {
     let w = {}; try { w = JSON.parse(localStorage.getItem(WARN_KEY) || '{}'); } catch { /* ignore */ }
     localStorage.setItem(WARN_KEY, JSON.stringify({ ...w, agency: rec.name, short: rec.short, url: rec.url, phone: rec.phone, sender: rec.sender }));
   } catch { /* storage unavailable */ }
+  // Signed in as an agency admin, js/usersync.js saves this for the whole agency.
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('emt:agencysaved'));
   return { ...DEFAULTS, ...rec };
 }
 

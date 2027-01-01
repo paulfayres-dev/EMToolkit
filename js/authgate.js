@@ -19,10 +19,10 @@
 // protect everything stored on the server. The gate decides who gets the
 // toolkit's screens.
 import * as C from './cloud.js';
-import * as store from './store.js';
 import { esc } from './store.js';
 import { gateDecision, usable, ROLE_LABEL, emailOk, profileProblems, profileComplete } from './accountlib.js';
 import * as MFA from './mfa.js';
+import * as US from './usersync.js';
 
 /** The switch. false: pages open without sign-in. true: every toolkit page asks for it. */
 export const EMT_REQUIRE_LOGIN = true;
@@ -262,12 +262,12 @@ export async function openSignIn() {
  */
 function syncProfile() {
   const p = st.profile; if (!st.session || !p || !profileComplete(p)) return;
-  const name = p.display_name.trim(), title = (p.title || '').trim(), email = st.access?.email || st.session.user?.email || '';
+  const name = p.display_name.trim(), email = st.access?.email || st.session.user?.email || '';
   document.documentElement.classList.add('emt-signed');
-  const s = store.settings(), cur = s.profile || {}, patch = {};
-  if (cur.name !== name || cur.title !== title || (email && !cur.email)) patch.profile = { ...cur, name, title, email: cur.email || email };
-  if (s.operator !== name) patch.operator = name;
-  if (Object.keys(patch).length) store.saveSettings(patch);
+  // The whole profile and the agency's settings come from the server (js/usersync.js).
+  const A = accountInfo(), cur = A.agency;
+  US.start({ uid: st.session.user.id, email, row: p, agencyId: cur?.id || null, agencyName: cur?.name || '', admin: cur?.role === 'admin' || !!A.developer })
+    .catch(() => {}).finally(() => window.dispatchEvent(new CustomEvent('emt:usersynced')));
   // Pages read the name from their "You are" box: fill it, tell the page, and hide it.
   document.querySelectorAll('input#me').forEach((i) => {
     (i.closest('label') || i).classList.add('emt-mehide');

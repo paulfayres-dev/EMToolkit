@@ -30,3 +30,5 @@ body.settings { overflow-y: auto; height: auto; min-height: 100%; }
 .tyall { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 2px 12px; }
 .tyrow { border: 1px solid var(--line); border-radius: 10px; padding: 4px 10px 8px; margin-bottom: 10px; }
 .tyrow textarea { font-family: var(--mono); font-size: 12px; }
+.stlocked input:disabled, .stlocked select:disabled, .stlocked textarea:disabled { opacity: .7; cursor: not-allowed; }
+.hint.err { color: var(--bad, #ff6b6b); }
