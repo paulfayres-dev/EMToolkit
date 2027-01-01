@@ -13,6 +13,7 @@ import { saSettings, LEVELS, LEVEL_ORDER, levelText } from './eocstatus.js';
 import { accountInfo } from './authgate.js';
 import * as US from './usersync.js';
 import * as SD from './shareddevice.js';
+import * as RS from './recordsync.js';
 import { profileProblems } from './accountlib.js';
 import { TX_COUNTIES, US_STATES, NWS_OFFICES, datalist, knownAgencies } from './lists.js';
 
@@ -88,11 +89,14 @@ const SECTIONS = {
         <label>Name this device<input id="sdName" maxlength="60" placeholder="EOC Computer 1, Command Post Laptop, Station 2 Tablet"></label>
         <label class="chk" style="margin-top:8px"><input type="checkbox" id="sdOk"> Let anyone use this device for ${n} without signing in.</label>
         <div class="btns"><button id="sdGo" class="small primary">Make It a Shared Device</button></div>
-        <p class="hint">Then sign out. The next person sees "Who is using ${'<i>this device</i>'}?" and types their name. Only an admin can turn this off.</p><p id="sdMsg" class="hint"></p></div>`;
+        <p class="hint">Then sign out. The sign-in screen then also offers "No account? Use now", which asks for name, agency, title, email and phone. Whoever uses it sees and adds to ${n}'s incident records. Only an admin can turn this off.</p><p id="sdMsg" class="hint"></p></div>`;
     } else {
       body = `<div class="stcard"><p>${A.mode === 'in' ? `Only an admin of ${n} can make this a shared device.` : 'Sign in as an admin of your agency to make this a shared device.'}</p></div>`;
     }
-    return `<h1>This Device <span class="scope agency">Agency admins</span></h1>${what}${body}`;
+    const rs = `<div class="stcard"><h2>Incident Records</h2><p id="rsLine">${esc(RS.text())}</p>
+      <p class="hint">Incidents, the Incident Log, tasks, requests, assignments, situation reports, messages and the other incident records are kept on the shared server for the agency, so everyone signed in (and every shared device) sees the same incident. They still work offline and go when the server answers. Resident and patient records stay on this device.</p>
+      ${RS.current().mode !== 'off' ? '<div class="btns"><button id="rsNow" class="small">Sync Now</button></div>' : ''}</div>`;
+    return `<h1>This Device <span class="scope agency">Agency admins</span></h1>${what}${rs}${body}`;
   },
   typing() {
     const t = agency().typing || {}, hidden = new Set(t.hidden || []), custom = t.custom || [];
@@ -166,6 +170,7 @@ window.addEventListener('emt:profilesaved', () => syncNote('pfSync', 'Saved to y
 window.addEventListener('emt:profilesavefail', (e) => syncNote('pfSync', `Not saved to your account: ${e.detail}`, true));
 window.addEventListener('emt:agencysynced', () => syncNote('agSync', 'Saved for the agency.'));
 window.addEventListener('emt:agencysavefail', (e) => syncNote('agSync', `Not saved for the agency: ${e.detail}`, true));
+window.addEventListener('emt:recsync', () => { const el = document.getElementById('rsLine'); if (el) el.textContent = RS.text(); if (RS.current().mode !== 'off' && el && !document.getElementById('rsNow') && body.dataset.sec === 'device' && !body.contains(document.activeElement)) show('device'); });
 window.addEventListener('emt:usersynced', () => { if (!body.contains(document.activeElement)) show(body.dataset.sec || 'profile'); });
 function pushMine() {
   if (!signedIn()) return;
@@ -199,6 +204,7 @@ body.addEventListener('input', (e) => {
 });
 body.addEventListener('click', (e) => {
   if (e.target.dataset.go) { e.preventDefault(); location.hash = e.target.dataset.go; show(e.target.dataset.go); return; }
+  if (e.target.id === 'rsNow') { e.target.disabled = true; RS.syncNow().finally(() => { e.target.disabled = false; }); return; }
   if (e.target.id === 'sdGo') {
     const name = $('#sdName').value.trim(), m = $('#sdMsg');
     if (!name) { m.textContent = 'Give the device a name, like EOC Computer 1.'; m.classList.add('err'); return; }

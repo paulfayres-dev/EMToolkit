@@ -24,6 +24,7 @@ import { gateDecision, usable, ROLE_LABEL, emailOk, profileProblems, profileComp
 import * as MFA from './mfa.js';
 import * as US from './usersync.js';
 import * as SD from './shareddevice.js';
+import * as RS from './recordsync.js';
 import * as store from './store.js';
 
 /** The switch. false: pages open without sign-in. true: every toolkit page asks for it. */
@@ -328,8 +329,10 @@ function sharedStart() {
   if (name) { store.saveSettings({ operator: name }); sdApply(name); } else { document.documentElement.classList.add('emt-gated'); sdAsk(); }
   sdBanner();
   if (sdOn) return; sdOn = true;
-  C.loadLib().then(() => SD.check()).then((dd) => {
-    if (dd) { store.setStamp(SD.stampFor(dd)); sdBanner(); return; }
+  const rsGo = (x) => { if (x?.agencyId && !st.session) RS.start({ mode: 'device', aid: x.agencyId, agencyName: x.agencyName || '', token: x.token, person: () => SD.person() }); };
+  C.loadLib().then(() => { rsGo(d); return SD.check(); }).then((dd) => {
+    if (dd) { store.setStamp(SD.stampFor(dd)); sdBanner(); rsGo(dd); return; }
+    RS.stop();
     // An admin stopped this device: back to signing in.
     store.setStamp(null); document.documentElement.classList.remove('emt-shared');
     document.getElementById('emtShared')?.remove(); document.getElementById('emtGate')?.remove();
@@ -341,7 +344,7 @@ function sharedStart() {
     if (!SD.isShared() || st.session || document.getElementById('emtGate')) return;
     if (!SD.person()) { store.saveSettings({ operator: '' }); sdApply(''); sdBanner(); document.documentElement.classList.add('emt-gated'); sdAsk(`No one used this device for ${SD.IDLE_MIN} minutes, so it asks again who is using it.`); }
   }, 60000);
-  for (const c of SD_COLS) store.on(c, () => { if (SD.person() && SD.isShared() && !st.session) SD.report(SD.personInfo(), sdIncident()); });
+  for (const c of SD_COLS) store.on(c, () => { if (!RS.merging() && SD.person() && SD.isShared() && !st.session) SD.report(SD.personInfo(), sdIncident()); });
 }
 document.addEventListener('submit', (e) => {
   if (e.target.dataset?.sd !== 'who') return;
@@ -366,6 +369,8 @@ function syncProfile() {
   const A = accountInfo(), cur = A.agency;
   US.start({ uid: st.session.user.id, email, row: p, agencyId: cur?.id || null, agencyName: cur?.name || '', admin: cur?.role === 'admin' || !!A.developer })
     .catch(() => {}).finally(() => window.dispatchEvent(new CustomEvent('emt:usersynced')));
+  // Incident records: shared with the agency through the server (js/recordsync.js). Partners see only what is published to them.
+  if (cur && cur.role !== 'partner') C.loadLib().then(() => RS.start({ mode: 'account', aid: cur.id, agencyName: cur.name || '', role: cur.role, developer: !!A.developer })).catch(() => {});
   // Pages read the name from their "You are" box: fill it, tell the page, and hide it.
   document.querySelectorAll('input#me').forEach((i) => {
     (i.closest('label') || i).classList.add('emt-mehide');

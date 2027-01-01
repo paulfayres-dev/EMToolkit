@@ -43,7 +43,7 @@ function mergeById(curText, incText, goneText) {
 // Wildland Fire (WFMS) keeps its own keys; they ride along in the backup.
 const extraKey = (k) => EXTRA_KEYS.includes(k) || /^(wfms|anchorpoint)\./.test(k || '');
 
-export const STORAGE_NOTE = 'Saved in this browser on this device only. Nothing is uploaded or shared. Use Backup to keep a copy or move it to another device.';
+export const STORAGE_NOTE = 'Saved in this browser. Signed in with an agency (or on a shared device), incident records are also kept on the shared server for your agency; everything else stays on this device. Use Backup to keep a copy or move it to another device.';
 
 export function uuid() {
   if (globalThis.crypto?.randomUUID) return crypto.randomUUID();
@@ -97,6 +97,25 @@ export function normalise(rec, now = new Date().toISOString()) {
 export function list(col, filter) {
   const a = readRaw(col).filter(r => !r.deletedAt);
   return filter ? a.filter(filter) : a;
+}
+/** Every record, deleted ones (tombstones) included: for the server sync. */
+export function all(col) { return readRaw(col); }
+/**
+ * Take in records from the server as they are (no new time, no stamp): each
+ * replaces the copy here only if it is at least as new (updatedAt). Returns
+ * how many changed.
+ */
+export function merge(col, recs) {
+  const cur = readRaw(col), idx = new Map(cur.map((r, i) => [r.id, i]));
+  let n = 0;
+  for (const r of recs || []) {
+    if (!r?.id) continue;
+    const i = idx.get(r.id);
+    if (i == null) { idx.set(r.id, cur.length); cur.push(r); n++; }
+    else if ((r.updatedAt || '') >= (cur[i].updatedAt || '') && JSON.stringify(r) !== JSON.stringify(cur[i])) { cur[i] = r; n++; }
+  }
+  if (n) writeRaw(col, cur);
+  return n;
 }
 export function get(col, id) { return readRaw(col).find(r => r.id === id && !r.deletedAt) || null; }
 
