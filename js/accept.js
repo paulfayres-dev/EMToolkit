@@ -82,7 +82,7 @@ function renderChoice(note = '') {
       <p class="hint">Your account uses the invited email (${esc(S.info.email_masked)}). You sign in with it and this password.</p></div>
     <div class="acsec" id="secOld"><h2>I already have an account</h2>
       <form class="acform" id="fOld" novalidate>
-        <label>Email<input id="olEmail" type="email" autocomplete="username"></label>
+        <label>Email address<input id="olEmail" type="email" inputmode="email" autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="name@agency.gov"></label>
         <label>Password<input id="olPw" type="password" autocomplete="current-password"></label>
         <button class="primary" type="submit">Sign in and join</button></form>
       <div class="emtlinks"><button class="linkish" id="bOtp">Email me a sign-in link</button><button class="linkish" id="bForgot">Forgot password</button></div>

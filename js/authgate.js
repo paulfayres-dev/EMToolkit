@@ -142,12 +142,12 @@ function show(screen, { optional = false, note = '' } = {}) {
     signin: () => `<h1 id="emtGateT">Sign in to EM Toolkit</h1>
       ${note ? `<p class="emtnote">${esc(note)}</p>` : ''}
       <form class="emtform" data-g="pwform" novalidate>
-        <label>Email<input id="emtEmail" type="email" autocomplete="username" required></label>
+        <label>Email address<input id="emtEmail" type="email" inputmode="email" autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="name@agency.gov" required></label>
         <label>Password<input id="emtPw" type="password" autocomplete="current-password" required></label>
         <button class="primary" type="submit" id="emtSignIn">Sign in</button>
+        <p class="emtmsg" id="emtMsg" role="alert" aria-live="assertive"></p>
       </form>
       <div class="emtlinks"><button class="linkish" data-g="otp">Email me a sign-in link</button><button class="linkish" data-g="forgot">Forgot password</button></div>
-      <p class="emtmsg" id="emtMsg" role="status"></p>
       <p class="emtsmall">No account? Accounts come only from an invite. Ask your agency's admin to send you one.</p>
       ${optional ? '<div class="emtbtns"><button data-g="close">Not now</button></div>' : ''}`,
     mfa: () => `<h1 id="emtGateT">One more step</h1>${who}${MFA.codeFormHTML('emtMfa', { title: 'Authenticator code', note: 'Your account uses two-step sign-in. Type the 6-digit code your authenticator app shows for EM Toolkit.' })}${out}`,
@@ -173,7 +173,13 @@ function show(screen, { optional = false, note = '' } = {}) {
   g.innerHTML = `<div class="emtcard">${LOGO}${body}</div>`;
   setTimeout(() => (g.querySelector('#emtEmail') || g.querySelector('#emtPName') || g.querySelector('#emtMfaCode') || g.querySelector('button'))?.focus(), 0);
 }
-const msg = (t, err) => { const m = document.getElementById('emtMsg') || document.getElementById('emtMfaErr'); if (m) { m.textContent = t; m.classList.toggle('err', !!err); } };
+const msg = (t, err) => {
+  const m = document.getElementById('emtMsg') || document.getElementById('emtMfaErr'); if (!m) return;
+  m.textContent = t; m.classList.toggle('err', !!err); m.classList.toggle('shown', !!t);
+  // Replay the flash so the same error on a second tap still visibly answers.
+  m.classList.remove('flash'); void m.offsetWidth; if (t) m.classList.add('flash');
+  if (t) m.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+};
 
 async function onClick(e) {
   if (e.target.closest('#emtMfaGo')) { mfaGo(); return; }
@@ -200,14 +206,16 @@ document.addEventListener('submit', async (e) => {
   if (!e.target.matches?.('form[data-g="pwform"]')) return;
   e.preventDefault();
   const email = document.getElementById('emtEmail').value.trim(), pw = document.getElementById('emtPw').value;
-  if (!emailOk(email) || !pw) { msg('Type your email and password.', true); return; }
+  if (!emailOk(email)) { msg(email ? `The Email box has "${email.slice(0, 40)}", which is not an email address. Type the email your invite went to (like name@agency.gov).` : 'Type your email address.', true); document.getElementById('emtEmail').focus(); document.getElementById('emtEmail').select?.(); return; }
+  if (!pw) { msg('Type your password.', true); document.getElementById('emtPw').focus(); return; }
   const btn = document.getElementById('emtSignIn'); btn.disabled = true; st.busy = true;
+  msg(''); btn.textContent = 'Signing in…'; btn.setAttribute('aria-busy', 'true');
   try {
     await C.within(C.signInPassword(email, pw), 20000, 'Sign-in');
     const lv = await C.within(MFA.level(), 15000).catch(() => null);
     if (lv && lv.nextLevel === 'aal2' && lv.currentLevel !== 'aal2') { st.session = await C.session(); show('mfa', { optional: document.getElementById('emtGate')?.dataset.optional === '1' }); st.busy = false; return; }
     done();
-  } catch (er) { msg(er.message, true); st.busy = false; } finally { btn.disabled = false; }
+  } catch (er) { msg(er.message, true); st.busy = false; document.getElementById('emtPw')?.select?.(); } finally { btn.disabled = false; btn.textContent = 'Sign in'; btn.removeAttribute('aria-busy'); }
 });
 async function saveProfile() {
   const p = { display_name: document.getElementById('emtPName').value.trim(), title: document.getElementById('emtPTitle').value.trim() };

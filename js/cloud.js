@@ -51,7 +51,7 @@ export async function signIn(email, back = location.href.split('#')[0].split('?'
 }
 export async function signInPassword(email, password) {
   const { data, error } = await db().auth.signInWithPassword({ email: email.trim(), password });
-  if (error) throw new Error(/invalid login|invalid credentials/i.test(error.message || '') ? 'Email or password is wrong.' : (/not confirmed/i.test(error.message || '') ? 'This account is not finished yet. Open the invite link from your email.' : error.message));
+  if (error) throw new Error(/invalid login|invalid credentials/i.test(error.message || '') ? 'That email and password do not match an account. Check both and try again, or use Forgot password.' : (/not confirmed/i.test(error.message || '') ? 'This account is not finished yet. Open the invite link from your email.' : error.message));
   return data.session;
 }
 /** Email a password reset link that opens reset.html. Asked through a one-off client in
