@@ -128,7 +128,7 @@ function renderFireWx() {
   $('#firewx').innerHTML = `<p>${pill(w.color || '#2ee6a6', w.term || 'None')} ${esc(w.summary || '')}</p>
     ${w.alerts?.length ? `<ul class="hzlines">${w.alerts.map(a => `<li>${esc(a.text)}</li>`).join('')}</ul>` : ''}
     <ul class="hzlines">${(w.lines || []).map(l => `<li>${esc(l)}</li>`).join('')}</ul>
-    <p class="meta">For ${esc(w.area)}. Fire behavior, spread and the perimeter are in <a href="wildland.html">Wildland Fire</a>; the whole picture is on <a href="hazards.html">Hazard Awareness</a>.</p>`;
+    <p class="meta">For ${esc(w.area)}. Fire behavior, spread and the perimeter are in <a href="wildfire.html">Wildland Fire</a>; the whole picture is on <a href="hazards.html">Hazard Awareness</a>.</p>`;
 }
 function renderWater() {
   const W = waters(), f = $('#wFilter').value, probs = W.filter(w => waterOpen(w) && WATER_KINDS[w.kind]?.problem);
