@@ -28,7 +28,7 @@ import { reviewState } from './risklib.js';
 import { banState } from './firelib.js';
 import { currentPeriodOf } from './periods.js';
 import { hasStoredSession } from './cloud.js';
-import { state as authState, onChange as onAuth } from './authgate.js';
+import { state as authState, onChange as onAuth, accountInfo } from './authgate.js';
 import { usable, ROLE_LABEL } from './accountlib.js';
 import * as BB from './burnban.js';
 
@@ -185,10 +185,13 @@ function facts() {
 
 function briefingHTML(F) {
   const name = currentUser(), m = membership(), h = H.headline({ hz: F.hz, fire: F.fire, incidents: F.incs });
-  const who = [m ? `${esc(m.name)} · ${esc(ROLE_LABEL[m.role] || m.role)}` : '', name ? `<span title="The name typed on this device. It is not verified.">${esc(name)} (typed, not verified)</span>` : ''].filter(Boolean).join(' · ');
+  // A signed-in name is the account's own; only a name typed on this device carries the caution.
+  const A = accountInfo(), acct = A.mode === 'in' && A.name && A.name === name;
+  const who = [m ? `${esc(m.name)} · ${esc(ROLE_LABEL[m.role] || m.role)}` : '', name && !acct ? `<span title="The name typed on this device. It is not verified.">${esc(name)} (typed, not verified)</span>` : ''].filter(Boolean).join(' · ');
   const role = TU.role();
+  // The "Viewing as" choice lives in the account menu (the avatar), on every page.
   return `<div class="hbhead"><div class="hbwho"><h1>${esc(H.greeting(new Date().getHours()))}${name ? `, ${esc(name)}` : ''}</h1>${who ? `<p class="hbsub">${who}</p>` : ''}</div>
-    <label class="hbrole">View as<select id="hmRole" aria-label="View the home as">${H.ROLE_ORDER.map(k => `<option value="${k}"${k === role ? ' selected' : ''}>${esc(H.ROLES[k].label)}</option>`).join('')}</select></label></div>
+    <span class="hbrole" id="hmRoleNote" title="Change it in the account menu (your avatar, top right)">Viewing as ${esc(H.ROLES[role].label)}</span></div>
     <p class="hbline" id="hmHeadline"><span class="hbk">Today's Briefing</span>${esc(h.text)}</p>
     <div class="hbtiles">${tilesHTML(F)}</div>
     ${hazListHTML(F)}`;
@@ -349,7 +352,8 @@ $('#home').addEventListener('click', (e) => {
   const d = e.target.closest('[data-done]');
   if (d) { const day = deviceToday(); LS.set(H.DONE_KEY, JSON.stringify(H.markDone(readJSON(H.DONE_KEY), day, d.dataset.done))); renderHome(); toast('Marked done for today.'); }
 });
-$('#home').addEventListener('change', (e) => { if (e.target.id === 'hmRole') { TU.setRole(e.target.value); renderHome(); $('#hmRole')?.focus(); } });
+// The account menu's Viewing As choice (js/shell.js) changes what the home puts first.
+window.addEventListener('emt:homerole', () => renderHome());
 $('#home').addEventListener('input', (e) => { if (e.target.id === 'hmQ' && e.target.value.trim()) { const v = e.target.value; e.target.value = ''; openPanel(v); } });
 $('#home').addEventListener('keydown', (e) => { if (e.target.id === 'hmQ' && e.key === 'Enter') { e.preventDefault(); openPanel(e.target.value); } });
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), 2500); }
@@ -400,7 +404,7 @@ $('#cards').addEventListener('click', (e) => {
   if (matchMedia('(max-width: 960px)').matches) esfOpen = false;
   renderEoc();
 });
-const idle = () => $('#newInc').classList.contains('hidden') && $('#toolsDlg').classList.contains('hidden') && !document.activeElement?.matches?.('#hmRole, #hmQ');
+const idle = () => $('#newInc').classList.contains('hidden') && $('#toolsDlg').classList.contains('hidden') && !document.activeElement?.matches?.('#shRole, #hmQ');
 for (const c of ['incidents', 'reports', 'assignments', 'areas', 'log', 'eocstatus', 'activations', 'settings', 'tasks', 'messages', 'risks', 'wfstatus', 'wfdepts', 'requests', 'sitreps']) store.on(c, () => { if (idle()) render(); });
 onAuth(() => { if (!viewEoc() && idle()) renderHome(); });
 render();

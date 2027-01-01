@@ -19,8 +19,9 @@
 // protect everything stored on the server. The gate decides who gets the
 // toolkit's screens.
 import * as C from './cloud.js';
+import * as store from './store.js';
 import { esc } from './store.js';
-import { gateDecision, usable, ROLE_LABEL, emailOk, profileProblems } from './accountlib.js';
+import { gateDecision, usable, ROLE_LABEL, emailOk, profileProblems, profileComplete } from './accountlib.js';
 import * as MFA from './mfa.js';
 
 /** The switch. false: pages open without sign-in. true: every toolkit page asks for it. */
@@ -76,7 +77,7 @@ async function check() {
     }
   }
   st.decision = gateDecision({ require: st.required, session: st.session, aal: st.aal, access: st.access, offline, allowUnlinked: st.allowUnlinked, profile: st.profile });
-  if (['open', 'offline', 'local'].includes(st.decision)) reveal(); else show(st.decision);
+  if (['open', 'offline', 'local'].includes(st.decision)) { reveal(); syncProfile(); } else show(st.decision);
   if (!st.access?.developer && C.viewAs()) C.setViewAs(null);   // never honored for anyone else
   banner();
   paint();
@@ -255,27 +256,40 @@ export async function openSignIn() {
 
 // ── the header's account part (inside the profile menu) ─────────────────
 /** HTML for the top of the profile menu: who is signed in, the agency (with a switcher), links, Sign out. */
-export function accountMenuHTML() {
-  if (st.decision === 'local') return '<div class="shacct"><span class="shacct-note">Local mode (?local=1): no sign-in, nothing goes to the server.</span></div>';
-  if (!st.session) {
-    return `<div class="shacct"><button class="shacct-btn" data-emt-acct="signin">Sign in</button>${st.required ? '' : '<span class="shacct-note">Optional for now: this page works on this device without it.</span>'}</div>`;
-  }
-  const a = st.access, email = a?.email || st.session.user?.email || '';
-  const act = usable(a?.memberships);
+/**
+ * Signed in with a profile on the server: the name and title are the account's,
+ * so this device uses them and nobody types a name to say who they are.
+ */
+function syncProfile() {
+  const p = st.profile; if (!st.session || !p || !profileComplete(p)) return;
+  const name = p.display_name.trim(), title = (p.title || '').trim(), email = st.access?.email || st.session.user?.email || '';
+  document.documentElement.classList.add('emt-signed');
+  const s = store.settings(), cur = s.profile || {}, patch = {};
+  if (cur.name !== name || cur.title !== title || (email && !cur.email)) patch.profile = { ...cur, name, title, email: cur.email || email };
+  if (s.operator !== name) patch.operator = name;
+  if (Object.keys(patch).length) store.saveSettings(patch);
+  // Pages read the name from their "You are" box: fill it, tell the page, and hide it.
+  document.querySelectorAll('input#me').forEach((i) => {
+    (i.closest('label') || i).classList.add('emt-mehide');
+    if (i.value !== name) { i.value = name; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); }
+  });
+}
+/** The signed-in account for the header: mode 'local', 'out' or 'in', with name, email, agencies and developer state. */
+export function accountInfo() {
+  if (st.decision === 'local') return { mode: 'local' };
+  if (!st.session) return { mode: 'out', required: st.required };
+  const a = st.access, act = usable(a?.memberships);
   let curId = null; try { curId = localStorage.getItem('emt:cloudAgency'); } catch { /* none */ }
-  const cur = act.find(m => m.agency_id === curId) || act.find(m => m.role !== 'partner') || act[0];
+  const cur = act.find(m => m.agency_id === curId) || act.find(m => m.role !== 'partner') || act[0] || null;
   const va = a?.developer ? C.viewAs() : null;
-  const agencyLine = !a ? '<span class="shacct-note">Could not reach the server to check your agency.</span>'
-    : act.length > 1 ? `<label class="shacct-ag">Agency<select data-emt-acct="agency" aria-label="Working as agency">${act.map(m => `<option value="${esc(m.agency_id)}"${m === cur ? ' selected' : ''}>${esc(m.name)} (${esc(ROLE_LABEL[m.role] || m.role)})</option>`).join('')}</select></label>`
-    : cur ? `<span class="shacct-ag1">${esc(cur.name)} · ${esc(ROLE_LABEL[cur.role] || cur.role)}</span>`
-    : `<span class="shacct-note">${a.developer ? 'No agency membership (developer)' : 'Not linked to an agency yet'}</span>`;
-  return `<div class="shacct">
-    <span class="shacct-email">${esc(email)}</span>
-    ${a?.developer ? `<span class="shacct-dev">Developer${a.developer_ready ? ' · MFA verified' : ' · verify MFA for developer access'}</span>` : ''}
-    ${va ? `<span class="shacct-va">Viewing as ${esc(ROLE_LABEL[va.role] || va.role)} in ${esc(va.agency_name || '')}</span>` : ''}
-    ${agencyLine}
-    <div class="shacct-links"><a href="account.html">Your account</a>${a?.developer ? '<a href="admin.html">Developer console</a>' : ''}<button class="shacct-btn" data-emt-acct="signout">Sign out</button></div>
-  </div>`;
+  const ag = (m) => m && { id: m.agency_id, name: m.name, role: m.role, roleLabel: ROLE_LABEL[m.role] || m.role };
+  return {
+    mode: 'in', reached: !!a, email: a?.email || st.session.user?.email || '',
+    name: st.profile?.display_name || '', title: st.profile?.title || '',
+    developer: !!a?.developer, developerReady: !!a?.developer_ready,
+    agencies: act.map(ag), agency: ag(cur),
+    viewAs: va ? { roleLabel: ROLE_LABEL[va.role] || va.role, agency: va.agency_name || '' } : null,
+  };
 }
 document.addEventListener('click', async (e) => {
   const b = e.target.closest?.('[data-emt-acct]'); if (!b || b.tagName === 'SELECT') return;

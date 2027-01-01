@@ -13,7 +13,9 @@ import { localInput } from './when.js';
 import { LEVELS, current as eocNow, exerciseStatus, levelShort, levelText } from './eocstatus.js';
 import { active as activeOf, summary as actSummary } from './activation.js';
 import { menuGroups, searchItems } from './nav.js';
-import { startGate, accountMenuHTML, onChange as onAccountChange } from './authgate.js';
+import { startGate, accountInfo, onChange as onAccountChange } from './authgate.js';
+import { ROLES as HOME_ROLES, ROLE_ORDER as HOME_ROLE_ORDER } from './homelib.js';
+import * as TU from './toolsui.js';
 
 export const APP_NAME = 'EM Toolkit';
 export const MODULES = [
@@ -163,8 +165,13 @@ export function mountShell({ module, header = document.querySelector('header'), 
   }
   const av = document.createElement('div');
   av.className = 'shav';
-  av.innerHTML = `<button class="shavbtn" aria-haspopup="true" aria-expanded="false" title="Profile and settings"></button><div class="shmenu shright hidden" role="menu"></div>`;
+  av.innerHTML = '<button class="shavbtn" aria-haspopup="true" aria-expanded="false" title="Account and settings"></button>';
   (after ? header.querySelector(after) : null)?.after(av) ?? header.append(av);
+  // Like the tool menu, the account menu lives on the page body: on phones the header
+  // scrolls sideways and clips anything inside it, so a menu there would never show.
+  const avBtn = av.querySelector('.shavbtn'), avMenu = document.createElement('div');
+  avMenu.className = 'shmenu shavm hidden'; avMenu.setAttribute('role', 'menu'); avMenu.setAttribute('aria-label', 'Account');
+  document.body.append(avMenu);
   av.before(tools);
   const badge = () => {
     const put = (sel, n, word) => { const a = tools.querySelector(sel), b = a.querySelector('.shbadge'); b.textContent = n > 99 ? '99+' : n; b.classList.toggle('hidden', !n); a.title = n ? `${word}: ${n} unread` : word; };
@@ -194,21 +201,28 @@ export function mountShell({ module, header = document.querySelector('header'), 
   };
   incTick(); store.on('activations', incTick); store.on('incidents', incTick); store.on('settings', incTick);
   window.addEventListener('storage', (e) => { if (e.key?.startsWith('emt:eocstatus')) eocTick(); });
-  renderAvatar(av); badge();
-  onAccountChange(() => renderAvatar(av));
-  store.on('settings', () => { renderAvatar(av); badge(); });
+  const avPaint = () => renderAvatar(avBtn, avMenu);
+  avPaint(); badge();
+  onAccountChange(avPaint);
+  store.on('settings', () => { avPaint(); badge(); });
   store.on('messages', badge); store.on('roster', badge); store.on('tasknotes', badge); store.on('org', badge);
-  window.addEventListener('storage', (e) => { if (e.key === 'emt:settings') { renderAvatar(av); badge(); } });
+  window.addEventListener('storage', (e) => { if (e.key === 'emt:settings' || e.key === 'emt:homeRole') { avPaint(); badge(); } });
+  avMenu.addEventListener('change', (e) => {
+    if (e.target.id !== 'shRole') return;
+    TU.setRole(e.target.value);
+    window.dispatchEvent(new CustomEvent('emt:homerole', { detail: e.target.value }));
+    shToast(`Viewing as ${HOME_ROLES[TU.role()]?.label || 'chosen role'}. The home puts that role's work first.`);
+  });
   tools.querySelector('.shlog').addEventListener('click', () => openActivity({ module }));
 
   const closeAll = () => {
-    header.querySelectorAll('.shmenu').forEach(m => { m.classList.add('hidden'); m.previousElementSibling?.setAttribute('aria-expanded', 'false'); });
     navMenu.classList.add('hidden'); navBtn.setAttribute('aria-expanded', 'false');
+    avMenu.classList.add('hidden'); avBtn.setAttribute('aria-expanded', 'false');
   };
   header.addEventListener('click', (e) => {
     const b = e.target.closest('.shmodbtn, .shavbtn');
     if (!b) return;
-    const m = b === navBtn ? navMenu : b.nextElementSibling, open = m.classList.contains('hidden');
+    const m = b === navBtn ? navMenu : avMenu, open = m.classList.contains('hidden');
     closeAll();
     if (open) openMenu(m, b);
   });
@@ -219,9 +233,13 @@ export function mountShell({ module, header = document.querySelector('header'), 
       m.style.top = `${Math.max(8, r.bottom + 6)}px`; m.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`; m.style.width = `${w}px`;
       m.style.maxHeight = `${innerHeight - Math.max(8, r.bottom + 6) - 10}px`;
     }
+    if (m === avMenu) {
+      // Under the avatar, right edges lined up, never past either side of the screen.
+      const r = b.getBoundingClientRect(), w = Math.min(300, innerWidth - 16), top = Math.max(8, r.bottom + 6);
+      m.style.top = `${top}px`; m.style.width = `${w}px`; m.style.left = `${Math.max(8, Math.min(r.right - w, innerWidth - w - 8))}px`;
+      m.style.maxHeight = `${innerHeight - top - 10}px`;
+    }
     m.classList.remove('hidden'); b.setAttribute('aria-expanded', 'true');
-    // A right-aligned menu whose button wrapped to the left edge would open off screen: align it left instead.
-    if (m.classList.contains('shright')) { m.style.left = m.style.right = ''; if (m.getBoundingClientRect().left < 8) { m.style.left = '0'; m.style.right = 'auto'; } }
     if (m === navMenu) setTimeout(() => m.querySelector('.shsearch input')?.focus(), 0);
   };
   // "/" opens the tool menu with the search box ready, unless you are typing in a field.
@@ -231,28 +249,55 @@ export function mountShell({ module, header = document.querySelector('header'), 
     if (typing || !navMenu) return;
     e.preventDefault(); closeAll(); openMenu(navMenu, navBtn);
   });
-  document.addEventListener('click', (e) => { if (!e.target.closest('.shmod, .shav, .shnav')) closeAll(); });
+  document.addEventListener('click', (e) => { if (!e.target.closest('.shmod, .shav, .shnav, .shavm')) closeAll(); });
+  window.addEventListener('resize', () => { if (!avMenu.classList.contains('hidden')) closeAll(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAll(); });
   // The new-warning alarm on every page; Hazard Awareness and Situational Awareness run their own.
   if (!['hazards', 'sa'].includes(module)) import('./alertwatch.js').then(m => m.watchEverywhere()).catch(() => { /* the alarm is extra: never break the page */ });
 }
 
-function renderAvatar(av) {
-  const p = profile(), ini = initials(p.name);
-  const btn = av.querySelector('.shavbtn');
-  btn.innerHTML = ini ? `<span>${esc(ini)}</span>` : '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="currentColor"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" fill="currentColor"/></svg>';
-  btn.setAttribute('aria-label', p.name ? `Profile: ${p.name}` : 'Profile and settings');
-  av.querySelector('.shmenu').innerHTML = `${accountMenuHTML()}
-    <div class="shwho"><b>${esc(p.name || 'No profile yet')}</b><span>${esc([p.title, p.agency].filter(Boolean).join(' · ') || 'Add your name so logs and forms are credited to you')}</span><span class="shdev">This profile is saved on this device</span></div>
-    <div class="shgrp">You</div>
-    <a role="menuitem" href="settings.html#profile">Profile</a>
-    <a role="menuitem" href="settings.html#preferences">Preferences</a>
-    <div class="shgrp">Agency</div>
-    <a role="menuitem" href="settings.html#agency">Agency settings</a>
-    <a role="menuitem" href="settings.html#data">Data and backup</a>
-    <div class="shgrp">Administration</div>
-    <a role="menuitem" href="agencies.html">Agencies and sharing</a>
-    <a role="menuitem" href="account.html">Your account</a>`;
+const ICON = {
+  eye: '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M12 5C6.5 5 2.7 9.1 1.5 12c1.2 2.9 5 7 10.5 7s9.3-4.1 10.5-7C21.3 9.1 17.5 5 12 5zm0 11.5a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9zm0-2.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" fill="currentColor"/></svg>',
+  user: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+  gear: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="2"/></svg>',
+  key: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="8" cy="15" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2" stroke="currentColor" stroke-width="2"/></svg>',
+  org: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+  tool: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M14 6a4 4 0 0 0 5 5l-9 9-3-3 9-9a4 4 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+  out: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+};
+const PERSON_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="currentColor"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" fill="currentColor"/></svg>';
+
+/** The avatar and its account menu, laid out like the Ayres Education Solutions account menu. */
+function renderAvatar(btn, menu) {
+  const p = profile(), A = accountInfo(), signed = A.mode === 'in';
+  const name = (signed && A.name) || p.name || '', ini = initials(name);
+  btn.innerHTML = ini ? `<span>${esc(ini)}</span>` : PERSON_SVG;
+  btn.setAttribute('aria-label', name ? `Account menu, ${name}` : 'Account menu');
+  const role = TU.role();
+  const sub = signed ? A.email : (p.title || '');
+  const agLine = !signed ? (A.mode === 'local' ? 'Local mode: nothing goes to the server' : 'Not signed in. Your profile is on this device only.')
+    : !A.reached ? 'Could not reach the server to check your agency'
+    : A.agency ? `${A.agency.name} · ${A.agency.roleLabel}` : (A.developer ? 'Developer, no agency membership' : 'Not linked to an agency yet');
+  const item = (href, icon, label) => `<a role="menuitem" href="${href}">${icon}<span>${esc(label)}</span></a>`;
+  menu.innerHTML = `
+    <div class="shavhd"><span class="shavbig" aria-hidden="true">${ini ? esc(ini) : PERSON_SVG}</span>
+      <div class="shavid"><b>${esc(name || 'No name yet')}</b>${sub ? `<span>${esc(sub)}</span>` : ''}<span class="shavag">${esc(agLine)}</span></div></div>
+    <div class="shavsec"><label class="shavlab" for="shRole">${ICON.eye}Viewing As</label>
+      <select id="shRole">${HOME_ROLE_ORDER.map(k => `<option value="${k}"${k === role ? ' selected' : ''}>${esc(HOME_ROLES[k].label)}</option>`).join('')}</select>
+      <span class="shavhint">What the home puts first. It does not change what you may do.</span></div>
+    ${signed && A.agencies.length > 1 ? `<div class="shavsec"><label class="shavlab" for="shAgency">${ICON.org}Working For</label>
+      <select id="shAgency" data-emt-acct="agency">${A.agencies.map(g => `<option value="${esc(g.id)}"${g.id === A.agency?.id ? ' selected' : ''}>${esc(g.name)} (${esc(g.roleLabel)})</option>`).join('')}</select></div>` : ''}
+    ${signed && A.developer ? `<div class="shavsec shavdev"><span class="shacct-dev">Developer${A.developerReady ? ' · MFA verified' : ' · verify MFA for developer access'}</span>
+      ${A.viewAs ? `<span class="shacct-va">Previewing ${esc(A.viewAs.roleLabel)} in ${esc(A.viewAs.agency)}</span><button class="small" data-emt-acct="stopva">Stop Preview</button>` : ''}</div>` : ''}
+    <div class="shavitems">
+      ${item('settings.html#profile', ICON.user, 'My Profile')}
+      ${item('settings.html', ICON.gear, 'Settings')}
+      ${signed ? item('account.html', ICON.key, 'Your Account') : ''}
+      ${item('agencies.html', ICON.org, 'Agencies and Sharing')}
+      ${signed && A.developer ? item('admin.html', ICON.tool, 'Developer Console') : ''}
+    </div>
+    <div class="shavfoot">${signed ? `<button class="shavout" data-emt-acct="signout">${ICON.out}<span>Sign Out</span></button>`
+      : A.mode === 'out' ? `<button class="shavout" data-emt-acct="signin">${ICON.key}<span>Sign In</span></button>` : ''}</div>`;
 }
 
 // ── Log activity: one button in the header, any page, any phase ────────────
