@@ -200,15 +200,17 @@ function briefingHTML(F) {
 }
 function tile({ href, c, k, v, d }) { return `<a class="hbt" href="${href}" style="--c:${c}"><small>${esc(k)}</small><b>${esc(v)}</b><em>${esc(d)}</em></a>`; }
 function tilesHTML(F) {
-  const st = eocNow(), ex = exerciseStatus(), L = LEVELS[st.level];
-  const eoc = { href: 'sa.html', c: L.color, k: 'EOC', v: levelText(st.level), d: ex ? `Exercise: ${levelText(ex.level)}` : st.at ? `Set ${H.ago(Date.now() - Date.parse(st.at))}${st.by ? ` by ${st.by} (typed)` : ''}` : 'Not changed on this device' };
+  // Two tiles: what is going on around us, and what we are working. The EOC level shows only once the EOC is activated.
+  const st = eocNow(), ex = exerciseStatus(), L = LEVELS[st.level], active = st.level && st.level !== 'normal';
   const real = F.incs.filter(i => !i.exercise), exn = F.incs.length - real.length;
-  const inc = { href: 'ops.html', c: real.length ? '#ff9f1c' : '#2ee6a6', k: 'Incidents', v: real.length ? `${real.length} open` : 'None open', d: exn ? `and ${exn} EX open` : real.length ? (real[0].name || 'Untitled incident') : 'Incident Log' };
+  const eocWord = active ? `EOC ${levelText(st.level)}` : ex && ex.level !== 'normal' ? `Exercise EOC ${levelText(ex.level)}` : '';
+  const inc = { href: 'ops.html', c: active ? L.color : real.length ? '#ff9f1c' : '#2ee6a6', k: 'Active Incidents', v: real.length ? `${real.length} open` : 'None open',
+    d: [eocWord, exn ? `${exn} EX open` : '', !eocWord && !exn ? (real.length ? (real[0].name || 'Untitled incident') : 'Incident Log') : ''].filter(Boolean).join(' · ') };
   // Fire danger is one more hazard: it shows here only at High or above.
   const up = H.hazardsUp(F.hz, F.fire, F.s), top = up[0], word = (x) => (x.id === 'firedanger' ? `Fire Danger ${x.term}` : x.term && x.term !== 'None' ? x.term : x.label);
-  const haz = !F.hz.have ? { href: 'hazards.html', c: top ? top.color || H.HZ_COLORS[top.level] : '#3a4a5e', k: 'Hazards', v: top ? word(top) : CHK.hz === 'busy' ? 'Checking now' : 'Not available', d: CHK.hz === 'busy' ? 'Checking the next 24 hours' : 'The feeds did not answer. Tap Refresh' }
-    : { href: 'hazards.html', c: top ? top.color || H.HZ_COLORS[top.level] : H.HZ_COLORS[1], k: 'Hazards', v: top ? word(top) : 'Nothing above normal', d: `${up.length > 1 ? `and ${up.length - 1} more. ` : ''}Updated ${H.ago(Date.now() - Date.parse(F.hz.at))}` };
-  return [eoc, inc, haz].map(tile).join('');
+  const sa = !F.hz.have ? { href: 'sa.html', c: top ? top.color || H.HZ_COLORS[top.level] : '#3a4a5e', k: 'Situational Awareness', v: top ? word(top) : CHK.hz === 'busy' ? 'Checking now' : 'Not available', d: CHK.hz === 'busy' ? 'Checking the next 24 hours' : 'The feeds did not answer. Tap Refresh' }
+    : { href: 'sa.html', c: top ? top.color || H.HZ_COLORS[top.level] : H.HZ_COLORS[1], k: 'Situational Awareness', v: top ? word(top) : 'Nothing above normal', d: `${up.length > 1 ? `and ${up.length - 1} more. ` : ''}Updated ${H.ago(Date.now() - Date.parse(F.hz.at))}` };
+  return [sa, inc].map(tile).join('');
 }
 /** The hazards above normal, with level color and term; or an honest line and an update button. */
 function hazListHTML(F) {
