@@ -62,16 +62,17 @@ async function check() {
     return st;
   }
   listen();
-  st.session = await C.session().catch(() => null);
+  try { st.session = await C.within(C.session(), 15000, 'Checking your sign-in'); }
+  catch (e) { st.session = null; if (C.hasStoredSession()) { st.error = e; if (st.required) { show('error'); return st; } } }
   st.access = null; st.aal = null; st.error = null;
   let offline = false;
   if (st.session) {
-    st.aal = await MFA.level().catch(() => null);
-    try { st.access = await C.access({ fresh: true }); } catch (e) { st.error = e; offline = isNetwork(e); }
+    st.aal = await C.within(MFA.level(), 15000).catch(() => null);
+    try { st.access = await C.within(C.access({ fresh: true }), 20000); } catch (e) { st.error = e; offline = isNetwork(e); }
     // The profile: undefined when it cannot be read (then it does not block the page).
     st.profile = undefined;
     if (st.access && !(st.aal && st.aal.nextLevel === 'aal2' && st.aal.currentLevel !== 'aal2')) {
-      try { st.profile = (await C.select('profiles', q => q.eq('user_id', st.session.user.id)))[0] || {}; } catch { st.profile = undefined; }
+      try { st.profile = (await C.within(C.select('profiles', q => q.eq('user_id', st.session.user.id)), 15000))[0] || {}; } catch { st.profile = undefined; }
     }
   }
   st.decision = gateDecision({ require: st.required, session: st.session, aal: st.aal, access: st.access, offline, allowUnlinked: st.allowUnlinked, profile: st.profile });
@@ -202,8 +203,8 @@ document.addEventListener('submit', async (e) => {
   if (!emailOk(email) || !pw) { msg('Type your email and password.', true); return; }
   const btn = document.getElementById('emtSignIn'); btn.disabled = true; st.busy = true;
   try {
-    await C.signInPassword(email, pw);
-    const lv = await MFA.level().catch(() => null);
+    await C.within(C.signInPassword(email, pw), 20000, 'Sign-in');
+    const lv = await C.within(MFA.level(), 15000).catch(() => null);
     if (lv && lv.nextLevel === 'aal2' && lv.currentLevel !== 'aal2') { st.session = await C.session(); show('mfa', { optional: document.getElementById('emtGate')?.dataset.optional === '1' }); st.busy = false; return; }
     done();
   } catch (er) { msg(er.message, true); st.busy = false; } finally { btn.disabled = false; }

@@ -17,11 +17,27 @@ let client = null;
 export function db() {
   if (client) return client;
   if (!globalThis.supabase?.createClient) throw new Error('The sign-in library did not load. Check the connection and reload.');
-  client = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' } });
+  client = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce', lock: pageLock } });
   return client;
 }
 const fail = (error) => { if (error) throw new Error(error.message || String(error)); };
 
+// The library's default lock uses the browser's Navigator Locks, which can wait
+// forever in Safari (a blank page, nothing sent to the server). This lock only
+// orders calls within the page and never waits longer than its timeout.
+const locks = {};
+export async function pageLock(name, acquireTimeout, fn) {
+  const prev = locks[name] || Promise.resolve();
+  let release; const mine = new Promise(r => { release = r; });
+  locks[name] = prev.then(() => mine);
+  const wait = acquireTimeout > 0 ? Math.min(acquireTimeout, 10000) : 10000;
+  await Promise.race([prev, new Promise(r => setTimeout(r, wait))]);
+  try { return await fn(); } finally { release(); }
+}
+/** Reject if p takes longer than ms, with a message a person can act on. */
+export function within(p, ms, what = 'The server') {
+  let t; return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error(`${what} did not answer in ${Math.round(ms / 1000)} seconds. Check the connection and try again.`)), ms); })]).finally(() => clearTimeout(t));
+}
 export async function session() { const { data, error } = await db().auth.getSession(); fail(error); return data.session; }
 export async function user() { return (await session())?.user || null; }
 export function onAuth(cb) { return db().auth.onAuthStateChange((ev, s) => cb(ev, s)); }
@@ -45,7 +61,11 @@ export async function sendReset(email, to = new URL('reset.html', location.href)
   const { error } = await tmp.auth.resetPasswordForEmail(email.trim(), { redirectTo: to });
   if (error && (error.status === 429 || /rate|too many/i.test(error.message || ''))) throw new Error('Too many requests. Wait a minute and try again.');
 }
-export async function signOut(scope = 'local') { const { error } = await db().auth.signOut({ scope }); fail(error); access.p = null; }
+export async function signOut(scope = 'local') {
+  // Forget this device's session even if the server cannot be reached.
+  try { const { error } = await within(db().auth.signOut({ scope }), 8000, 'Sign out'); fail(error); }
+  finally { try { localStorage.removeItem(AUTH_KEY); } catch { /* none */ } access.p = null; }
+}
 
 /** Where Supabase keeps the session in this browser. */
 export const AUTH_KEY = `sb-${new URL(SUPABASE_URL).hostname.split('.')[0]}-auth-token`;
