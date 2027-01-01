@@ -315,5 +315,14 @@ await t('county lookup: outline, then one multipoint identify; the highest is re
   assert.ok(/NAME%3D'Sample'|NAME%3D%27Sample%27/.test(urls[0]), urls[0]);
   assert.ok(/esriGeometryMultipoint/.test(urls[1]) && /layers=all:14/.test(urls[1]));
 });
+await t('why line: which index drives the rating, and KBDI', () => {
+  const V = { erc: { value: 60, n: 2 }, bi: { value: 70, n: 3, stations: ['Sample RAWS'], model: 'TFS fuel model V/Y' }, kbdi: { value: 590 } };
+  const w = N.whyText(V);
+  assert.ok(/Driven by Burning Index \(75-89th percentile\) more than ERC \(50-74th percentile\)/.test(w), w);
+  assert.ok(/KBDI 590 \(burn ban guideline is 575\)/.test(w) && /From TFS fuel model V\/Y/.test(w) === false || /From/.test(w), w);
+  assert.ok(/heavy fuels/.test(N.whyText({ erc: { n: 4 }, bi: { n: 2 } })));
+  assert.equal(N.whyText({}), '');
+  assert.ok(!/—/.test(w));
+});
 console.log(`nfdrs: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

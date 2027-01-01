@@ -292,7 +292,7 @@ function autoDanger() {
 }
 function suggestHTML(di) {
   const fv = forecastLevel();
-  if (fv) { const cm = S.nf.countyMax; return `<p class="hint">${cm ? `Forecast fire danger across ${esc(cm.county)} County: <b>${esc(cm.range)}</b> (${esc(cm.rated)} points checked)${cm.lo < cm.n ? `. The plan uses the highest, ${esc(cm.label)}` : ''}` : esc(fv.note || 'Forecast fire danger')}, from the ${esc(fv.source)}, map date ${esc(fv.valid)}. Set automatically; it updates when the forecast does.</p>`; }
+  if (fv) { const cm = S.nf.countyMax; return `<p class="hint">${cm ? `Forecast fire danger across ${esc(cm.county)} County: <b>${esc(cm.range)}</b> (${esc(cm.rated)} points checked)${cm.lo < cm.n ? `. The plan uses the highest, ${esc(cm.label)}` : ''}` : esc(fv.note || 'Forecast fire danger')}, from the ${esc(fv.source)}, map date ${esc(fv.valid)}. Set automatically; it updates when the forecast does.</p>${NF.whyText(S.nf.values) ? `<p class="hint">${esc(NF.whyText(S.nf.values))}</p>` : ''}`; }
   if (!S.nf) return S.nfErr ? `<p class="hint">Forecast fire danger not available: ${esc(S.nfErr)}. Pick it by hand until the forecast answers.</p>` : '';
   const v = S.nf.values.level;
   if (!v || v.na) return `<p class="hint">Forecast fire danger ${esc(v?.msg || 'not available')}. Set it by hand.</p>`;

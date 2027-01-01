@@ -442,7 +442,27 @@ export function gridInside(rings, max = 80) {
   return pts.length ? pts : [[+((a + c) / 2).toFixed(4), +((b + d) / 2).toFixed(4)]];
 }
 /** "Low" when one level covers the county, else "Low - Moderate" from lowest to highest. */
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 export const rangeText = (lo, hi) => (!lo || lo === hi ? levelName(hi) : `${levelName(lo)} - ${levelName(hi)}`);
+/**
+ * Why the rating is what it is, in one line, from today's ERC, BI and KBDI:
+ * "Driven by Burning Index (75-89th percentile) more than ERC (50-74th percentile): wind and fine fuels. KBDI 540 ..."
+ * Returns '' when there is not enough to say.
+ */
+export function whyText(V = {}) {
+  const e = V.erc && !V.erc.na ? V.erc : null, b = V.bi && !V.bi.na ? V.bi : null, k = V.kbdi && !V.kbdi.na ? V.kbdi : null;
+  const pc = (x) => (x?.n ? bandWords(x.n) : '');
+  const parts = [];
+  if (e?.n && b?.n) {
+    if (b.n > e.n) parts.push(`Driven by Burning Index (${pc(b)}) more than ERC (${pc(e)}): wind and fine fuel moisture are pushing it.`);
+    else if (e.n > b.n) parts.push(`Driven by ERC (${pc(e)}) more than Burning Index (${pc(b)}): heavy fuels and seasonal dryness are pushing it.`);
+    else parts.push(`ERC and Burning Index are both at the ${pc(e)}.`);
+  } else if (e?.n || b?.n) parts.push(e?.n ? `ERC at the ${pc(e)}.` : `Burning Index at the ${pc(b)}.`);
+  if (k && Number.isFinite(+k.value)) parts.push(`KBDI ${Math.round(+k.value)}${+k.value >= 575 ? ' (burn ban guideline is 575)' : ''}: drought adds fuel load to the dead fuels and raises ERC.`);
+  const st = (e || b)?.stations?.[0], mdl = (e || b)?.model;
+  if (parts.length && (st || mdl)) parts.push(`From ${[st, mdl].filter(Boolean).join(', ')}.`);
+  return parts.join(' ');
+}
 /** One Texas county's outline from the TFS county layer: { county, rings }. */
 export function tfsCountyShape(county, o) {
   const c = String(county || '').replace(/\s+county$/i, '').trim();
@@ -586,6 +606,16 @@ export async function fireDangerToday(opts = {}) {
       for (const k of ['fm10', 'fm100', 'fm1000']) V[k] = prim[k] != null ? mk(prim[k], { ...base, n: prim[`${k}C`], label: prim[`${k}C`] ? bandWords(prim[`${k}C`], 'fm') : '' }) : null;
       V.kbdi = prim.kbdi != null ? mk(prim.kbdi, { ...base, note: 'Station KBDI (not a county average)' }) : null;
       if (!V.dryness && prim.dry) V.dryness = mk(DRYNESS[prim.dry - 1], { ...base, n: prim.dry, label: DRYNESS[prim.dry - 1] });
+      // The map did not answer: work the level out from the stations' own ERC and BI percentile classes,
+      // the higher of the two at each station, lowest to highest across the stations near the county.
+      if (!V.level?.value) {
+        const lv = pick.stations.map(s => Math.max(s.ercC || 0, s.biC || 0)).filter(Boolean);
+        if (lv.length) {
+          const hi = Math.max(...lv), lo = Math.min(...lv);
+          V.level = mk(hi, { ...base, valid: base.valid || today, n: hi, label: rangeText(lo, hi), how: 'computed', stations: pick.stations.filter(s => s.ercC || s.biC).map(stationLabel), note: `Computed from ERC and BI percentile classes at ${plural(lv.length, 'station')} near here (the higher of the two at each)${base.valid ? '' : ', taken as today\'s forecast because the station table gives no date'}; the county-area map did not answer` });
+          V.level.lo = lo;
+        }
+      }
       if (!V.level?.value && prim.fdBi) V.level = mk(prim.fdBi, { ...base, n: prim.fdBi, label: levelName(prim.fdBi), how: 'station', note: `Station BI-based fire danger at ${prim.name}; the county-area map did not answer` });
       out.others = pick.stations.filter(s => s !== prim).map(s => ({ station: stationLabel(s), erc: s.erc, ercC: s.ercC, bi: s.bi, biC: s.biC, fm100: s.fm100, family: 'TFS' }));
     } else {
